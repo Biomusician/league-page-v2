@@ -1,13 +1,117 @@
 # HANDOFF
 
-Updated 2026-09-09, after 0007 was applied and verified and About
-moved to the cloud. READY IN DATA. Two manual steps open:
-consolidate Auth onto the canonical project, and apply 0008.
+Updated 2026-09-10. Both manual steps are done: Auth is consolidated
+onto the canonical project and 0008 is applied. The verification tranche
+that follows them is complete and found one silent data-destroying bug in
+the hosted configuration. **READY FOR JONATHAN'S APPROVAL. Nothing is cut
+over.**
 Companions: docs/SPEC.md (product spec), docs/DECISIONS.md,
 docs/DEPLOY.md (deploy playbook), **docs/ROADMAP.md (ranked future
 work)**, POST_MVP.md (backlog).
 
 This file is IMPLEMENTATION STATE. Future features belong in ROADMAP.md.
+
+## Both manual steps done, everything verified, one real bug (2026-09-10)
+
+**Status: READY FOR JONATHAN'S APPROVAL. Nothing is cut over.**
+`LEAGUEPAGE_PROSE_BACKEND` is unset, the filesystem is still
+authoritative, nothing is published, nothing is deployed.
+`docs/CUTOVER.md` is the document to read before deciding; this is the
+state summary.
+
+`.env` DID change this tranche, and only in the two ways Jonathan
+intended: `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` now point at the
+canonical project. Nothing else in it moved.
+
+### The bug: every hosted form save was silently blanking its own page
+
+`RequireCommissioner` looked for the CSRF token in a header, did not find
+one, and called `await request.form()` -- which consumes the request body.
+The route downstream then read `text` as `""`, saved the empty string, and
+answered 303 as though it had worked.
+
+That is all 40 Desk forms, in exactly the configuration Hosted Beta
+requires and no other. It stayed invisible because this machine runs with
+sign-in off (the middleware returns before that block), because
+`static/desk.js` sets the header for `fetch` so every script-driven route
+was fine, and because the reply was an ordinary redirect.
+
+Fixed: the middleware caches the body and hands it back.
+`tests/test_csrf_does_not_eat_the_form.py`, 8 tests, covers the regression
+and the three refusals it must not have weakened.
+
+Nothing caught it earlier because every test either ran with auth off or
+posted JSON with the header. Driving a real form POST with sign-in ON is
+something this tranche did for the first time.
+
+### Both manual steps are done, and were verified rather than believed
+
+**Auth** is on `mxlrmjapffjplxtnuzkd`, the project `DATABASE_URL` points
+at. `project_check.describe()` returns `match`; the publishable key is
+accepted by that project; `auth.users` there went from 0 rows to one
+confirmed account created 2026-09-10, matching `app_commissioners` and the
+allowlist exactly. `/health` still reports the verdict word only.
+
+**0008** was applied on 2026-09-09 and the handoff was wrong to say
+otherwise. Checked three ways: the migration's own assertion holds,
+`pg_default_acl` carries its signature (`anon` gone, `authenticated`
+reduced to `arwd`), and the five live tests that used to skip now run.
+10/10 pass.
+
+### What was run
+
+19 authoring routes driven against the real cloud, each landing entirely
+in Postgres as `authenticated` with no authoritative local write. Faults
+at four seams and a proposal retirement, each leaving the database
+byte-identical to a snapshot taken before. Six concurrency races, all
+refused 409 with nothing written. 14 auth-chain tests from Supabase down
+to the row. 842/842 editorial parity, 34/34 prose, 19 legacy approvals
+with `approved_sha` NULL on both sides, 13 matchup rows with `covered_sha`
+NULL on both sides, 8 provenance rows field-for-field identical, 650
+revisions in 29 identical groups. Assembly, preview and the whole built
+site identical between backends, with the negative control. A privacy
+sweep over a cloud-built site. 4 issues, 0 blockers, 5 warnings. 103
+pages.
+
+### The rollback exists now, and it is three commands
+
+`scripts/export_editorial_state.py` is the importer's inverse: 808 rows,
+34 prose objects, `site_documents/about` back to
+`editorial/site/about.md`, and `sections.state` back to
+`section_prose_state` with matchups re-prefixed and `generated` recorded
+as the absence of a row. `--verify` runs it into a temp directory and
+checks it back.
+
+A rollback is that, plus `import_archive.py` and `sync.py`, which rebuild
+the newsletter index and the Sleeper cache -- data the cloud deliberately
+does not carry. Skip the first and 77 archive pages are missing; skip the
+second and 22 team pages are. Building the whole site from the restored
+state is what made that visible.
+
+### Three findings that are not blockers
+
+- **Proposals change shape.** `proposal_action` reads the proposal from
+  the selected repository, so on Postgres a file dropped into
+  `proposals/` is invisible. The Claude Code handoff has to go through the
+  store. Not a defect; a workflow change with no warning attached.
+- **"Generated in origin" needs a provenance row**, not a ROUGH DRAFT
+  marker in the text. Better behaviour, and worth keeping: text can be
+  typed, a record cannot.
+- **Archive permalinks move on a re-index.** `archive_issues.issue_id` is
+  an autoincrementing integer and the public URL is built from it, so a
+  rollback renumbers the archive. Nothing is lost; the addresses change,
+  and they are public. Pinned by a test; making it stable is Jonathan's
+  call because it changes public URLs.
+
+### Two small fixes made along the way
+
+`build_site(editorial_dir=...)` did not govern About -- every other
+section honoured it and About read the process-wide tree, so a build
+pointed at a restored tree rendered its own About. And
+`docs/HOSTED_SAFETY.md` is now generated by
+`scripts/hosted_safety_table.py` rather than maintained: 45 routes, 11
+columns, 0 unresolved call targets, 36/36 authoring routes hosted-safe
+after a cutover.
 
 ## 0007 verified, About on the cloud, and one Supabase project too many (2026-09-09)
 
@@ -40,15 +144,23 @@ table. Not reachable today -- PostgREST cannot issue TRUNCATE and a
 direct connection needs the DSN -- but it is the gap between what the
 migrations say and what the database does.
 
-**`migrations/0008_least_privilege.sql` is written and NOT applied.** It
+**`migrations/0008_least_privilege.sql` closed it and was applied on
+2026-09-09.** (This paragraph said "written and NOT applied" until
+2026-09-10; the database said otherwise and the database was right.) It
 states the intended set rather than naming the surplus, fixes the default
 privileges so the next table stays clean, and raises if any table still
-grants more than CRUD afterwards. Five live tests skip until it lands.
+grants more than CRUD afterwards. All ten tests in
+`tests/test_least_privilege.py` now run and pass, none skip.
 
 ### About is wired, and the route table moved with it
 
-`site_documents` reached through `EditorialState.site_document` /
-`set_site_document`, the shape `research_artifacts` already uses. On the
+`site_documents` is WRITTEN through `EditorialState.set_site_document`
+and READ through `site_documents.read()`. There is no `site_document`
+reader on the store, and the asymmetry is deliberate: a write belongs in
+the Commissioner's transaction and a read does not, because the public
+build reads About too and has no actor to authorize with. This file and
+`docs/CUTOVER.md` both described a reader that was never kept; corrected
+2026-09-10. On the
 filesystem it is `editorial/site/about.md` exactly as before; on Postgres
 it is the row, with `DEFAULT_ABOUT` as the fallback on both and **no file
 written at all** in Postgres mode. One store action, no dual write, no

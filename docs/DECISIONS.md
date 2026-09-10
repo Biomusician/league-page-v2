@@ -2132,3 +2132,116 @@ FIELD holds it in each case, which is more precise anyway. `test_about_store.py`
 asserted the About editor leaks nothing by listing literal scheme strings; it now
 asserts against `PRIVATE_PATTERNS`, the project's own definition of a secret,
 which is a better test than the one it replaced.
+
+
+## 2026-09-10 — A middleware that reads the body owes it back
+
+The CSRF check looked for a token in a header, did not find one, and read the
+form. `await request.form()` consumes the request body, so the route behind it
+received an empty form, saved the empty string, and returned 303. Every
+ordinary form POST in the Desk, in exactly the configuration a hosted Desk
+requires.
+
+The fix is three lines: cache the bytes, hand back a `receive` that replays
+them. Worth a decision entry anyway, because the interesting part is not the
+fix.
+
+Nothing caught it for as long as it existed, and not for want of tests. The
+route tests run with sign-in off, where the middleware returns before the block.
+The script-driven tests post JSON with `x-csrf-token`, where the middleware
+never reads the form. `static/desk.js` injects a hidden field for real form
+submits, so a browser took the broken path and nothing else did. Three
+reasonable choices, each fine alone, and between them a path nothing exercised.
+
+So the rule that comes out of it is not about CSRF. **A test that runs in a
+different configuration from production is testing a different program.** The
+new tests turn sign-in ON and post a form the way a browser posts one, and that
+is why the file exists separately rather than as three more cases in an
+existing one.
+
+## 2026-09-10 — Hosted-safe is asked twice, because it has two answers
+
+`docs/HOSTED_SAFETY.md` gives every mutating route two hosted-safe columns: one
+for the filesystem backend and one for Postgres. The first is `no` for every
+authoring route and that is not a defect, it is the selected backend. The second
+is what a cutover would make true.
+
+Collapsing them into one column is exactly the mistake that lets "ready in data"
+read as "ready", and this project has already spent a tranche separating
+"store-owned" from "hosted-safe" for the same reason.
+
+The table is generated rather than maintained, and refuses to emit when its
+three sources disagree. That mattered immediately: the first version derived
+"would a cutover fix this" from the `local` column and marked 33 of 36 authoring
+routes as blockers. `local` means "this is a SQLite table and it is
+authoritative TODAY", which is not the same as "this has nowhere to go" -- the
+842-row import had already proved otherwise. The local-to-cloud mapping is now
+written down and checked against the live schema, so a table with a home is not
+a blocker and one without is.
+
+Conflict is four answers rather than two for the same reason. Torn state and
+lost updates are different risks: nothing can tear, because every authoring
+route is one transaction, and 26 routes carry no version because a complete form
+replacing a complete collection is meant to be last-write-wins. Saying "unsafe"
+about those would be inventing a problem; saying "safe" would be hiding one.
+
+## 2026-09-10 — A rollback is three commands, and the site build is what proves it
+
+The plan of record was "unset LEAGUEPAGE_PROSE_BACKEND". That is true exactly
+until something is written in the cloud, and after the first hosted save it is
+not a rollback, it is losing that save. So the importer now has an inverse.
+
+Writing it was straightforward. What it could not tell us on its own is whether
+the restored state WORKS, and that is where the two useful findings came from.
+Building the whole public site from the restored files showed 77 archive pages
+missing and then 22 team pages missing -- both derived data the cloud
+deliberately does not carry, both rebuilt by a command that a rollback procedure
+had never mentioned.
+
+So the decision: **a rollback procedure is verified by rebuilding the product,
+not by counting rows.** Row counts said the export was perfect while the paper
+was missing 99 pages.
+
+Two shapes differ between the stores and are the two a row count never notices:
+`site_documents/about` is a row there and a file here, and `sections.state` is a
+column there and a table here. Both are handled explicitly, and the second
+records `generated` as the ABSENCE of a row, which is how the local side reads
+it and what the importer already refuses to invent in the other direction.
+
+## 2026-09-10 — Archive permalinks are assignment-order, and that is now written down rather than fixed
+
+`archive_issues.issue_id` is an autoincrementing integer and the public URL is
+built from it, so `/disco/archive/a1/` is an insertion-order address.
+Re-indexing `archive/**/*.md` produces the same 55 newsletters with the same
+bodies and hands them different numbers, because the live database's order is
+the order they were added over months and a fresh scan's is the directory's.
+
+Nothing is lost and it is not a cutover defect -- rebuilding the local database
+from `archive/` does this today. But a rollback rebuilds that index, so a
+rollback renumbers the archive, and those URLs are public.
+
+Not fixed here, deliberately. Making the id stable changes public URLs, which is
+a product decision and Jonathan's. A test pins the CURRENT behaviour instead, so
+that changing it is deliberate and this cannot be rediscovered as a surprise.
+
+## 2026-09-10 — The proposal handoff goes through the store once Postgres is selected
+
+`proposal_action` reads the proposal from the selected prose repository. On the
+filesystem that is `proposals/<section>.md`, which a Claude Code session writes
+directly; on Postgres it is a row, and a file dropped into the tree is
+invisible.
+
+That is not a special case to fix. It is the same rule every other piece of
+prose already follows, and a backend that read prose from the cloud and
+proposals from the disk would be the split brain the whole port exists to
+prevent.
+
+What it is, is a workflow change with no warning attached: after a cutover,
+Accept on a proposal that only exists as a file does nothing and says "no
+proposal". Recorded here and in `docs/CUTOVER.md` so that the answer exists
+before the question does.
+
+Related: "generated in origin" now needs a `prose_provenance` row rather than a
+ROUGH DRAFT marker in the text, because there is no file left to infer it from.
+That one is an improvement rather than a cost. Text can be typed; a record
+cannot.

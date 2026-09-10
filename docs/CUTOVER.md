@@ -1,34 +1,204 @@
 # Cutover readiness — the Commissioner's Desk on Postgres
 
-Updated 2026-09-09, after migration 0007 was applied and verified, About
-was wired to the cloud, and a second Supabase project was found where
-there should have been one. The INCIDENT section at the foot of this file
-records the import attempt that failed first; it is history now.
+Updated 2026-09-10. Auth is consolidated onto one Supabase project, 0008
+is applied, and the whole verification tranche that was gated on those two
+steps has been run. It found one silent, data-destroying bug in the hosted
+configuration, which is fixed.
 
-**Status: READY IN DATA. Nothing has been cut over.
-`LEAGUEPAGE_PROSE_BACKEND` is unset, `.env` is untouched, the filesystem
-is still authoritative, and nothing has been published or deployed.**
+**Status: READY FOR JONATHAN'S APPROVAL. Nothing has been cut over.
+`LEAGUEPAGE_PROSE_BACKEND` is unset, the filesystem is still
+authoritative, and nothing has been published or deployed.**
 
-**The corrected import ran on 2026-09-09 and completed: 832 rows in one
-transaction, on top of the 4 that survived the first attempt. The cloud
-and this machine now hold the same editorial state, verified three ways
-and reported below. That is what READY IN DATA means and it is all it
-means.**
+The two manual steps this document used to be blocked on are done:
 
-**READY FOR CUTOVER is a different claim and is NOT made yet.** Two
-manual steps are open and both are Jonathan's: **Auth has to move to the
-canonical project**, and `migrations/0008_least_privilege.sql` has to be
-applied. Until Auth is consolidated the remaining verification gates
-cannot honestly be run. See "0007 applied, About wired, and one
-configuration that was wrong" below.
+| step | evidence |
+| --- | --- |
+| Auth on the canonical project | `SUPABASE_URL` and `DATABASE_URL` both resolve to `mxlrmjapffjplxtnuzkd`; the publishable key is accepted there; `auth.users` holds one confirmed account, created 2026-09-10, matching `app_commissioners` exactly |
+| migration 0008 | `pg_default_acl` carries the migration's signature; `anon` holds nothing; all 22 tables grant `authenticated` exactly CRUD; 10/10 tests run, none skip |
 
-This document is the thing to read before deciding. It says what is
-actually true, what is still missing, exactly what a cutover would
-involve, and exactly how to undo it.
+---
+
+## THE BUG THIS TRANCHE FOUND
+
+**Every ordinary form POST arrived at its route with an empty form, and
+saved the empty string, and answered 303 as though it had worked.**
+
+`RequireCommissioner` looked for the CSRF token in a header, did not find
+one, and called `await request.form()`. That consumes the request body.
+The route downstream then read `text` as `""` and saved it.
+
+Three things kept it invisible for as long as it existed:
+
+- this machine runs with sign-in OFF, and the middleware returns before
+  the CSRF block in that mode, so no local save ever took the path
+- `static/desk.js` sets the `x-csrf-token` HEADER for `fetch`, and the
+  header path never reads the form, so every script-driven route was fine
+- the reply was an ordinary redirect, so nothing logged, raised, or
+  reported
+
+Which is all 40 Desk forms, in exactly the configuration Hosted Beta
+requires and in no other. A hosted Commissioner would have watched a save
+appear to succeed and blank the page he was editing.
+
+The middleware now caches the body and hands it back.
+`tests/test_csrf_does_not_eat_the_form.py` covers the regression and the
+three refusals it must not have weakened.
+
+It is worth being plain about why nothing caught it: every existing test
+either ran with auth off, or posted JSON with the header. Driving a real
+form POST with sign-in on is a thing this tranche did for the first time.
+
+---
+
+## What was run, and what it found
+
+| gate | result |
+| --- | --- |
+| editorial state parity | **842/842**, local-only 0, cloud-only 0, differs 0 |
+| prose parity | `same=34, filesystem-only=0, postgres-only=0, content-differs=0` |
+| importer dry run | insert 0, differs 0, cloud-only 0; type preflight clean |
+| section state | 28 commissioner-edited exact, 6 generated (no local row, which IS the record) |
+| provenance | 8 rows, field for field identical; `origin_of()` agrees on every one |
+| legacy approvals | 19 approved, `approved_sha` NULL on both sides for all 19; 13 matchup rows, `covered_sha` NULL on both sides for all 13 |
+| revision history | 650 rows, 29 groups, multisets identical |
+| authoring routes on Postgres | **19 tests, every hosted-relevant route**, each landing in the cloud as `authenticated` with no authoritative local write |
+| faults | first write, middle, last, after-the-last, proposal retirement: database byte-identical to a snapshot taken before |
+| concurrency | six races, all refused 409, nothing written |
+| auth chain | 14 tests, Supabase to row, including the Desk's own two gates |
+| least privilege | 10/10, none skipped |
+| hosted-safety table | 45 routes, 0 unresolved, 0 that could half-land, 36/36 authoring routes hosted-safe after a cutover |
+| assembly / preview / build parity | 23/23 modules, 4/4 previews, 108/108 files identical, with the negative control |
+| privacy on a cloud-built site | 9 checks, clean, including `site_documents.updated_by` |
+| rollback | 808 rows + 34 prose + About restored byte-identical; the site rebuilds |
+| publication QA | 4 issues, 0 blockers, 5 warnings |
+| public build | 103 pages (101 HTML + 2 stylesheets), privacy audit clean |
+
+### Two numbers that differ from earlier tranches, and why
+
+**23 assembled modules, not 27.** The 27 was recorded at commit `5f7d2cc`.
+Since then Force Flow became a standing page rather than a weekly section
+and the module set changed. All 19 modules that carry text assemble; the
+other 4 are mastheads, which carry none by design. No authored prose is
+orphaned: every section prose key reaches a built page except
+`disco/2026/week-01/all-city` and `all-city-marquee`, which are
+`included=0` on BOTH sides: he excluded them from that issue and the
+prose is retained, which is what excluding a section is supposed to do.
+
+**103 pages, 101 HTML files.** The builder counts the two league
+stylesheets as pages. Both numbers are right; they count different things.
+
+---
+
+## Three findings that are not blockers
+
+### The proposal handoff changes shape on Postgres
+
+`proposal_action` reads the proposal from the SELECTED prose repository.
+On the filesystem that is `proposals/<section>.md`, which a Claude Code
+session writes directly. On Postgres it is a row, and **a file dropped
+into the tree is invisible**.
+
+Not a defect, because it is the same rule every other piece of prose
+follows, but it
+is a workflow change: after a cutover the handoff goes through the store
+(or `prose_tool import`) rather than through the filesystem. Nothing warns
+about this today, and the symptom would be "Accept does nothing".
+
+### "Generated in origin" needs a provenance row, not a marker
+
+On the filesystem, Replace-with-my-copy could infer that a section started
+as a draft from a rough-draft FILE sitting next to it. On Postgres there
+is no file to infer from: origin is whatever `prose_provenance` says, and
+only the generation path writes an AI row.
+
+So the control appears after an accepted proposal and not merely because
+the text carries the ROUGH DRAFT marker. That is the better behaviour and
+worth keeping: text can be typed, a record cannot.
+
+### Archive permalinks move if the index is rebuilt
+
+`archive_issues.issue_id` is an autoincrementing integer and the public
+URL is built from it, so `/disco/archive/a1/` is an insertion-order
+address. Re-indexing `archive/**/*.md` produces the same 55 newsletters
+with the same bodies and hands them different numbers.
+
+Nothing is lost, and it is not cutover-specific: rebuilding the local
+database from `archive/` does this today. But those URLs are public, and a
+rollback rebuilds that index, so **a rollback would renumber the archive**.
+Making the id stable is a change to public URLs and therefore Jonathan's
+decision;
+`tests/test_rollback_from_cloud.py::test_archive_permalinks_are_assignment_order_and_move_on_a_reindex`
+pins the current behaviour so that a change to it is deliberate.
+
+---
+
+## The cutover, exactly
+
+Nothing below is run by anybody but Jonathan.
+
+```
+.venv\Scripts\python.exe scripts\import_editorial_state.py
+.venv\Scripts\python.exe scripts\editorial_state_diff.py
+```
+
+Both must report 0 to insert and 0 differing. Then, in `.env`:
+
+```
+LEAGUEPAGE_PROSE_BACKEND=postgres
+```
+
+and restart the Desk. That is the whole of it.
+
+## The rollback, exactly
+
+It is three commands, not one, and that is the correction this tranche
+made. Unsetting the variable is enough only while nothing has been written
+in the cloud; after the first hosted save it is not a rollback, it is
+losing that save.
+
+```
+.venv\Scripts\python.exe scripts\export_editorial_state.py --to <empty dir>
+.venv\Scripts\python.exe scripts\import_archive.py
+.venv\Scripts\python.exe scripts\sync.py
+```
+
+Then copy `<empty dir>/league.sqlite3` over `data/league.sqlite3` and
+`<empty dir>/editorial/` over `editorial/`, and unset
+`LEAGUEPAGE_PROSE_BACKEND`.
+
+The second and third commands rebuild data the cloud deliberately does not
+carry: the newsletter index, from git-tracked files, and the Sleeper
+cache. Skip the first and 77 archive pages are missing; skip the second
+and 22 team pages are. The exporter refuses to write into `data/`,
+`editorial/` or `published/` itself, so the copy is a separate, deliberate
+act.
+
+`scripts/export_editorial_state.py --verify` runs the whole thing into a
+temporary directory and checks it back against the cloud, changing
+nothing.
+
+## What is still required before a hosted Desk exists
+
+These are about hosting, not about the cutover, and none of them is
+needed to switch the local Desk to Postgres:
+
+- `LEAGUEPAGE_AUTH_MODE=required` in the hosted environment, with
+  `LEAGUEPAGE_SECRET_KEY` and `LEAGUEPAGE_COMMISSIONER_EMAILS` set there
+- a real mail provider: Supabase's built-in mailer has a low hourly limit
+  on the free tier
+- `DATABASE_URL`, `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` in that
+  environment, all three pointing at `mxlrmjapffjplxtnuzkd`. The startup
+  guard refuses to start if the last two disagree with the first
+- the proposal handoff decision above, if Claude Code sessions are to keep
+  proposing rewrites
 
 ---
 
 ## What is ready
+
+**Everything from here down is the record of how this was reached, in
+the order it happened. Where it disagrees with the head of this file,
+the head is current.**
 
 **Every authoring route has given up its own transaction.** All 35 of
 them express intent to `EditorialStore` and write nothing themselves.
@@ -152,6 +322,9 @@ never consults this.
 
 ### `about_save` — decided, migration written, not applied
 
+*Superseded 2026-09-09: 0007 is applied and About is wired. Kept for
+the reasoning.*
+
 The About page's copy is still a file, and it is the only authoritative
 prose outside the store. The question this section used to leave open --
 a key shape for site copy, or a table of its own -- is now answered: a
@@ -180,6 +353,9 @@ gap.
 
 ## What a cutover would actually be
 
+*Superseded 2026-09-10 by "The cutover, exactly" at the head. The
+steps are the same; the head adds the gates that were run first.*
+
 1. Run `scripts/import_editorial_state.py` (dry run first, then
    `--apply`). It writes to the cloud in one transaction, as the
    signed-in Commissioner, so RLS applies to it exactly as it does to
@@ -193,6 +369,12 @@ That is the whole of it, and steps 3 and 4 are the only irreversible-
 feeling ones -- which they are not, see below.
 
 ## What rolling back would be
+
+*Superseded 2026-09-10 by "The rollback, exactly" at the head, and it
+is worth reading why: this section says a rollback is unsetting one
+variable. That is true only while nothing has been WRITTEN in the
+cloud. After the first hosted save it is not a rollback, and the
+correct procedure is three commands.*
 
 Unset `LEAGUEPAGE_PROSE_BACKEND` and restart.
 
@@ -376,21 +558,27 @@ and cannot create a trigger. So this is the gap between what the
 migrations say they grant and what the database grants, worth closing
 before a hosted Desk exists rather than after.
 
-**`migrations/0008_least_privilege.sql` closes it** and has NOT been
-applied. It states the whole intended set rather than naming the surplus
+**`migrations/0008_least_privilege.sql` closed it, and was applied on
+2026-09-09.** This section read "has NOT been applied" until 2026-09-10,
+when the database was checked rather than the handoff: `pg_default_acl`
+carries the migration's own signature, `anon` holds nothing, and every one
+of the 22 tables grants `authenticated` exactly CRUD. It states the whole intended set rather than naming the surplus
 (`revoke all` then `grant select, insert, update, delete`), which is
 idempotent and does not need to track MAINTAIN arriving in PostgreSQL 17;
 it fixes the default privileges too, so the next table created does not
 re-acquire it; and it raises rather than returning if any table still
-grants more than CRUD afterwards. The five live tests in
-`tests/test_least_privilege.py` skip with that reason until it is applied.
+grants more than CRUD afterwards. All ten tests in
+`tests/test_least_privilege.py` now run and pass; none skip.
 
 ### Site -> About now goes where the backend says
 
 `site_documents` has a store, and it is the smallest one that could work:
-`EditorialState.site_document` / `set_site_document`, the same shape
-`research_artifacts` already uses for a thing that is a file here and a
-row there.
+`EditorialState.set_site_document` to write, `site_documents.read()` to
+read. There is no reader on the store and that is deliberate rather than
+an omission: a write belongs inside the Commissioner's transaction, and a
+read does not, because the public build reads About too and has no actor
+to authorize with. An earlier version of this section named a
+`site_document` reader that was never kept; corrected 2026-09-10.
 
 - **filesystem mode**: `editorial/site/about.md`, exactly as before, with
   `DEFAULT_ABOUT` as the fallback when the file does not exist.
@@ -505,6 +693,13 @@ names the two refs, which are public, and nothing else.
 that a hostname-only check would have passed.
 
 ### MANUAL AUTH CONSOLIDATION STEP REQUIRED
+
+*DONE 2026-09-10. Jonathan pointed `SUPABASE_URL` and
+`SUPABASE_PUBLISHABLE_KEY` at the canonical project and signed in
+once. Verified independently: `project_check.describe()` says `match`,
+the key is accepted there, and `auth.users` holds one confirmed
+account created 2026-09-10 matching `app_commissioners`. Kept for the
+reasoning and for the split it describes.*
 
 The canonical project is **`mxlrmjapffjplxtnuzkd`** -- the one
 `DATABASE_URL` points at, holding every migration and all 842 rows. Auth
