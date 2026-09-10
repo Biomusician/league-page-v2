@@ -27,10 +27,17 @@ from leaguepage.config import LEAGUES, SEASON, get_league
 DEFAULT_ABOUT = site_documents.DEFAULT_ABOUT
 
 
-def read_about() -> str:
+def read_about(base_dir=None) -> str:
     """The About copy from whichever backend is authoritative, or the
-    shipped default. No actor: the public build reads this too."""
-    return site_documents.read(site_documents.ABOUT)
+    shipped default. No actor: the public build reads this too.
+
+    `base_dir` is the editorial tree to read from on the filesystem
+    backend, and it exists because the build accepts one. Every other
+    section already honoured it and this did not, so a build pointed at a
+    restored tree rendered its own About and nobody's assertion noticed.
+    Ignored on Postgres, where the row is the answer wherever it is asked
+    from."""
+    return site_documents.read(site_documents.ABOUT, base_dir=base_dir)
 
 
 def _about_where() -> str:
