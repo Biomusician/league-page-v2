@@ -231,11 +231,28 @@ def create_app(db_path: Path | str = DB_PATH) -> FastAPI:
             if request.method in ("POST", "PUT", "PATCH", "DELETE"):
                 submitted = request.headers.get("x-csrf-token")
                 if submitted is None:
+                    # Reading the form here CONSUMES the request body, and
+                    # the route downstream then sees an empty one. It does
+                    # not fail: it saves the empty string and answers 303,
+                    # so a hosted save would silently blank the thing being
+                    # edited. Every ordinary form POST takes this path --
+                    # `static/desk.js` puts the token in a hidden field and
+                    # only sets the header for `fetch` -- and none of it is
+                    # reachable with sign-in off, which is why nothing here
+                    # ever saw it. Cache the bytes and hand them back.
+                    body = await request.body()
+
+                    async def replay() -> dict:
+                        return {"type": "http.request", "body": body,
+                                "more_body": False}
+
+                    request._receive = replay
                     try:
                         form = await request.form()
                         submitted = form.get("csrf_token")
                     except Exception:
                         submitted = None
+                    request._receive = replay
                 if not authmod.check_csrf(session, submitted):
                     return JSONResponse({"detail": "csrf check failed"},
                                         status_code=403)
