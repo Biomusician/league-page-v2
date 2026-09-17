@@ -100,6 +100,26 @@
   dialog.pub textarea { width:100%; font:inherit; font-size:.86rem; }
   /* ---------- responsive ---------- */
   .modetabs { display:none; }
+  /*  Wide desktops. The caps above were set against a 1440 screen, where
+      holding the writing box to about 70 characters was the whole point.
+      On a 2048 display the same caps leave roughly 700px of empty paper
+      down the right-hand side, which is what he is looking at.
+
+      So the surplus gets spent, in order of who needs it. The writing box
+      grows first, because that is the thing being worked in, and it can
+      take the width now that stored prose is one line per paragraph and
+      the textarea soft-wraps: a wider box is fewer visual lines and less
+      scrolling, where before it was mostly longer ragged ones. The
+      context pane grows a little after that, staying inside the width
+      where the preview still renders the public site's phone layout.
+      What is left is still margin, because a grid pinned to the glass
+      edges reads worse than one with air around it.  */
+  @media (min-width:1600px) {
+    :root { --work-max:52rem; --ctx:25rem; }
+  }
+  @media (min-width:1900px) {
+    :root { --work-max:62rem; --ctx:27rem; }
+  }
   @media (max-width:1199.98px) {
     .room { grid-template-columns:var(--rail) minmax(0,1fr); }
     .ctx { display:none; grid-column:1/-1; position:static; }
