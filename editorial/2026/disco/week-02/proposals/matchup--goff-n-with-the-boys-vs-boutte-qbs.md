@@ -1,21 +1,25 @@
 <!-- ROUGH DRAFT - COMMISSIONER EDIT REQUIRED -->
 
-Boutte QBs went to the auction twice last week for a quarterback and came
-home with neither. Nineteen FAAB on Drew Lock, outbid. Nineteen on Carson
-Wentz, outbid. Both went to Tua Girls One Kupp at 25 apiece, and DIP opens
-Week 2 with Kyler Murray listed questionable with a concussion and the same
-room he had on Monday. The team is named Boutte QBs. Enough said.
+Nothing is wrong with Goff'n with the Boys, which is the most annoying way to
+be 0-2. Sealed scored 126.20 in Week 1, ran into the best score in the league,
+and lost the median game by 10.29 on the same afternoon. Justin Jefferson
+went for 27.20 and Dallas Goedert for 21.70. The roster did its job and the
+schedule did not care. Ninth.
 
-Sealed has the opposite problem and the better Thursday. Justin Herbert and
-Jared Goff are the strongest quarterback pairing in this game by a
-comfortable margin, Goff opens the week tonight in Buffalo, and Goff'n with
-the Boys is 0-2 anyway after putting up 126.20 into The Dude's league-best
-169.20. That is the median game for you: lose the head-to-head, lose to the
-field, sit ninth with a roster that is not ninth.
+The one thing he can fix is on his own bench, where Tyler Shough scored 23.20.
+Sealed started Jared Goff for 15.44 and Justin Herbert for 14.26, so the third
+quarterback on the roster beat both of the ones in the lineup. In Superflex
+that is a free upgrade sitting there.
 
-DIP is ahead at receiver, where Ja'Marr Chase outclasses anything Sealed puts
-out, though Nico Collins carries a hamstring tag. Sealed is ahead at
-quarterback and running back. Whoever gets the healthier Sunday takes this,
-and one of you has points on the board by 11:30 tonight.
+Boutte QBs arrives from the opposite direction: a better score, a worse
+result, and a lineup the Lowdown covers in full. The number that matters this
+week is Kyler Murray, questionable with a concussion, limited in Wednesday's
+practice, and still slotted. If Murray does not clear, Minnesota starts Carson
+Wentz, who is the quarterback DIP bid 19 FAAB on and lost.
+
+Goff opens the whole week tonight in Buffalo, so Sealed has points on the
+board before DIP does. Ja'Marr Chase is the best receiver in this game and
+scored 2.20 last week, which is either the buy-low of the season or a warning,
+and nobody gets to know which until Sunday.
 
 <!-- usage: angle=goff-n-with-the-boys-vs-boutte-qbs:competitive frame=competitive callback=none joke_family=commit-criteria -->

@@ -62,3 +62,30 @@ result against MJS HURT Locker.
 **The payoff turn:** in a 1QB league the position is a single point of failure,
 and Pappie has now replaced it twice. Ask him in December whether the third one
 stuck.
+
+---
+
+## 4. Shopping for what you already owned (ADDED after the Week 1 evidence pass)
+
+**Family:** institutional absurdity, force design.
+
+**Premise:** Three managers spent the week between games acquiring something
+their own roster already held. Los Bandidos released Josh Jacobs and bid 2
+FAAB the next day to bring him back. SHACtin' a Fool dropped Kyle Monangai
+for a kicker, bid 10 to get him back, missed, and paid 8 the following week.
+Swifty Mahomey started Bo Nix for 6.44 with Patrick Mahomes on the bench for
+22.66, then replaced the quarterback twice more.
+
+**Week 1 evidence it carries:** the four Bandidos moves and the failed 2 FAAB
+bid; the Monangai drop, the failed 10 and the successful 8; the Pappie
+quarterback sequence and his 27.12 points left on the bench; Trevor Lawrence
+scoring 26.10 on Bandit's bench behind Drake Maye at 12.82.
+
+**The payoff turn:** divesting is the easy half. Every one of these rosters
+had the answer on it already, and two of them paid a second time to get it
+back.
+
+**Why this one:** it is a league-wide pattern with three independent
+instances rather than one anecdote, it runs on transactions rather than
+lineups so it does not read as the Disco issue with the names changed, and
+the evidence is settled.

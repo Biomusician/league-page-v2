@@ -13,9 +13,9 @@ week. There is no medal for that and there should not be. Sixth place.
 
 **The Gap: Los Bandidos (Bandit), 88.92.** The lowest score in the league by
 18.84 points, on the end of a 46.84 defeat to Wild SeeKats. Bandit answered it
-with four roster moves, a released starting running back, and a 2 FAAB attempt
-to bring that back immediately. The board has him tenth of ten at running back
-going into Week 2.
+with four Week 1 roster moves, a released starting back, and a 2 FAAB attempt
+to bring that back immediately. He also left 26.98 on his bench, 26.10 of it
+Trevor Lawrence.
 
 Five winners, five losers, no median game in this league to soften any of it.
 

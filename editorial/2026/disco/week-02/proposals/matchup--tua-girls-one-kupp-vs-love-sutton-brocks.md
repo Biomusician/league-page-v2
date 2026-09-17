@@ -1,16 +1,18 @@
 <!-- ROUGH DRAFT - COMMISSIONER EDIT REQUIRED -->
 
-The most expensive 0-2 in Disco meets the most talented 0-2 in Disco.
+The most talented 0-2 in Disco meets the other one.
 
-HOP spent 60 FAAB in two weeks: 25 on Drew Lock, 25 on Carson Wentz, 10 on
-Devin Singletary, two tight ends dropped along the way. He already had
-Patrick Mahomes and Caleb Williams. So that is 50 FAAB of quarterback
-insurance bought on top of two starting quarterbacks, and he is eighth.
+HOP got the best quarterback week in the league and lost by 22.54. Caleb
+Williams scored 37.26 and Patrick Mahomes 22.66, which is 59.92 from two slots
+and still not enough, because the nine men behind them managed 75.00 between
+them. Michael Pittman is questionable and slotted.
 
-EMCO is eleventh with Puka Nacua, Saquon Barkley, Brock Purdy and Jordan
-Love, which reads like a top-three roster and scored 110.28. Jordan Mason is
-on IR and still slotted to start, and Brock Bowers is questionable with the
-meniscus.
+EMCO is eleventh with Puka Nacua, Saquon Barkley, Brock Purdy and Jordan Love,
+which reads like a top-three roster and scored 110.28. The uncomfortable part
+is that he set a 90% lineup to get there, so there is not much sitting on his
+bench to rescue it. What is sitting in his starting lineup is Jordan Mason, on
+injured reserve, who will score nothing on Sunday. Brock Bowers is
+questionable with a meniscus.
 
 Somebody leaves here with a win. Neither of you gets to feel good about it.
 

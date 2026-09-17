@@ -1,16 +1,22 @@
 <!-- ROUGH DRAFT - COMMISSIONER EDIT REQUIRED -->
 
-My team is 2-0 and ranks last of twelve at tight end, which is a sentence that
-should come with a receipt. Here it is: last week I claimed Mike Gesicki,
-dropped Mike Gesicki, claimed Michael Mayer, dropped Greg Dulcich, and I am
-slotted to start Juwan Johnson, who is questionable with an illness. Five
-moves, one position, no fix. Yikes.
+Double TDs is 0-2 and did nothing wrong, which the Lowdown covers at length.
+Short version: he set the best lineup in Disco, one point off the theoretical
+maximum, and finished last in scoring anyway.
 
-Double TDs is 0-2 and owns the tight end room I keep trying to buy, plus
-Jayden Daniels and Jalen Hurts. What Double lacks is a backfield: last of
-twelve, James Conner on IR, George Kittle questionable with an Achilles.
+So this comes down to quarterbacks, and mine won Week 1. Jaxson Dart and Lamar
+Jackson produced 49.56 between them. Jalen Hurts and Jayden Daniels produced
+42.38 for Double, which is the better pairing by reputation and the worse one
+by result.
 
-Lamar Jackson against a bottom-two backfield is why I am favored. The tight
-end slot is why you should enjoy watching it.
+My tight end situation remains a public embarrassment. Three transactions last
+week around one hole: I claimed Mike Gesicki, dropped him again to claim Isiah
+Pacheco, and claimed Michael Mayer while dropping Greg Dulcich. Pacheco is now
+on IR, Gesicki posted a top-five week at the position for somebody else, and I
+am slotted to start Juwan Johnson, questionable with an illness. Yikes.
+
+Double has James Conner on IR and George Kittle questionable with an Achilles,
+so the backfield that was thin in August is thinner now. That is why I am
+favoured, and it has very little to do with anything I did.
 
 <!-- usage: angle=statistical-anomalies-vs-roster-11:competitive frame=competitive callback=none joke_family=commit-criteria -->

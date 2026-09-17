@@ -62,3 +62,28 @@ entries; roster and starter data rather than a PREP line, so cite the packets.
 **The payoff turn:** four of the six Week 2 matchups have points on the board
 before Sunday morning, and the two that do not are both 0-2 against 0-2. The
 league's whole Thursday is somebody else's home opener.
+
+---
+
+## 4. Graded against the room (ADDED after the Week 1 evidence pass)
+
+**Family:** shared Air Force experience, paid off against the format.
+
+**Premise:** Disco handed out two results per team in Week 1 and the second
+one was graded against the field. That turned lineup management into the
+whole story. Double TDs set the best-managed lineup in the league, 109.18 of
+a possible 110.18, and went 0-2. Corn-Fed Fatties left 34.50 on the bench and
+went 1-1. Boutte QBs left 48.36 on the bench and lost by 6.30.
+
+**Week 1 evidence it carries:** lineup efficiency and points left on the bench
+for all twelve rosters; the 136.49 median; the 5/5/2 record split; the Drew
+Lock and Carson Wentz bidding; Jacoby Brissett and Deshaun Watson sitting
+while Kyler Murray scored 0.62.
+
+**The payoff turn:** the format grades you twice and only one of those grades
+cares who you played. The cheapest fix available to this league is the one
+nobody spent FAAB on.
+
+**Why this one:** it is the only frame here built entirely on what Week 1
+actually showed, it subsumes the quarterback auction rather than competing
+with it, and it does not depend on a game that has yet to kick off.

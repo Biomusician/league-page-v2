@@ -3,9 +3,11 @@
 Three pieces of hardware from Week 1, and the median game decided two of them.
 
 **Top Score: The Dude Abides (The Dude), 169.20.** The best score in Disco and
-the widest margin of the week, 43.00 over Goff'n with the Boys. Amon-Ra St.
-Brown and Christian McCaffrey did most of it. The Dude sits first in the table
-and has one questionable player on the entire roster.
+the widest margin of the week, 43.00 over Goff'n with the Boys. Trevor
+Lawrence and Amon-Ra St.
+Brown did most of it, 26.10 and 23.70, while Christian McCaffrey managed
+11.30. A team that scores 169 without its most expensive player having a day
+is a problem for everybody. One questionable player on the entire roster.
 
 **Hard Luck: Boutte QBs (DIP), 139.52.** Fifth-best score of twelve, and he
 lost by 6.30 to Stafford and Sons in the closest game on the board. Clearing
