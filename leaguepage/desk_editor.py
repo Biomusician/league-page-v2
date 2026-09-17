@@ -223,11 +223,21 @@ def register_editor(app, storage, templates) -> None:  # noqa: C901 - route regi
                 == provenance.text_sha(current))
 
     def _proposal_text(league, season: str, issue_key: str, section: str) -> str | None:
+        """A Claude proposal, as the editor should see it.
+
+        Canonicalized on the way out. Claude Code writes these files
+        hard-wrapped at about 78 columns because that is what reads well
+        in a diff, and `nl2br` turns every one of those wraps into a real
+        line break in the box and on the page. Unwrapping here means the
+        editor, the comparison against the current section, and the accept
+        path all agree about what the proposal says, and none of them can
+        hand him a paragraph he has to repair by hand.
+        """
         key = _prop_key(league, season, issue_key, section)
         if key is None:
             return None
         rec = _repo().get(key)
-        return rec.text if rec.exists else None
+        return prose.canonicalize(rec.text) if rec.exists else None
 
     def _conflict(exc, section: str):
         """One shape for every refused write, so the browser can tell the
@@ -1270,7 +1280,8 @@ def register_editor(app, storage, templates) -> None:  # noqa: C901 - route regi
                     # true. Left in, the marker also blocks approval and
                     # publication outright, so no accepted proposal could
                     # ever reach a page labelled.
-                    accepted = _strip_draft_markers(proposal.text)
+                    accepted = prose.canonicalize(
+                        _strip_draft_markers(proposal.text))
                     # Remember what was accepted, so the page can say so
                     # honestly for as long as it is still exactly this. The
                     # moment he edits a character the hash stops matching

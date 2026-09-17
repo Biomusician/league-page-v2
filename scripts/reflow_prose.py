@@ -20,7 +20,7 @@ Headings, list items, bullets, table rows, quotes, HTML and code are never
 touched, and neither is any paragraph with a short line in it, because a
 short line is somewhere he stopped on purpose.
 
-Run:  .venv/Scripts/python.exe scripts/reflow_prose.py [--apply]
+Run:  .venv/Scripts/python.exe scripts/reflow_prose.py [--only FRAGMENT] [--apply]
 Without --apply it reports what it would change. Either way it refuses any
 file whose rendered page would move, comparing under the pre-migration
 renderer.
@@ -36,6 +36,8 @@ sys.path.insert(0, str(REPO))
 
 import markdown  # noqa: E402
 
+from leaguepage import prose  # noqa: E402
+
 EDITORIAL = REPO / "editorial"
 
 # What publishes. `generated/`, dossiers, AUTHORING/PREP/README briefs and
@@ -45,104 +47,26 @@ SKIP_NAMES = ("AUTHORING", "PREP", "README", "REVIEW_PACKET", "REVISION_REQUESTS
               "AUTHORING_INDEX")
 SKIP_DIRS = ("generated", "dossiers", "test-archive", "features")
 
-# A line has to be long enough to have reached a wrap point before a break
-# at the end of it can be read as the wrapper's rather than the author's.
-WRAP_FLOOR = 58
-
-_STRUCTURAL = re.compile(r"^\s*(#|[-*+]\s|\d+[.)]\s|>|\||```|~~~|<|\[\^|•|→|·)")
-# A list item or bullet owns the wrapped lines underneath it, so it opens a
-# block. A heading, table row or HTML line owns nothing; it only closes the
-# block above it.
-_OPENS_BLOCK = re.compile(r"^\s*([-*+]\s|\d+[.)]\s|>|•|→|·)")
+# The unwrap rule itself now lives beside the renderer that makes it
+# necessary, so the Desk's read/accept path and this migration cannot
+# drift apart. This script keeps only the file selection and the
+# render-safety check.
+reflow = prose.canonicalize
 
 
-def _is_prose_line(line: str) -> bool:
-    return bool(line.strip()) and not _STRUCTURAL.match(line)
+def candidates(only: str = "") -> list[Path]:
+    """Files this tool may rewrite, optionally narrowed to a path fragment.
 
-
-# A line that ends here ended a sentence, so the break after it might be
-# one the author typed.
-_TERMINAL = ('.', '!', '?', ':', ';', '"', '”', '’', ')', '*', '_')
-
-
-def _certain_wrap(line: str, nxt: str) -> bool:
-    """Is the break between these two lines unmistakably the wrapper's?
-
-    Only when the sentence runs straight through it: the line stopped near
-    the margin without finishing a sentence, and the next one carries on.
-    A break the author typed lands where a thought ends.
-
-    Nothing here reads a wrap width, which matters — these paragraphs were
-    wrapped near 78 and later edited in place, leaving lines of 67 and 143
-    inside a single paragraph that no width rule would catch.
+    The filter exists because published issues are immutable. A repair
+    aimed at an unpublished issue must not reach one that has already
+    gone out, and "aim it at week-02" is a safer instruction to give this
+    tool than "remember not to pass --apply while week-01 is in the list".
     """
-    if not (_is_prose_line(line) and _is_prose_line(nxt)):
-        return False
-    if line != line.rstrip():
-        return False          # trailing spaces are a Markdown hard break
-    if len(line) < WRAP_FLOOR:
-        return False          # short line: he stopped there on purpose
-    return not line.rstrip().endswith(_TERMINAL)
-
-
-def _reflow_block(block: list[str]) -> list[str]:
-    """Join a blank-line-delimited block of lines.
-
-    If one break inside a paragraph is provably a wrap, they all are: a
-    paragraph is wrapped or it is not, and the wrapper did not stop halfway
-    down. That inference is what catches the breaks where a sentence
-    happened to end exactly at the margin, which no rule reading only the
-    two lines either side can tell from a break he meant.
-    """
-    # The first line may be the list item the rest hang under; every line
-    # after it has to be plain prose.
-    if len(block) < 2 or not all(_is_prose_line(l) for l in block[1:]):
-        return block
-    if any(l != l.rstrip() for l in block):
-        return block
-    if not all(len(l) >= WRAP_FLOOR for l in block[:-1]):
-        return block
-    if not any(_certain_wrap(a, b) for a, b in zip(block, block[1:])):
-        return block
-    return [" ".join(l.strip() for l in block)]
-
-
-def reflow(text: str) -> str:
-    """Unwrap; leave every break the author typed exactly where it is."""
-    out: list[str] = []
-    block: list[str] = []
-    fenced = False
-
-    def flush() -> None:
-        out.extend(_reflow_block(block))
-        block.clear()
-
-    for line in text.split("\n"):
-        if line.lstrip().startswith(("```", "~~~")):
-            flush()
-            fenced = not fenced
-            out.append(line)
-            continue
-        if fenced or not line.strip():
-            flush()
-            out.append(line)
-            continue
-        if not _is_prose_line(line):
-            flush()
-            if _OPENS_BLOCK.match(line):
-                block.append(line)      # its continuation lines belong to it
-            else:
-                out.append(line)
-            continue
-        block.append(line)
-    flush()
-    return "\n".join(out)
-
-
-def candidates() -> list[Path]:
     found = []
     for f in EDITORIAL.rglob("*.md"):
         rel = f.relative_to(EDITORIAL)
+        if only and only not in rel.as_posix():
+            continue
         if any(part in SKIP_DIRS for part in rel.parts):
             continue
         if f.stem.split("-")[0] in SKIP_NAMES or f.stem in SKIP_NAMES:
@@ -192,8 +116,12 @@ def refuse_unless_filesystem_is_authoritative() -> None:
 def main() -> int:
     refuse_unless_filesystem_is_authoritative()
     apply = "--apply" in sys.argv
+    only = ""
+    for i, a in enumerate(sys.argv):
+        if a == "--only" and i + 1 < len(sys.argv):
+            only = sys.argv[i + 1]
     changed, unsafe = [], []
-    for f in candidates():
+    for f in candidates(only):
         before = f.read_text(encoding="utf-8")
         after = reflow(before)
         if after == before:
