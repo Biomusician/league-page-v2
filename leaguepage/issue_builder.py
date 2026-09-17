@@ -910,6 +910,20 @@ Three deliverables, in order, each on explicit request from the workflow:
    It MUST begin with `<!-- {ROUGH_DRAFT_MARKER} -->` and cannot publish; the
    published Lowdown is Jonathan's edit, saved as `lowdown.md`, credited to him.
 
+## One Lowdown, two leagues
+
+When the week's story is an NFL story rather than a league story, both
+papers get the SAME Lowdown: same theme, same structure, same jokes, same
+wording. Only the ownership references change, so the Disco version names
+the Disco manager and team and the Surfeit version names the Surfeit ones.
+Write the canonical body once and substitute; do not compose the same idea
+twice in two voices and let them drift.
+
+That is the default for injuries, busts, breakouts, the mood of the week
+and any league-wide NFL development. A story that is genuinely about one
+league's own transactions or standings can still carry its own material,
+but shared copy is where to start rather than where to end up.
+
 Facts come from PREP.md and the issue's packets. No em-dashes; no negated
 parallels; run `scripts/style_check.py` on anything you produce.
 {f"Issue theme selected by the commissioner: {theme}. Weave it in where it fits; never force every section to participate." if theme else ""}
@@ -967,6 +981,17 @@ def build_section_authoring(
             "the commissioner edits/approves on the Desk before anything publishes.",
             "No em-dashes; no negated parallels; run scripts/style_check.py.",
         ]
+        if module_key in ("tracks", "fades"):
+            head += [
+                "",
+                "Attribute every player as `NFL PLAYER, POS (GM - FANTASY TEAM)`,",
+                "for example `A.J. Brown, WR (Juan - VHS Cowboys)`. Use the public",
+                "callsign and the current public team name, never a Sleeper handle,",
+                "a private identifier or a roster id. Where a team publishes no",
+                "separate callsign, use the one public name it does have rather",
+                "than inventing the other half; an unrostered player is",
+                "`(free agent)`.",
+            ]
         if theme:
             head.append(f"Issue theme: {theme} (weave in only where it genuinely fits).")
         path = sdir / f"AUTHORING-{module_key}.md"
