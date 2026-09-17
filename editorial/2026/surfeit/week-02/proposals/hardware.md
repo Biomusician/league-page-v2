@@ -2,20 +2,11 @@
 
 Three pieces of hardware from Week 1, and I am handing myself one of them.
 
-**Top Score: MJS HURT Locker (MJ), 172.72.** The best score in The Surfeit by
-26.86 points over the next team, and a 40.78 win over Swifty Mahomey. MJ is
-first in the table and has four starters in tonight's Detroit game, so he may
-well be defending this next week too.
+**Top Score: MJS HURT Locker (MJ), 172.72.** The best score in The Surfeit by 26.86 points over the next team, and a 40.78 win over Swifty Mahomey. MJ is first in the table and has four starters in tonight's Detroit game, so he may well be defending this next week too.
 
-**Hard Luck: Statistical Anomalies (McLovin), 136.36.** Fourth-best score of
-ten, and it lost by 9.50 to L'entente Discordiale in the closest game of the
-week. There is no medal for that and there should not be. Sixth place.
+**Hard Luck: Statistical Anomalies (McLovin), 136.36.** Fourth-best score of ten, and it lost by 9.50 to L'entente Discordiale in the closest game of the week. There is no medal for that and there should not be. Sixth place.
 
-**The Gap: Los Bandidos (Bandit), 88.92.** The lowest score in the league by
-18.84 points, on the end of a 46.84 defeat to Wild SeeKats. Bandit answered it
-with four Week 1 roster moves, a released starting back, and a 2 FAAB attempt
-to bring that back immediately. He also left 26.98 on his bench, 26.10 of it
-Trevor Lawrence.
+**The Gap: Los Bandidos (Bandit), 88.92.** The lowest score in the league by 18.84 points, on the end of a 46.84 defeat to Wild SeeKats. Bandit answered it with four Week 1 roster moves, a released starting back, and a 2 FAAB attempt to bring that back immediately. He also left 26.98 on his bench, 26.10 of it Trevor Lawrence.
 
 Five winners, five losers, no median game in this league to soften any of it.
 
