@@ -222,6 +222,50 @@ def register_editor(app, storage, templates) -> None:  # noqa: C901 - route regi
         return (provenance.text_sha(_strip_draft_markers(proposed))
                 == provenance.text_sha(current))
 
+    def _materialize_proposal(league, season: str, issue_key: str,
+                              section: str) -> str | None:
+        """Open a Claude proposal in the editing box instead of beside it.
+
+        The box used to start empty with the proposal parked next to it
+        behind a button, so every drafted section cost him a click before
+        he could type a word. If the section has no text of its own, the
+        proposal simply becomes its text.
+
+        Three things this deliberately does NOT do. It never writes over a
+        section that already says something, so a draft he wrote survives
+        and the comparison path it belongs to is still the one offered. It
+        does not approve anything. And it keeps the ROUGH DRAFT marker,
+        which is load-bearing twice over: the marker blocks approval and
+        publication until he has been through the text, and a stored
+        section carrying it is exactly what makes `_origin_intent` record
+        this as claude-code rather than as something he wrote. Stripping
+        it here would buy one fewer click by telling a lie about who wrote
+        the page, which is the one thing this editor may not do.
+
+        Accepting is still available and still means what it meant: it
+        takes the marker off and signs the origin claim.
+        """
+        prop_key = _prop_key(league, season, issue_key, section)
+        target = _key(league, season, issue_key, section)
+        if prop_key is None or target is None:
+            return None
+        repo = _repo()
+        current = repo.get(target)
+        if current.exists and current.text.strip():
+            return None
+        proposal = repo.get(prop_key)
+        if not proposal.exists or not proposal.text.strip():
+            return None
+        text = prose.canonicalize(proposal.text)
+        try:
+            repo.put(target, text, expected_version=current.version,
+                     source="proposal-opened", keep_history=False)
+        except prose_store.ProseError:
+            # Something else filled it between the read and the write.
+            # Whatever that was wins; this only ever fills a vacuum.
+            return None
+        return text
+
     def _proposal_text(league, season: str, issue_key: str, section: str) -> str | None:
         """A Claude proposal, as the editor should see it.
 
@@ -550,6 +594,12 @@ def register_editor(app, storage, templates) -> None:  # noqa: C901 - route regi
             if kind in EDITABLE_KINDS:
                 rec = _get(league, season, issue_key, key)
                 text = rec.text if (rec and rec.exists) else None
+                if not (text or "").strip():
+                    # Nothing of his here yet, so Claude's draft opens in
+                    # the box rather than behind a button.
+                    if _materialize_proposal(league, season, issue_key, key):
+                        rec = _get(league, season, issue_key, key)
+                        text = rec.text if (rec and rec.exists) else None
                 card["editable"] = True
                 card["not_written"] = not (text or "").strip()
                 text = text or ""
@@ -566,6 +616,12 @@ def register_editor(app, storage, templates) -> None:  # noqa: C901 - route regi
                 card["proposal"] = _proposal_text(league, season, issue_key, key)
                 card["proposal_identical"] = _proposal_is_the_section(
                     league, season, issue_key, key)
+                # Identical because it was opened into the box, not because
+                # he accepted it. The marker is how those two are told
+                # apart, and the card must not claim the second one.
+                card["opened_unaccepted"] = bool(
+                    card["proposal_identical"]
+                    and ROUGH_DRAFT_MARKER in (text or ""))
                 card["authority"] = _authority(prov_rows.get(key), text,
                                                card["prose_state"],
                                                card["not_written"])

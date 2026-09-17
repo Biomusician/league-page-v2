@@ -123,7 +123,17 @@
       <code>work all pending rewrite requests for {{ league.slug }} {{ issue_key }}</code></p>
   {% endfor %}
 
-  {% if c.proposal and c.proposal_identical %}
+  {% if c.proposal and c.opened_unaccepted %}
+  <div class="proposal proposal-identical">
+    <b>Claude's draft, open in the box below.</b> It was loaded because the
+    section was empty; nothing has been approved and nothing claims you
+    wrote it. Edit it as it stands, or accept it to take the rough-draft
+    marker off and sign the origin.
+    <div class="row">
+      <button type="button" onclick="proposal('{{ c.module_key }}', 'accept')">Accept it</button>
+    </div>
+  </div>
+  {% elif c.proposal and c.proposal_identical %}
   <div class="proposal proposal-identical">
     <b>Already accepted.</b> This proposal says exactly what the section
     says now, so there is nothing left to accept or discard. Clearing it
