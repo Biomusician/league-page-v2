@@ -1,0 +1,9 @@
+Here is the number worth your attention before anything else. Across Disco's twelve rosters there are 33 players carrying an injury designation this week. Corn-Fed Fatties owns zero of them. No questionable, no IR, nothing on PUP, the only clean picture in the league. Juan is carrying three: A.J. Brown on IR with an ankle sprain and out at least six weeks, Malik Davis on IR after Juan spent 5 FAAB to get him last week, and Tyrone Tracy questionable with an illness.
+
+Both of them (should) have points on the board tonight. Josh Allen goes to work for Juan in the Thursday opener and Sam LaPorta for Babe in the same game, with Ray Davis and Khalil Shakir sitting on Babe's bench watching their quarterback throw to nobody (at least not fantasy-relevant).
+
+Week 1 said different things about these two. Juan scored 157.46, second-best in Disco, with Allen at 34.66 and three running backs clearing 21 points apiece. Babe scored 124.10 (ninth best on the week), beat Double TDs, but finished under the league median and came out 1-1. Babe left 34.50 points on his bench, so room to improve this week.
+
+Juan has the better quarterback room, the better receiver room and the better tight end, but Babe has everybody available, and the better backfield: Juan's Javonte Williams against Babe's JT and Ashton Jeanty, who combined for 52.30 last week. If Babe takes this one, the backfield will decide it; Juan's answer to the problem so far has been three separate 5-FAAB claims in two weeks, one of whom is already on IR.
+
+<!-- usage: angle=vhs-cowboys-vs-roster-10:construction frame=roster-construction callback=none joke_family=commit-criteria -->

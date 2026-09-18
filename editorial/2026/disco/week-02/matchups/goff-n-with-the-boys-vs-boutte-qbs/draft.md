@@ -1,0 +1,7 @@
+On the face of it, nothing is wrong with Goff'n with the Boys, and yet they are 0-2. Sealed scored 126.20 in Week 1, ran into the best score in the league, and lost the median game by 10.29 on the same afternoon. Justin Jefferson went for 27.20 and Dallas Goedert for 21.70. The team's namesake also went under Down Under and couldn't hack it against the Niners. Meanwhile on the bench, Tyler Shough scored 23.20. Sealed started Jared Goff for 15.44 and Justin Herbert for 14.26, so the third quarterback on the roster beat both of the ones in the lineup.
+
+Boutte QBs arrives from the opposite direction: a better score but a similar result. The number that matters this week is Kyler Murray, questionable with a concussion, limited in Wednesday's practice, and still slotted. If Murray does not clear, Minnesota starts Carson Wentz, who is the quarterback DIP bid 19 FAAB on (and lost).
+
+Goff opens the whole week tonight in Buffalo, so Sealed will have points on the board before DIP. Ja'Marr Chase is the best receiver in this game, but scored 2.20 last week, which is either the buy-low of the season or a warning of more terrible games to come.
+
+<!-- usage: angle=goff-n-with-the-boys-vs-boutte-qbs:competitive frame=competitive callback=none joke_family=commit-criteria -->

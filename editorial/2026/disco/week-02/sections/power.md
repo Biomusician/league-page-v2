@@ -1,8 +1,6 @@
 # Peer / Near-Peer, Disco Chat Week 2
 
-Columns: proposed rank, tier, roster, and the movement against your own week-01 order.
-
-## Tier 1 - Proven in Week 1
+## Tier 1 - With Evidence from Week 1
 
 **1. The Dude Abides (The Dude)** · was 6 · 2-0 · 169.20 League-best score, the week's widest margin at 43.00, and one injury designation on the whole roster. Trevor Lawrence and Malik Willis delivered 42.80 of that from the quarterback slots, so this was not just McCaffrey.
 
