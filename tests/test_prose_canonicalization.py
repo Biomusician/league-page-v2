@@ -151,3 +151,24 @@ def test_a_short_verdict_after_a_full_stop_is_still_a_break_he_meant():
     text = ("Woof.\n"
             "Enough said.\n")
     assert canonicalize(text) == text
+
+
+def test_a_ranking_label_row_is_never_joined_onto_its_capsule():
+    """Shipped in Disco week 2: `**1. Team** · was 6 · 2-0 · 169.20` ends in
+    a number, read as a wrap, and swallowed the note beneath it."""
+    text = ("**1. The Dude Abides (The Dude)** · was 6 · 2-0 · 169.20\n"
+            "League-best score, the week's widest margin at 43.00.\n")
+    assert canonicalize(text) == text
+
+
+def test_a_bold_label_standing_alone_stays_on_its_own_line():
+    text = ("**Tier 1**\n"
+            "The teams that won the week and earned it.\n")
+    assert canonicalize(text) == text
+
+
+def test_a_bold_lead_followed_by_prose_still_unwraps():
+    text = ("**Top Score: The Dude Abides (The Dude), 169.20.** The best score in\n"
+            "Disco and the widest margin of the week.\n")
+    out = canonicalize(text)
+    assert "The best score in Disco and the widest margin" in out

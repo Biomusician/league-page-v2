@@ -55,7 +55,16 @@ def render(text: str) -> str:
 # is the only unambiguous signature of a wrap.
 _TERMINAL = ('.', '!', '?', ':', ';', '"', '”', '’', ')', '*', '_')
 
-_STRUCTURAL = re.compile(r"^\s*(#|[-*+]\s|\d+[.)]\s|>|\||```|~~~|<|\[\^|•|→|·)")
+# The last alternative is a label row: a bold span standing alone, or
+# followed only by `·` metadata, such as `**3. Gary** · was 9 · 1-0 ·
+# 141.16`. It ends in a number rather than a full stop, so without this it
+# read as a wrapped line and the capsule under it was joined onto it; that
+# shipped in the Disco week 2 ranking. A bold lead followed by prose on the
+# same line ("**Top Score: ...** The best score") is ordinary prose and is
+# unaffected.
+_STRUCTURAL = re.compile(
+    r"^\s*(#|[-*+]\s|\d+[.)]\s|>|\||```|~~~|<|\[\^|•|→|·"
+    r"|\*\*[^*\n]+\*\*\s*(?:·|$))")
 # A list item or bullet owns the wrapped lines underneath it, so it opens a
 # block. A heading, table row or HTML line owns nothing; it only closes the
 # block above it.
