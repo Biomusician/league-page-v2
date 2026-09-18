@@ -35,6 +35,38 @@ from leaguepage.storage import Storage, utcnow_iso
 from leaguepage.story_memory import story_memory_for_matchup
 
 WRITING_SKILL = ".claude/skills/my-writing-style/SKILL.md"
+# How Jonathan edits Claude's previews, distilled from his own edits. Read
+# after the skill; the skill still controls where the two differ.
+CTP_VOICE_DELTA = "editorial/style/CTP_VOICE_DELTA.md"
+CTP_MAX_PARAGRAPHS = 3
+
+# The shape every Common Tactical Picture preview takes. One copy, so the
+# packet brief and the tests read the same words.
+CTP_CONTRACT = f"""## Common Tactical Picture contract (binding)
+
+- **No heading.** The page prints one above every preview from the synced
+  standings: `TEAM (GM; RECORD) vs. TEAM (GM; RECORD)`. A heading in the
+  prose would print twice.
+- **No odds.** The heading has a `|| 45:55` slot for win probability, and
+  this product has no head-to-head model to fill it (the playoff odds in
+  team analytics answer a different question). Never write a percentage,
+  a split or a favorite-by-N; that would be a number invented to look
+  like a model.
+- **At most {CTP_MAX_PARAGRAPHS} paragraphs.** Stop at two when two carry it.
+  No fourth paragraph, no closing verdict or prediction line.
+  1. **Exactly one sentence**: what this matchup is about.
+  2. Last week, debriefed: the result and why it went that way.
+  3. This week's pressure point: the one decision, injury or lineup call
+     that decides it.
+- **Once the season has started, work in this order:** last week's result,
+  lineup decisions, bench production, injuries, waiver and trade reactions,
+  older roster decisions, this week's pressure point. The draft is
+  background; use it only where a current decision traces straight back
+  to it.
+- **Managers by callsign, or "they".** Never assume a manager's pronouns.
+- Read `{CTP_VOICE_DELTA}` after the skill: it records what Jonathan
+  changes when he edits these.
+"""
 ROUGH_DRAFT_MARKER = "ROUGH DRAFT - COMMISSIONER EDIT REQUIRED"
 
 
@@ -200,9 +232,10 @@ def _authoring_md(league: League, matchup: dict, scored: dict, state: dict | Non
 explicit drafting request, so {ask}, aiming
 for 80% finished. Newsletter register. League theme: {league.subtitle}.
 
-{result_block}## Assignment
+{result_block}{CTP_CONTRACT}
+## Assignment
 
-- Prominence: **{prominence}** — target {words} words.
+- Prominence: **{prominence}** — target {words} words, in at most {CTP_MAX_PARAGRAPHS} paragraphs.
 - Editorial tags: {tags}
 - {angle_txt}
 - Revision requests from the commissioner (address all):

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 import json
+from pathlib import Path
 
 import pytest
 
@@ -343,18 +344,24 @@ def test_module_reports_a_broken_edition_rather_than_rendering_it(env):
                                    base_dir=tmp / "editorial", week=1)
     sec = next(x for x in assembled["sections"] if x["module_key"] == "all-city")
     assert sec["content_md"] is None  # a broken edition renders nothing
-    assert any("The All-City Team" in w and "no publishable content" in w
-               for w in assembled["warnings"])
+    # Broken structure is a true blocker, unlike an empty section.
+    rows = [w for w in assembled["warning_rows"] if "The All-City Team" in w["text"]]
+    assert rows and rows[0]["kind"] == "malformed" and "malformed" in rows[0]["text"]
+    with Storage(db) as s, pytest.raises(ValueError, match="malformed"):
+        assemble_issue(s, league, SEASON, "week-01", base_dir=tmp / "editorial",
+                       week=1, enforce=True)
 
 
-def test_including_the_module_with_no_edition_blocks_the_publish(env):
+def test_including_the_module_with_no_edition_leaves_it_off_the_page(env):
+    """No edition means nothing to print. The section drops out and the
+    publish page names it as omitted; it no longer refuses the issue."""
     db, league, tmp = env
     with Storage(db) as s:
         approve(s, league_slug=league.slug, season=SEASON, issue_key="week-01",
                            module_key="all-city", included=1,
                 base_dir=tmp / "editorial")
-    with pytest.raises(PublishError, match="The All-City Team"):
-        _publish(db, league, tmp)
+    out = _publish(db, league, tmp)
+    assert "All-City" not in Path(out).read_text(encoding="utf-8")
 
 
 def test_edition_binds_to_one_issue_only(env):

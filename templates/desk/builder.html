@@ -4,12 +4,6 @@
 {% block content %}
 <h2>Issue Builder <span class="meta">— editorial sequence; not every issue needs every section</span></h2>
 
-{% if refused %}
-{#  Approval was refused here for the same reason it would be refused in
-    the editor. It used to be granted, signature and all. #}
-<div class="warn"><b>Not approved.</b> {{ refused }}</div>
-{% endif %}
-
 {% for w in warnings %}<div class="warn">{{ w }}</div>{% endfor %}
 
 {% for m in modules %}
@@ -17,14 +11,9 @@
   <b>{{ m.title }}</b>
   <span class="meta">[{{ m.module_key }}] pos {{ m.position }} · {{ m.status }}{% if m.detail %} — {{ m.detail }}{% endif %}</span>
   {% if not m.included %}<span class="decision">EXCLUDED</span>{% endif %}
-  {% if m.approved %}<span class="decision">APPROVED</span>{% endif %}
   <form class="inline" method="post" action="/commissioner/{{ league.slug }}/{{ season }}/issue/{{ issue_key }}/builder/module">
     <input type="hidden" name="module_key" value="{{ m.module_key }}">
     {% if m.included %}<button name="action" value="exclude">Exclude</button>{% else %}<button name="action" value="include">Include</button>{% endif %}
-    {% if m.kind != "auto" %}
-      {% if m.approved %}<button name="action" value="unapprove">Unapprove</button>
-      {% else %}<button name="action" value="approve" class="primary">Approve section</button>{% endif %}
-    {% endif %}
     <input type="text" name="position" size="2" placeholder="#">
     <button name="action" value="move">Move</button>
     <input type="text" name="custom_title" size="24" placeholder="custom title">
@@ -36,8 +25,8 @@
 <div class="card">
   <a href="/commissioner/{{ league.slug }}/{{ season }}/issue/{{ issue_key }}/preview"><b>Preview assembled issue →</b></a>
   <form class="inline" method="post" action="/commissioner/{{ league.slug }}/{{ season }}/issue/{{ issue_key }}/publish">
-    <button class="primary" {% if warnings %}disabled{% endif %}>PUBLISH {{ issue_key|upper }}</button>
-    {% if warnings %}<span class="meta">blocked by the warnings above</span>{% endif %}
+    <button class="primary" {% if blocking %}disabled{% endif %}>PUBLISH {{ issue_key|upper }}</button>
+    {% if blocking %}<span class="meta">blocked: {{ blocking|join("; ") }}</span>{% endif %}
   </form>
 </div>
 {% endblock %}

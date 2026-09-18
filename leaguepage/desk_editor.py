@@ -34,7 +34,9 @@ from leaguepage.issue_builder import (
     BLOCKED_MARKERS, BLURB_MODULES, CUSTOM_DEFAULT_TITLE, WRITING_SKILL,
     assemble_issue, _custom_index, is_custom_key, issue_dir,
     matchup_children, module_defs_for, module_states, next_custom_key,
+    ranking_board,
 )
+from leaguepage.review import looks_like_ranking
 from leaguepage.matchup_packet import ROUGH_DRAFT_MARKER, week_dir
 
 # The one research artifact the application reads on a path that decides
@@ -111,22 +113,18 @@ def _rail_state(card: dict) -> tuple[str, str]:
     total, written = card.get("children_total") or 0, card.get("children_written") or 0
     if total and written != total:
         return f"{written}/{total} written", "work"
-    # An approval recorded before signatures existed says he clicked, not
-    # that he read what is there now. The card has always said so; the rail
-    # showed it as a plain green "approved", which is the one state that
-    # stops him looking.
-    if card.get("approval_legacy"):
-        return "approved, unsigned", "need"
-    if card.get("changed_since_approval"):
-        return "edited since approval", "need"
-    if card.get("approved"):
-        return "approved", "ok"
+    # The same evidence the publish page lists, so the rail and the
+    # warning never disagree about which sections may not have been read.
+    # Approval used to decide this token; it measured clicks, not reading.
+    reasons = card.get("review_reasons") or []
+    strong = [r for r in reasons if r["strength"] == "strong"]
+    if strong:
+        return strong[0]["short"], "need"
     if (card.get("brief") or {}).get("stale_prose"):
         return "research moved on", "ai"
-    # Split from the case above it. Both used to read "needs review", so
-    # "you changed this after approving it" and "this has never been
-    # approved" were indistinguishable in the one place he scans.
-    return "not approved", "need"
+    if reasons:
+        return reasons[0]["short"], "ai"
+    return "written", "ok"
 
 
 def _strip_draft_markers(text: str) -> str:
@@ -222,49 +220,145 @@ def register_editor(app, storage, templates) -> None:  # noqa: C901 - route regi
         return (provenance.text_sha(_strip_draft_markers(proposed))
                 == provenance.text_sha(current))
 
-    def _materialize_proposal(league, season: str, issue_key: str,
-                              section: str) -> str | None:
-        """Open a Claude proposal in the editing box instead of beside it.
+    OPEN_DRAFT_ACTOR = "system:open-draft"
 
-        The box used to start empty with the proposal parked next to it
-        behind a button, so every drafted section cost him a click before
-        he could type a word. If the section has no text of its own, the
-        proposal simply becomes its text.
+    def _untouched_claude(league, season: str, issue_key: str, section: str,
+                          text: str) -> bool:
+        """The field holds Claude's text and nothing else, byte for byte.
 
-        Three things this deliberately does NOT do. It never writes over a
-        section that already says something, so a draft he wrote survives
-        and the comparison path it belongs to is still the one offered. It
-        does not approve anything. And it keeps the ROUGH DRAFT marker,
-        which is load-bearing twice over: the marker blocks approval and
-        publication until he has been through the text, and a stored
-        section carrying it is exactly what makes `_origin_intent` record
-        this as claude-code rather than as something he wrote. Stripping
-        it here would buy one fewer click by telling a lie about who wrote
-        the page, which is the one thing this editor may not do.
+        Provenance says the origin is AI and its hash still matches, so no
+        character in it is his. A newer Claude draft may replace it; the
+        replaced one goes to History like any other overwrite. One edited
+        character and this is False, and the field is his."""
+        with storage() as s:
+            row = s.get_prose_provenance(league.slug, season, issue_key, section)
+        return (provenance.origin_of(row) == "ai"
+                and provenance.claims_exact(row, text))
 
-        Accepting is still available and still means what it meant: it
-        takes the marker off and signs the origin claim.
+    def _open_one(league, season: str, issue_key: str, section: str) -> bool:
+        """Open one Claude proposal as the text of its field, if the field
+        has nothing of his in it. True when it did.
+
+        Zero clicks between a draft existing and him typing into it. The
+        rules that make that honest:
+
+        - It only ever fills a vacuum. A field that already says something
+          he wrote is left alone, and the proposal stays beside it for the
+          side-by-side comparison, which is where a genuine collision
+          belongs. A field holding nothing but the untouched proposal
+          itself (opened under the old design, marker and all) counts as
+          empty, because nothing in it is his.
+        - It records the origin as Claude's, at the moment it opens, via
+          the same transactional accept that writes the text and retires
+          the proposal. Publishing later can never turn that into his: the
+          claim is frozen into the snapshot as AI-generated, and his edits
+          make it "AI-generated · Commish edited", never Commish-written.
+        - The ROUGH DRAFT marker comes off. With approval gone it gated
+          nothing, and the provenance row now says what the marker used to
+          stand in for: that this is Claude's text and nobody has touched
+          it. `review.review_signals` reads that row, so an untouched
+          opened draft still shows up on the publish page.
         """
         prop_key = _prop_key(league, season, issue_key, section)
         target = _key(league, season, issue_key, section)
         if prop_key is None or target is None:
-            return None
+            return False
         repo = _repo()
-        current = repo.get(target)
-        if current.exists and current.text.strip():
-            return None
         proposal = repo.get(prop_key)
         if not proposal.exists or not proposal.text.strip():
-            return None
-        text = prose.canonicalize(proposal.text)
+            return False
+        current = repo.get(target)
+        marked = prose.canonicalize(proposal.text)
+        if (current.exists and current.text.strip()
+                and current.text != marked
+                and not _untouched_claude(league, season, issue_key, section,
+                                          current.text)):
+            return False
+        text = prose.canonicalize(_strip_draft_markers(proposal.text))
+        method = "matchup-brief" if section.startswith("matchup:") else "section-brief"
         try:
-            repo.put(target, text, expected_version=current.version,
-                     source="proposal-opened", keep_history=False)
+            with _editorial().action(actor=OPEN_DRAFT_ACTOR) as act:
+                act.accept_proposal(
+                    target, prop_key, text,
+                    expected_version=current.version,
+                    week=_week_of(issue_key),
+                    provenance_row=provenance.record_row(
+                        act.state.provenance(target), generator="claude-code",
+                        method=method, text=text, event="proposal-opened"))
         except prose_store.ProseError:
-            # Something else filled it between the read and the write.
-            # Whatever that was wins; this only ever fills a vacuum.
-            return None
-        return text
+            # Something else filled the field between the read and the
+            # write. Whatever that was wins; this only fills a vacuum.
+            return False
+        return True
+
+    def _open_ranking(league, season: str, issue_key: str) -> bool:
+        """A Claude ranking proposal becomes the ranking, if none is saved.
+
+        The ranking is the table; the intro above it is a separate optional
+        paragraph. A ranking proposal therefore opens into the table, which
+        is what stops it being printed a second time as intro prose. Only a
+        complete ranking is read (see `ranking_from_proposal`); anything
+        less stays a proposal for him to look at.
+        """
+        from leaguepage.issue_builder import (
+            power_content_md, ranking_from_proposal)
+
+        prop_key = _prop_key(league, season, issue_key, "power")
+        if prop_key is None:
+            return False
+        label = "preseason" if issue_key == "draft" else issue_key
+        proposal = _repo().get(prop_key)
+        if not proposal.exists:
+            return False
+        with storage() as s:
+            if s.get_power_rankings(league.slug, season, label):
+                return False
+            names = {rid: v["name"] or f"Roster {rid}"
+                     for rid, v in resolve_public_names(s, league).items()}
+        rows = ranking_from_proposal(proposal.text, names)
+        if not rows:
+            return False
+        target = prose_store.ProseKey.section(league.slug, season, issue_key, "power")
+        intro = (_repo().get(target).text if _repo().get(target).exists else "")
+        # The origin claim is signed over what the section will print: the
+        # intro, if any, and the table. `power_content_md` is the same code
+        # the assembler uses, so the hash here and the text at publish are
+        # computed identically. Any rank, tier or note he changes moves it,
+        # and the claim becomes "AI-generated · Commish edited".
+        content = power_content_md(intro, rows, names) or ""
+        with _editorial().action(actor=OPEN_DRAFT_ACTOR) as act:
+            # Rows, origin and retirement in one action. `set_rankings`
+            # rather than `save_rankings` on purpose: the latter decides who
+            # wrote the notes, and here the answer is already known.
+            act.state.set_rankings(league.slug, season, label, rows)
+            act.state.set_provenance(target, provenance.record_row(
+                act.state.provenance(target), generator="claude-code",
+                method="section-brief", text=content, event="proposal-opened"))
+            act.prose.delete(prop_key)
+        return True
+
+    def _open_drafts(league, season: str, issue_key: str) -> None:
+        """Every empty field with a Claude draft waiting gets the draft.
+
+        The only thing a page load writes, done in one pass before the page
+        reads anything, so the render never holds a connection open across
+        a write. Sections, every matchup preview, and the ranking.
+        """
+        from leaguepage.issue_builder import module_states
+
+        with storage() as s:
+            modules = module_states(s, league, season, issue_key,
+                                    week=_week_of(issue_key))
+        for m in modules:
+            if not m["included"]:
+                continue
+            if m["kind"] in EDITABLE_KINDS:
+                _open_one(league, season, issue_key, m["module_key"])
+            elif m["kind"] == "ctp":
+                for child in m.get("children") or []:
+                    _open_one(league, season, issue_key, child["section"])
+            elif m["kind"] == "power":
+                _open_ranking(league, season, issue_key)
 
     def _proposal_text(league, season: str, issue_key: str, section: str) -> str | None:
         """A Claude proposal, as the editor should see it.
@@ -441,6 +535,17 @@ def register_editor(app, storage, templates) -> None:  # noqa: C901 - route regi
         return out
 
     def _blockers(s, league, season: str, issue_key: str, modules: list[dict]) -> list[dict]:
+        """What stops a publish. Only the kinds in BLOCKING_KINDS: a team
+        with no public name, an empty issue, test or provisional content,
+        a structured section whose data fails validation.
+
+        This used to be every warning the assembler raised, including "not
+        approved" and "included but not written", so the publish page hid
+        its form behind editorial choices that were his to make. Those are
+        advice now, and `review.review_signals` puts them in front of him.
+        """
+        from leaguepage.issue_builder import BLOCKING_KINDS
+
         assembled = assemble_issue(s, league, season, issue_key, week=_week_of(issue_key))
         titles = {m["module_key"]: m["title"] for m in modules}
         out = []
@@ -450,6 +555,8 @@ def register_editor(app, storage, templates) -> None:  # noqa: C901 - route regi
         # standing Fades module's Exclude button.
         for row in assembled.get("warning_rows") or []:
             key, kind, text = row["module_key"], row["kind"], row["text"]
+            if kind not in BLOCKING_KINDS:
+                continue
             # A warning about the issue as a whole belongs to no section.
             # It used to fall through to the team-name anchor, which sent
             # him to the wrong end of the page.
@@ -490,6 +597,14 @@ def register_editor(app, storage, templates) -> None:  # noqa: C901 - route regi
         league = get_league(league_slug)
         week = _week_of(issue_key)
         idir, pdir = _paths(league, season, issue_key)
+        # Claude drafts waiting for an empty field become that field's text
+        # before anything is read, so the boxes open already holding them.
+        # Never for an issue that has gone out: published text is frozen,
+        # and a field in it being empty is a decision, not a vacancy.
+        with storage() as s:
+            _issue = s.get_issue(league_slug, season, issue_key)
+        if not (_issue and _issue.get("status") == "published"):
+            _open_drafts(league, season, issue_key)
         with storage() as s:
             modules = module_states(s, league, season, issue_key, week=week)
             prose_rows = s.get_prose_state_rows(league_slug, season, issue_key)
@@ -507,6 +622,7 @@ def register_editor(app, storage, templates) -> None:  # noqa: C901 - route regi
             rev_counts = _repo().revision_counts(league_slug, season, issue_key)
             label = "preseason" if week is None else issue_key
             rankings = s.get_power_rankings(league_slug, season, label)
+            board = ranking_board(s, league, season, label)
             stale = _changed_since_approval(s, league, season, issue_key,
                                             modules)
             prov_rows = s.all_prose_provenance(league_slug, season, issue_key)
@@ -594,12 +710,6 @@ def register_editor(app, storage, templates) -> None:  # noqa: C901 - route regi
             if kind in EDITABLE_KINDS:
                 rec = _get(league, season, issue_key, key)
                 text = rec.text if (rec and rec.exists) else None
-                if not (text or "").strip():
-                    # Nothing of his here yet, so Claude's draft opens in
-                    # the box rather than behind a button.
-                    if _materialize_proposal(league, season, issue_key, key):
-                        rec = _get(league, season, issue_key, key)
-                        text = rec.text if (rec and rec.exists) else None
                 card["editable"] = True
                 card["not_written"] = not (text or "").strip()
                 text = text or ""
@@ -616,12 +726,6 @@ def register_editor(app, storage, templates) -> None:  # noqa: C901 - route regi
                 card["proposal"] = _proposal_text(league, season, issue_key, key)
                 card["proposal_identical"] = _proposal_is_the_section(
                     league, season, issue_key, key)
-                # Identical because it was opened into the box, not because
-                # he accepted it. The marker is how those two are told
-                # apart, and the card must not claim the second one.
-                card["opened_unaccepted"] = bool(
-                    card["proposal_identical"]
-                    and ROUGH_DRAFT_MARKER in (text or ""))
                 card["authority"] = _authority(prov_rows.get(key), text,
                                                card["prose_state"],
                                                card["not_written"])
@@ -649,6 +753,14 @@ def register_editor(app, storage, templates) -> None:  # noqa: C901 - route regi
             if kind == "power":
                 card["rankings"] = rankings
                 card["label"] = "preseason" if week is None else issue_key
+                card["board"] = board
+                # The intro is optional prose above the table. A ranking
+                # typed into it prints the league twice.
+                if card.get("blurb"):
+                    card["blurb"]["is_ranking"] = looks_like_ranking(
+                        card["blurb"]["text"])
+                    card["blurb"]["proposal_is_ranking"] = looks_like_ranking(
+                        card["blurb"]["proposal"])
             cards.append(card)
 
         from leaguepage.team_analytics import player_values
@@ -1050,8 +1162,9 @@ def register_editor(app, storage, templates) -> None:  # noqa: C901 - route regi
                 })
         with _editorial().action(actor=auth.actor_of(request)) as act:
             act.save_rankings(league_slug, season, label, entries)
+        where = ("room#power" if form.get("back") == "room" else "edit#sec-power")
         return RedirectResponse(
-            f"/commissioner/{league_slug}/{season}/issue/{issue_key}/edit#sec-power",
+            f"/commissioner/{league_slug}/{season}/issue/{issue_key}/{where}",
             status_code=303)
 
     # ------------------------------------------------- revisions / restore
@@ -1649,6 +1762,12 @@ def register_editor(app, storage, templates) -> None:  # noqa: C901 - route regi
             ctx["published_rev"], ctx["text_changed"] = _publication_state(
                 s, league_slug, season, issue_key)
             ctx["last_change"] = publish_jobs.last_public_change(s, league_slug)
+            # What may not have been read. Shown once, above the publish
+            # button, and never a reason the button is missing.
+            from leaguepage.review import review_signals
+
+            ctx["review"] = review_signals(s, get_league(league_slug), season,
+                                           issue_key, week=_week_of(issue_key))
         ds, rev = ctx["deploy_state"], ctx["published_rev"]
         # Is what production carries the latest frozen revision?
         ctx["live"] = bool(ds and ds.get("state") in publish_jobs.LIVE_STATES and rev
@@ -1676,7 +1795,11 @@ def register_editor(app, storage, templates) -> None:  # noqa: C901 - route regi
 
         ctx = _add_publication_state(_editor_context(league_slug, season, issue_key),
                                      league_slug, season, issue_key)
+        flagged: dict[str, list[dict]] = {}
+        for item in (ctx.get("review") or {}).get("items") or []:
+            flagged.setdefault(item["module_key"], []).extend(item["reasons"])
         for card in ctx["cards"]:
+            card["review_reasons"] = flagged.get(card["module_key"], [])
             card["state_label"], card["tone"] = _rail_state(card)
         with storage() as s:
             _hours, said = mission_control._age(s.get_meta(sync_jobs.LAST_SYNC_KEY))
@@ -1690,6 +1813,7 @@ def register_editor(app, storage, templates) -> None:  # noqa: C901 - route regi
             [{"key": "draft", "label": "draft"}]
             + [{"key": f"week-{w:02d}", "label": f"wk {w}"}
                for w in range(1, current + 1)])
+        ctx["room_view"] = True
         ctx["weekly"] = [c for c in ctx["cards"] if c.get("checklist")]
         ctx["admin"] = [c for c in ctx["cards"] if not c.get("checklist")]
         return templates.TemplateResponse(request, "desk/issue_room.html", ctx)

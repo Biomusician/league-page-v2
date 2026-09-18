@@ -89,7 +89,11 @@ AI_ASSISTANCE = {"ai-writing", "ai-research"}
 # The workflow act that set the row. Private; useful in an audit.
 EVENTS = ("proposal-accept", "reset-generated", "marker-arrival",
           "commissioner-save", "replace-with-my-copy", "rankings-note",
-          "assistance", "backfill")
+          "assistance", "backfill",
+          # A Claude proposal became the text of an empty field so he could
+          # start editing it. Distinct from proposal-accept, which is him
+          # choosing it over something already there.
+          "proposal-opened")
 
 UNKNOWN_GENERATOR = "an AI assistant (provider not recorded)"
 UNKNOWN_METHOD = "Generation method not recorded."
@@ -266,6 +270,14 @@ def note_rankings(storage: Storage, *, league_slug: str, season: str,
     if not any((e.get("note") or "").strip() for e in entries):
         return
     issue_key = "draft" if label == "preseason" else label
+    # Origin is settled once. A ranking Claude drafted and he then edited
+    # is "AI-generated · Commish edited", the same as any other section;
+    # the exact-text claim retires itself the moment he changes a note.
+    # Overwriting it here used to relabel Claude's capsules as his on the
+    # first save, and publishing would have frozen that into the record.
+    prior = storage.get_prose_provenance(league_slug, season, issue_key, "power")
+    if origin_of(prior) in ("ai", DETERMINISTIC):
+        return
     mark_commissioner(storage, league_slug=league_slug, season=season,
                       issue_key=issue_key, section="power", event="rankings-note")
 

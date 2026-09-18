@@ -213,15 +213,18 @@ def test_ghost_brief_shown_for_empty_section_never_in_textarea(env):
         assert "Writing suggestions" not in m.group(1)   # never becomes content
 
 
-def test_empty_section_with_brief_still_blocks_publication(env):
+def test_empty_section_with_brief_is_named_as_omitted_not_blocked(env):
+    """An empty section drops out of the snapshot, so it is not a reason to
+    refuse the issue. It is named on the publish page, once, as a section
+    that will not appear -- an excellent ghost brief is still not writing."""
     client, db, idir = env
     (idir / "sections" / "hardware.md").write_text("", encoding="utf-8")
     with Storage(db) as s:
         approve(s, league_slug="surfeit", season=SEASON, issue_key="draft",
                           module_key="hardware", included=1)
     r = client.get(f"{EDIT}/publish")
-    assert "Cannot publish yet" in r.text        # excellent ghost != written
-    assert "write it or exclude it" in r.text    # actionable, not mysterious
+    assert "Cannot publish yet" not in r.text
+    assert "will not appear" in r.text and "Weekly Hardware" in r.text
 
 
 def test_matchup_proposal_path_is_windows_safe(env):
@@ -298,8 +301,16 @@ def test_publish_start_requires_confirmations(jobs_env):
     assert pj.get_job_for(db, "surfeit", SEASON, "draft") is None   # nothing started
 
 
+def _block_with_test_marker(idir):
+    """A true blocker. Approval no longer is one; a TEST DRAFT marker says
+    the words are not real, and that still stops the snapshot."""
+    (idir / "lowdown" / "lowdown.md").write_text(
+        "# The Lowdown\n\nTEST DRAFT words.\n", encoding="utf-8")
+
+
 def test_publish_job_blocked_snapshot_fails_fast(jobs_env):
-    client, db, idir, calls = jobs_env  # lowdown not approved -> gate blocks
+    client, db, idir, calls = jobs_env
+    _block_with_test_marker(idir)
     client.post(f"{EDIT}/publish-start", data={"mode": "local", "confirm": "yes"})
     data = _wait_job(client)
     job = data["job"]
@@ -412,7 +423,8 @@ def test_duplicate_click_reuses_running_job(jobs_env, monkeypatch):
 
 def test_failure_reason_reaches_the_log(jobs_env):
     """A Desk restart forgets the in-memory job; the log must carry why."""
-    client, db, idir, calls = jobs_env      # lowdown not approved -> blocked
+    client, db, idir, calls = jobs_env
+    _block_with_test_marker(idir)
     client.post(f"{EDIT}/publish-start", data={"mode": "local", "confirm": "yes"})
     data = _wait_job(client)
     assert "FAIL snapshot: snapshot blocked" in data["log_tail"]

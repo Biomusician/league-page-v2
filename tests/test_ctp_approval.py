@@ -164,19 +164,20 @@ def test_a_new_preview_appearing_makes_the_approval_stale(env):
 
 # --------------------------------------------- the publication gate
 
-def test_publication_is_refused_while_the_approval_is_stale(env):
+def test_an_edit_after_sign_off_does_not_block_or_ask_again(env):
+    """An old approval stays in the database as history. It never blocks,
+    and editing after it never makes the issue ask for another one."""
     client, db, idir, kids = env
     _approve_ctp(client)
-    with Storage(db) as s:
-        assembled = assemble_issue(s, LG, SEASON, "week-01", week=1)
-    assert not [w for w in assembled["warning_rows"]
-                if w["module_key"] == "ctp" and w["kind"] == "unapproved"]
     save_section(client, EDIT, kids[3]["section"], "Rewritten after sign-off.\n")
     with Storage(db) as s:
-        assembled = assemble_issue(s, LG, SEASON, "week-01", week=1)
-    assert [w for w in assembled["warning_rows"]
-            if w["module_key"] == "ctp" and w["kind"] == "unapproved"], \
-        "a stale approval must not publish newer text"
+        assembled = assemble_issue(s, LG, SEASON, "week-01", week=1, enforce=True)
+        row = (s.get_issue_modules("surfeit", SEASON, "week-01") or {})["ctp"]
+    assert row["approved"]            # the record survives as audit history
+    assert not [w for w in assembled["warning_rows"] if w["kind"] == "unapproved"]
+    ctp = next(x for x in assembled["sections"] if x["module_key"] == "ctp")
+    assert "Rewritten after sign-off." in ctp["content_md"]
+
 
 
 def test_unapproving_clears_the_signature(env):
@@ -210,7 +211,9 @@ def test_the_preview_cards_no_longer_ask_for_their_own_approval(env):
     client, db, _idir, kids = env
     page = client.get(f"{EDIT}").text
     card = page[page.index('id="sec-ctp"'):]
-    assert "Approving is\n    done once on Common Tactical Picture" in card or \
-           "done once on Common Tactical Picture" in card
+    assert "Approving is" not in card
     assert f"approve('{kids[0]['section']}'" not in card
+    assert "approve('ctp'" not in card
     assert "written" in card
+
+

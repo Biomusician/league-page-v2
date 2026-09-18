@@ -134,10 +134,16 @@ def test_the_rail_says_what_needs_him_not_what_the_column_is_called(env):
     for jargon in ("commissioner-edited", "generated", "not_written", "prose_state"):
         assert jargon not in labels, jargon
     assert labels <= {"excluded", "automatic", "AI draft ready", "needs writing",
-                      "not approved", "edited since approval", "approved",
-                      "approved, unsigned", "research moved on",
-                      "nothing this week"} | {
+                      "written", "research moved on", "nothing this week",
+                      "rough draft", "Claude draft, unedited", "origin unknown",
+                      "rewrite open", "proposal waiting", "ranking printed twice"} | {
         l for l in labels if re.fullmatch(r"\d+/\d+ written", l)}, labels
+    for gone in ("approved", "not approved", "edited since approval"):
+        assert gone not in labels, gone
+
+
+STRONG = [{"strength": "strong", "short": "Claude draft, unedited", "text": "x"}]
+WEAK = [{"strength": "weak", "short": "origin unknown", "text": "x"}]
 
 
 @pytest.mark.parametrize("card,expected", [
@@ -145,23 +151,16 @@ def test_the_rail_says_what_needs_him_not_what_the_column_is_called(env):
     ({"included": True, "kind": "auto"}, ("automatic", "off")),
     ({"included": True, "proposal": "text"}, ("AI draft ready", "ai")),
     ({"included": True, "editable": True, "not_written": True}, ("needs writing", "work")),
-    ({"included": True, "changed_since_approval": True}, ("edited since approval", "need")),
     ({"included": True, "empty": True}, ("nothing this week", "work")),
-    ({"included": True, "approved": True}, ("approved", "ok")),
     ({"included": True, "children_total": 6, "children_written": 2}, ("2/6 written", "work")),
     ({"included": True, "children_total": 6}, ("0/6 written", "work")),
-    ({"included": True, "children_total": 6, "children_written": 6, "approved": True},
-     ("approved", "ok")),
-    # "you changed this after approving it" and "this was never approved"
-    # both used to read "needs review", in the one place he scans to decide
-    # what to open next.
-    ({"included": True}, ("not approved", "need")),
-    # An approval with no signature predates signatures: it records that he
-    # clicked, not that he read what is there now. The card has always said
-    # so; the rail showed it as a plain green "approved", which is the one
-    # state that stops him looking.
-    ({"included": True, "approved": True, "approval_legacy": True},
-     ("approved, unsigned", "need")),
+    # No approval state anywhere: the rail reads the same evidence the
+    # publish page lists, and a written section with none of it is written.
+    ({"included": True}, ("written", "ok")),
+    ({"included": True, "approved": True, "approval_legacy": True}, ("written", "ok")),
+    ({"included": True, "changed_since_approval": True}, ("written", "ok")),
+    ({"included": True, "review_reasons": STRONG}, ("Claude draft, unedited", "need")),
+    ({"included": True, "review_reasons": WEAK}, ("origin unknown", "ai")),
     # Both can be true at once. "Write this" wins, because the Lowdown is
     # his own column and gets written whether or not the week produced
     # material -- "nothing this week" would be the wrong instruction on the
@@ -187,7 +186,7 @@ def test_the_room_and_the_editor_are_one_implementation(env):
     # the behaviour lives in one file, not two inline blocks
     assert "async function saveOne" not in room and "async function saveOne" not in editor
     js = pathlib.Path("static/desk-editor.js").read_text(encoding="utf-8")
-    for fn in ("saveAll", "approve", "proposal", "showRevisions", "replaceOrigin"):
+    for fn in ("saveAll", "proposal", "showRevisions", "replaceOrigin"):
         assert f"function {fn}(" in js, fn
 
 
@@ -260,8 +259,10 @@ def test_the_room_and_the_publish_screen_read_one_publication_state(env):
 
 
 def test_blockers_refuse_publication_in_the_drawer_too(env):
-    client, _db, _idir = env
-    html = _room(client)          # nothing approved yet
+    client, _db, idir = env
+    # A true blocker: test content. Nothing about approval blocks any more.
+    (idir / "lowdown" / "lowdown.md").write_text("TEST DRAFT words.", encoding="utf-8")
+    html = _room(client)
     assert "BLOCKED" in html
     assert "Publishing is refused until the blockers clear." in html
     assert 'name="confirm_deploy"' not in html.split('id="pubdlg"')[1]
@@ -584,18 +585,17 @@ def test_an_approval_recorded_before_signatures_is_not_evidence_about_now(env):
 
 # ------------------------------------------- what the room can reach from here
 
-def test_the_room_can_approve_the_issue_without_leaving_it(env):
-    """`approveAllReady()` has been in desk-editor.js all along and the room
-    loads it; only the long-form editor rendered a button. Approving eight
-    sections cost sixteen clicks here and three there, and the Desk home
-    links here."""
-    client, _db, _idir = env
+def test_the_room_offers_no_approval_and_publishes_anyway(env):
+    """Approve all ready is gone. With nothing blocking, the drawer lists
+    what may be unread and its button says Publish anyway."""
+    client, _db, idir = env
+    (idir / "proposals" / "hardware.md").write_text("Claude wrote this.\n",
+                                                    encoding="utf-8")
     html = _room(client)
-    assert "approveAllReady()" in html, "the room must offer the bulk approve"
-    js = pathlib.Path("static/desk-editor.js").read_text(encoding="utf-8")
-    # It gets no endpoint of its own: one approval path, N calls to it.
-    assert 'fetch(EDIT + "/approve"' in js
-    assert "/approve-all" not in js and "/approve-all" not in html
+    assert "approveAllReady" not in html and "Approve all ready" not in html
+    drawer = html.split('id="pubdlg"')[1]
+    assert "Unreviewed content" in drawer and "Return to issue" in drawer
+    assert "Publish anyway" in drawer and 'name="confirm_deploy"' in drawer
 
 
 def test_tracking_a_take_is_reachable_from_where_he_writes(env):

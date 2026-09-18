@@ -23,8 +23,7 @@ credited to him).
 from __future__ import annotations
 
 import json
-
-import json
+import re
 from pathlib import Path
 
 from leaguepage import evidence as ev_mod
@@ -36,6 +35,20 @@ from leaguepage.team_names import require_public_names, resolve_public_names
 
 WRITING_SKILL = ".claude/skills/my-writing-style/SKILL.md"
 BLOCKED_MARKERS = (ROUGH_DRAFT_MARKER, "TEST DRAFT", "provisional label")
+
+# What actually stops a publish. Everything else `assemble_issue` notices is
+# advice, surfaced on the publish page, and his to override by publishing.
+#
+#   unresolved-name  a team would publish as "Roster 5"
+#   empty-issue      the snapshot would freeze a blank page, permanently
+#   test-marker      "TEST DRAFT" / "provisional label": the content is not
+#                    real, which is not an editorial judgement
+#   malformed        a structured section whose data fails validation
+#
+# Privacy is not here because it has its own gate in pubqa, with no
+# override path at all.
+BLOCKING_KINDS = frozenset({"unresolved-name", "empty-issue", "test-marker",
+                            "malformed"})
 
 # (key, canonical title, leagues, kind)
 #
@@ -244,6 +257,19 @@ def _clean(text: str | None) -> bool:
     return bool(text) and not any(b in text for b in BLOCKED_MARKERS)
 
 
+def _publishable(text: str | None) -> bool:
+    """Text that may reach the page, marker or not.
+
+    The ROUGH DRAFT marker says "not read yet", and whether to publish
+    something unread is his call: the publish page lists it and he can
+    publish anyway. It used to drop a matchup preview from the page
+    silently instead, which made the marker a second approval button.
+    Test markers still keep text off the page, because they say the text
+    is not real."""
+    return bool(text) and not any(b in text for b in BLOCKED_MARKERS
+                                  if b != ROUGH_DRAFT_MARKER)
+
+
 # Modules whose approval is an approval OF PROSE, so there has to be prose
 # and it has to be finished. Common Tactical Picture is deliberately not in
 # this set: it holds no words of its own and is gated on its children.
@@ -404,7 +430,7 @@ def ctp_signature(
     for child in matchup_children(storage, league, season, issue_key, week,
                                   base_dir=base_dir):
         draft = _prose_of(idir, f"matchup:{child['slug']}", repo)
-        if draft and draft.strip() and _clean(draft):
+        if draft and draft.strip() and _publishable(draft):
             parts.append(f"{child['slug']}:{provenance.text_sha(draft)}")
     parts.append("intro:" + provenance.text_sha(_prose_of(idir, "ctp", repo)))
     return provenance.text_sha("\n".join(parts))
@@ -521,6 +547,200 @@ def module_approved(
     live = module_signature(storage, league, season, issue_key, module_key,
                             kind, week, base_dir=base_dir)
     return (recorded == live), (recorded != live)
+
+
+_CALLSIGN_TAIL = re.compile(r"^(.*?)\s*\(([^()]+)\)\s*$")
+
+
+def record_text(record: dict | None) -> str:
+    """Sleeper's record as the league writes it: 2-0, or 1-0-1 with a tie.
+
+    Sleeper folds Disco's median game into wins and losses, so this is the
+    record the standings page shows, not the head-to-head record alone."""
+    r = record or {}
+    out = f"{r.get('wins', 0)}-{r.get('losses', 0)}"
+    return out + (f"-{r['ties']}" if r.get("ties") else "")
+
+
+def ctp_side(public_name: str, record: dict | None) -> str:
+    """`Wild SeeKats (Seebass/Kats)` + 1-0 -> `Wild SeeKats (Seebass/Kats; 1-0)`.
+
+    A team that publishes no separate callsign keeps the one public name it
+    has, `Swanson (0-1)`, rather than having a GM invented for it."""
+    m = _CALLSIGN_TAIL.match(public_name or "")
+    team, gm = (m.group(1), m.group(2).strip()) if m else (public_name, None)
+    rec = record_text(record)
+    return f"{team} ({gm}; {rec})" if gm else f"{team} ({rec})"
+
+
+def ctp_header(left: tuple[str, dict], right: tuple[str, dict],
+               odds: tuple[int, int] | None = None) -> str:
+    """One matchup's heading: `TEAM (GM; REC) vs. TEAM (GM; REC) || 45:55`.
+
+    `odds` are the left team's and the right team's chances, in that order,
+    and must come from a documented model. There is no head-to-head model
+    in this product (team_analytics' odds are playoff odds, a different
+    question), so nothing passes them yet and the heading stops at the
+    records. Numbers typed to look like a model are exactly the invented
+    stat this system refuses to print."""
+    head = f"{ctp_side(*left)} vs. {ctp_side(*right)}"
+    if odds is None:
+        return head
+    a, b = odds
+    if a < 0 or b < 0 or a + b != 100:
+        raise ValueError(f"matchup odds must be two shares of 100, got {a}:{b}")
+    return f"{head} || {a}:{b}"
+
+
+TIER_NAMES = {1: "Peer Competition", 2: "Near-Peer Competition",
+              3: "Competitive but Flawed", 4: "Strategic Reassessment Required"}
+
+def previous_ranking_label(label: str) -> str | None:
+    """The board this one should be compared against.
+
+    Week 5 is measured against week 4, not against August. Labels are issue
+    keys, so week-01's predecessor is the preseason board and the preseason
+    board has none.
+    """
+    if not label.startswith("week-"):
+        return None
+    week = int(label.removeprefix("week-"))
+    if week < 1:
+        return None
+    return "preseason" if week == 1 else f"week-{week - 1:02d}"
+
+
+def ranking_board(storage: Storage, league: League, season: str,
+                  label: str) -> dict:
+    """The one Peer and Near-Peer editor's rows, for whichever screen shows it.
+
+    One dataset, `power_rankings` under this label; the Issue Room card and
+    the standalone rankings page both render this and both save to it, so
+    there is no second copy to keep in step.
+
+    An empty board is seeded from the previous one so the work is editing
+    an order rather than retyping it. Ranks and tiers only: a note is prose
+    he wrote about a specific week, and carrying it into the next issue
+    under his name is the thing this system does not do.
+    """
+    resolved = resolve_public_names(storage, league)
+    current = {p["roster_id"]: p for p in
+               storage.get_power_rankings(league.slug, season, label)}
+    prev_label = previous_ranking_label(label)
+    previous = ({p["roster_id"]: p for p in
+                 storage.get_power_rankings(league.slug, season, prev_label)}
+                if prev_label else {})
+    seeded = bool(previous) and not current
+    teams = []
+    for r in storage.get_rosters(league.league_id):
+        st = r.get("settings") or {}
+        rid = r["roster_id"]
+        teams.append({
+            "roster_id": rid,
+            "name": resolved[rid]["name"] or f"Roster {rid}",
+            "record": record_text({"wins": st.get("wins", 0),
+                                   "losses": st.get("losses", 0),
+                                   "ties": st.get("ties", 0)}),
+            "fpts": round(float(st.get("fpts", 0))
+                          + float(st.get("fpts_decimal", 0)) / 100, 1),
+            "current": current.get(rid),
+            "previous": previous.get(rid),
+            "seed": previous.get(rid) if seeded else None,
+        })
+    teams.sort(key=lambda t: ((t["current"] or t["seed"] or {}).get("rank") or 99))
+    return {"label": label, "teams": teams, "saved": bool(current),
+            "seeded_from": prev_label if seeded else None,
+            "previous_label": prev_label, "tiers": TIER_NAMES}
+
+
+_PROPOSAL_TIER = re.compile(r"^#{1,6}\s*Tier\s+([1-4])\b", re.I)
+_PROPOSAL_ROW = re.compile(r"^\*\*\s*(\d{1,2})\.\s+(.+?)\*\*")
+
+
+def power_content_md(intro: str | None, entries: list[dict],
+                     public_names: dict[int, str]) -> str | None:
+    """What the Peer and Near-Peer section prints: his optional intro, then
+    the ranking table. None when there is no ranking, so the section drops
+    out rather than printing an intro to nothing.
+
+    Pure, so the text a provenance claim is signed over and the text that
+    publishes are computed by the same code from the same rows.
+    """
+    if not entries:
+        return None
+    lines = []
+    if intro and _publishable(intro):
+        lines.append(intro.strip())
+        lines.append("")
+    for e in sorted(entries, key=lambda x: (x.get("rank") or 99)):
+        name = public_names.get(e["roster_id"], f"Roster {e['roster_id']}")
+        tier = f" · {TIER_NAMES[e['tier']]}" if e.get("tier") in TIER_NAMES else ""
+        note = f" — {e['note']}" if e.get("note") else ""
+        lines.append(f"{e['rank']}. **{name}**{tier}{note}")
+    return "\n".join(lines)
+
+
+def ranking_from_proposal(text: str | None,
+                          public_names: dict[int, str]) -> list[dict] | None:
+    """Read a Claude ranking proposal into rows for the ranking table.
+
+    The Peer and Near-Peer ranking is the `power_rankings` table, and a
+    proposal that lands anywhere else is how the Disco week 2 page printed
+    its twelve teams twice: the ranking was written as prose into the intro
+    above the table. So a ranking proposal is read into the table itself.
+
+    The format is the one the authoring contract asks for:
+
+        ## Tier 1 - <label>
+        **1. Team Name (GM)** · anything after the bold is ignored
+        The capsule note, which may run to more than one line.
+
+    Deliberately unforgiving, like `published_ranking`. It returns rows
+    only when every team is ranked exactly once with ranks 1..N and a tier
+    for each; anything less returns None, and the proposal is left where
+    it is rather than half-read into the table.
+    """
+    if not text:
+        return None
+    text = re.sub(r"<!--.*?-->", "", text, flags=re.S)
+
+    def norm(s: str) -> str:
+        return re.sub(r"[^a-z0-9]+", " ", s.lower()).strip()
+
+    by_name: dict[str, int] = {}
+    for rid, name in public_names.items():
+        by_name.setdefault(norm(name), rid)
+        by_name.setdefault(norm(re.sub(r"\s*\([^)]*\)\s*$", "", name)), rid)
+
+    rows: list[dict] = []
+    tier: int | None = None
+    current: dict | None = None
+    for line in text.splitlines():
+        t = _PROPOSAL_TIER.match(line.strip())
+        if t:
+            tier, current = int(t.group(1)), None
+            continue
+        r = _PROPOSAL_ROW.match(line.strip())
+        if r:
+            rid = by_name.get(norm(r.group(2)))
+            if rid is None or tier is None:
+                return None
+            current = {"roster_id": rid, "rank": int(r.group(1)), "tier": tier,
+                       "note": ""}
+            rows.append(current)
+            continue
+        if line.startswith("#"):
+            current = None
+            continue
+        if current is not None and line.strip():
+            current["note"] = (current["note"] + " " + line.strip()).strip()
+
+    n = len(public_names)
+    if (len(rows) != n
+            or sorted(r["rank"] for r in rows) != list(range(1, n + 1))
+            or len({r["roster_id"] for r in rows}) != n):
+        return None
+    return sorted(rows, key=lambda r: r["rank"])
 
 
 def module_states(
@@ -694,17 +914,27 @@ def _module_content_md(storage: Storage, league: League, season: str, issue_key:
         if not computed:
             return None
         parts = []
+        # Published issues keep the heading they shipped with, so the Desk's
+        # "text changed since publication" check does not fire on a
+        # format change nobody made to that issue.
+        issue_row = storage.get_issue(league.slug, season, issue_key) or {}
+        legacy_heading = issue_row.get("status") == "published"
         for sm in sorted(computed["scored"],
                          key=lambda s: PROMINENCE_LEVELS.index(
                              (s["state"] or {}).get("prominence_override") or s["recommended_prominence"])):
             m = sm["matchup"]
             draft = _prose_of(idir, f"matchup:{m['matchup_slug']}")
-            # Every written preview belongs to the section. Individual
-            # sign-off used to decide membership, which meant an unapproved
-            # preview vanished from the page silently; the published unit is
-            # Common Tactical Picture, and one approval covers it.
-            if draft and draft.strip() and _clean(draft):
-                names = " vs ".join(public_names[t["roster_id"]] for t in m["teams"])
+            # Every written preview belongs to the section. Sign-off, and
+            # later the ROUGH DRAFT marker, used to decide membership, which
+            # meant a preview vanished from the page silently. Whether one
+            # looks unread is now a line on the publish page instead.
+            if draft and draft.strip() and _publishable(draft):
+                if legacy_heading:
+                    names = " vs ".join(public_names[t["roster_id"]] for t in m["teams"])
+                else:
+                    a, b = m["teams"]
+                    names = ctp_header((public_names[a["roster_id"]], a.get("record")),
+                                       (public_names[b["roster_id"]], b.get("record")))
                 body = "\n".join(l for l in draft.splitlines() if not l.strip().startswith("<!--"))
                 # Each preview carries its own provenance line under its
                 # heading; the parent section carries none, so one badge
@@ -720,7 +950,7 @@ def _module_content_md(storage: Storage, league: League, season: str, issue_key:
         # something for it to lead into: the parent is exactly its children,
         # so a blurb standing alone is not a Common Tactical Picture.
         blurb = _prose_of(idir, "ctp")
-        if blurb and _clean(blurb):
+        if blurb and _publishable(blurb):
             line = provenance.inline_html(provenance.state_for(
                 storage, league_slug=league.slug, season=season, issue_key=issue_key,
                 section="ctp", text=blurb))
@@ -729,21 +959,7 @@ def _module_content_md(storage: Storage, league: League, season: str, issue_key:
     if kind == "power":
         label = "preseason" if issue_key == "draft" else issue_key
         entries = storage.get_power_rankings(league.slug, season, label)
-        if not entries:
-            return None
-        tiers = {1: "Peer Competition", 2: "Near-Peer Competition",
-                 3: "Competitive but Flawed", 4: "Strategic Reassessment Required"}
-        lines = []
-        blurb = _prose_of(idir, "power")
-        if blurb and _clean(blurb):
-            lines.append(blurb.strip())
-            lines.append("")
-        for e in entries:
-            name = public_names.get(e["roster_id"], f"Roster {e['roster_id']}")
-            tier = f" · {tiers[e['tier']]}" if e.get("tier") in tiers else ""
-            note = f" — {e['note']}" if e.get("note") else ""
-            lines.append(f"{e['rank']}. **{name}**{tier}{note}")
-        return "\n".join(lines)
+        return power_content_md(_prose_of(idir, "power"), entries, public_names)
     if kind == "all-city":
         from leaguepage import all_city
 
@@ -791,7 +1007,8 @@ def assemble_issue(
 
     for rid, v in resolved.items():
         if v["name"] is None:
-            warn(f"Roster {rid} has no confirmed public display name.")
+            warn(f"Roster {rid} has no confirmed public display name.",
+                 None, "unresolved-name")
     sections = []
     for module in modules:
         if not module["included"]:
@@ -804,17 +1021,30 @@ def assemble_issue(
         if content is None:
             if module["kind"] in ("intel",) or module["module_key"] == "blackbox":
                 continue  # sections that legitimately disappear
-            warn(f"Included module '{module['title']}' has no publishable content.",
-                 module["module_key"], "empty-section")
+            if module["kind"] == "all-city" and module["status"] == "needs_review":
+                # An edition exists and fails validation: that is broken
+                # structure, not an empty section, and it would otherwise
+                # vanish from the page without anyone deciding it should.
+                warn(f"Included module '{module['title']}' is malformed: "
+                     f"{module['detail']}", module["module_key"], "malformed")
+            else:
+                warn(f"Included module '{module['title']}' has no publishable content.",
+                     module["module_key"], "empty-section")
             sections.append({**module, "content_md": None})
             continue
-        if not module["approved"]:
-            warn(f"Module '{module['title']}' is not approved.",
-                 module["module_key"], "unapproved")
+        # No "not approved" warning. Per-section approval was a state
+        # machine he had to walk through before every publish, and it
+        # measured clicks rather than review. Whether a section looks
+        # unread is now `review_signals`, which reads evidence and never
+        # blocks; the publish page puts it in front of him once.
         for marker in BLOCKED_MARKERS:
             if marker in content:
+                # The ROUGH DRAFT marker says "not read yet", which is his
+                # call to override. "TEST DRAFT" and "provisional label"
+                # say the content is not real, which is nobody's call.
+                kind = "rough-draft" if marker == ROUGH_DRAFT_MARKER else "test-marker"
                 warn(f"Module '{module['title']}' contains blocked marker '{marker}'.",
-                     module["module_key"], "blocked-marker")
+                     module["module_key"], kind)
         sections.append({**module, "content_md": content})
     # An issue with nothing in it produced no warnings at all, so every
     # gate passed and the Desk said READY TO PUBLISH. Publishing it froze a
@@ -831,8 +1061,10 @@ def assemble_issue(
         "sections": sections, "warnings": warnings,
         "warning_rows": warning_rows,
     }
-    if enforce and warnings:
-        raise ValueError("Issue cannot publish: " + " | ".join(warnings))
+    if enforce:
+        blocking = [w["text"] for w in warning_rows if w["kind"] in BLOCKING_KINDS]
+        if blocking:
+            raise ValueError("Issue cannot publish: " + " | ".join(blocking))
     return result
 
 

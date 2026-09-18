@@ -161,9 +161,11 @@ def test_the_lowdown_card_contains_the_actual_editor(env):
     assert "lowdown" in _editors(card)
     assert "An opening the Commissioner wrote himself." in card
     for control in ("previewSection('lowdown')", "showRevisions('lowdown')",
-                    "approve('lowdown', true)", "approve('lowdown', false)",
                     "askRewrite('lowdown')", "resetGenerated('lowdown')"):
         assert control in card, control
+    # Per-section approval is gone: no button asks for it.
+    assert "approve('lowdown'" not in card
+
 
 
 def test_the_lowdown_card_says_who_wrote_what_is_in_it(env):
@@ -262,13 +264,16 @@ def _text(db, section):
     return prose_store.repository(db).get(key).text
 
 
-def test_an_edited_matchup_is_marked_as_changed_on_the_page(env):
+def test_an_edited_matchup_never_asks_to_be_approved_again(env):
+    """Editing is not a reason to re-approve. The edit is simply his."""
     client, db, _ed = env
     child = _first_child(db)
     _save(client, child["section"], "He rewrote this one.\n")
     html = _page(client)
-    assert "changed since approval" in html
-    assert "changed since approval" in _card(html, "ctp")
+    assert "changed since approval" not in html
+    assert "Approve again" not in html
+    assert "He rewrote this one." in _card(html, "ctp")
+
 
 
 def test_editing_approved_hardware_unapproves_it(env):
@@ -285,13 +290,13 @@ def test_editing_the_approved_lowdown_unapproves_it(env):
     assert not _approved(db, "lowdown")
 
 
-def test_re_approving_clears_the_changed_mark(env):
+def test_editing_a_section_shows_no_approval_state(env):
     client, db, _ed = env
     _save(client, "hardware", "### Mine\n\nMine.\n")
-    assert "changed since approval" in _card(_page(client), "hardware")
-    assert client.post(f"{EDIT}/approve",
-                       json={"section": "hardware", "action": "approve"}).status_code == 200
-    assert "changed since approval" not in _card(_page(client), "hardware")
+    card = _card(_page(client), "hardware")
+    assert "changed since approval" not in card
+    assert "not approved" not in card and "approve('hardware'" not in card
+
 
 
 def test_restoring_an_old_revision_also_retires_the_approval(env):
@@ -566,21 +571,18 @@ def test_the_badge_survives_the_trip_through_assembly(env):
     assert found["hardware"]["badge_text"] == "AUTO"
 
 
-def test_publication_is_refused_until_the_edit_is_re_approved(env):
-    """The chip is a label; this is the gate. Editing an approved preview
-    must actually stop the issue going out until he looks again."""
+def test_an_edited_preview_publishes_without_re_approval(env):
+    """The old gate refused the issue until he approved his own edit. An
+    edit is the strongest evidence of review there is; it publishes."""
     client, db, _ed = env
     child = _first_child(db)
-    _save(client, child["section"], "Rewritten, unread by anyone.\n")
+    _save(client, child["section"], "Rewritten, and his.\n")
     with Storage(db) as s:
-        with pytest.raises(ValueError, match="not approved"):
-            assemble_issue(s, LG, SEASON, "week-01", week=1, enforce=True)
-    client.post(f"{EDIT}/approve",
-                json={"section": child["section"], "action": "approve"})
-    client.post(f"{EDIT}/approve", json={"section": "ctp", "action": "approve"})
-    with Storage(db) as s:
-        warnings = assemble_issue(s, LG, SEASON, "week-01", week=1)["warnings"]
-    assert not [w for w in warnings if "Common Tactical Picture" in w]
+        assembled = assemble_issue(s, LG, SEASON, "week-01", week=1, enforce=True)
+    ctp = next(x for x in assembled["sections"] if x["module_key"] == "ctp")
+    assert "Rewritten, and his." in ctp["content_md"]
+    assert not [w for w in assembled["warnings"] if "approved" in w]
+
 
 
 def test_the_composed_copy_passes_publication_qa(env):

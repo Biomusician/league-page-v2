@@ -24,6 +24,13 @@ def main() -> int:
 
     with Storage() as storage:
         results = sync_all(storage, weeks_back=args.weeks_back)
+        # The Desk reads this to say how old its data is. Only the Desk's
+        # own sync job used to write it, so a sync run from here left the
+        # Issue Room reporting "synced 12 days ago" on data an hour old,
+        # and a stale-data warning built on it would have been wrong in
+        # the direction that matters.
+        from leaguepage.sync_jobs import LAST_SYNC_KEY, _now
+        storage.set_meta(LAST_SYNC_KEY, _now())
         week = storage.get_meta("current_week")
         season_type = storage.get_meta("season_type")
 

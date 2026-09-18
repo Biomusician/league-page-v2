@@ -145,21 +145,21 @@ def test_publish_gates_and_full_publish(env):
                 "blackbox", "false-assumptions", "branches"):
         client.post("/commissioner/surfeit/2026/issue/week-01/builder/module",
                     data={"module_key": key, "action": "exclude"})
-    # rough lowdown present -> publish blocked
+    # test content present -> publish blocked; that is a true blocker
     (idir / "lowdown").mkdir(parents=True, exist_ok=True)
     (idir / "lowdown" / "lowdown.md").write_text(
-        f"<!-- {ROUGH_DRAFT_MARKER} -->\nNot ready.", encoding="utf-8")
+        "TEST DRAFT\nNot real.", encoding="utf-8")
     with Storage(db) as s:
-        with pytest.raises(pub.PublishError, match="marker|approved"):
+        with pytest.raises(pub.PublishError, match="TEST DRAFT"):
             pub.publish_assembled_issue(s, league, "2026", "week-01", week=1,
                                         published_dir=tmp / "published")
-    # clean + approved -> publishes a frozen snapshot
+    # A rough draft is his call, not a blocker: publishing anyway works and
+    # nothing is approved first. The marker comment never reaches the page.
     (idir / "lowdown" / "lowdown.md").write_text(
+        f"<!-- {ROUGH_DRAFT_MARKER} -->\n"
         "# The Lowdown\n\nWeek one happened. Three things follow from that.\n\n"
         "<!-- usage: frame=competitive -->\n",
         encoding="utf-8")
-    client.post("/commissioner/surfeit/2026/issue/week-01/lowdown",
-                data={"lowdown_text": "", "action": "approve"})
     with Storage(db) as s:
         out = pub.publish_assembled_issue(s, league, "2026", "week-01", week=1,
                                           published_dir=tmp / "published")

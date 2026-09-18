@@ -98,16 +98,15 @@
 </div>
 
 <h2 id="draft">DRAFT</h2>
-{% if marker_present %}<div class="warn">Draft still carries the ROUGH DRAFT marker; remove it when your edit is done. Approve/lock are blocked until then.</div>{% endif %}
+{% if marker_present %}<div class="warn">Draft still carries the ROUGH DRAFT marker. The publish page will list this preview as possibly unreviewed until it is gone. Marking it done or locking it waits for that too.</div>{% endif %}
 <div class="card">
   <form method="post" action="/commissioner/{{ league.slug }}/{{ season }}/week/{{ week }}/matchups/{{ slug }}/draft">
     <textarea name="draft_text" rows="18" cols="100" style="width:100%">{{ draft_text }}</textarea>
     <div><button class="primary">Save edit</button> <span class="meta">saving sets status to “edited”</span></div>
   </form>
-  {#  This button reads as the approval and is not one: Common Tactical
-      Picture is what publishes, signed off once over every preview. Six
-      matchups sat "approved" here while CTP was still in the blocker
-      list, which is a queue state dressed as a publication state.
+  {#  This button is not an approval, and nothing about publishing reads
+      it. Six matchups once sat "approved" here while CTP was still in the
+      blocker list, which is a queue state dressed as a publication state.
 
       It is not decoration either, and that is why it stays. Marking a
       preview done is the ONLY thing that parses the draft's
@@ -118,8 +117,7 @@
       being written. #}
   <p class="meta">Marking a preview done records the angle, frame and bits it
     used, so Story Memory can tell you later when one is getting stale. It is
-    not the publication approval: that is given once on Common Tactical
-    Picture, in the Issue Room.</p>
+    not a publication step: nothing about publishing waits on it.</p>
   <form class="inline" method="post" action="/commissioner/{{ league.slug }}/{{ season }}/week/{{ week }}/matchups/{{ slug }}/status">
     <button name="action" value="approve" class="primary">Mark preview done</button>
     <button name="action" value="unapprove">Reopen</button>

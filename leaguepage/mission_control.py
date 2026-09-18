@@ -76,12 +76,11 @@ def _section_counts(storage: Storage, league: League, season: str,
     except Exception:                                   # noqa: BLE001
         # A missing editorial directory is a normal preseason state, not an
         # error worth taking the whole Desk home down for.
-        return {"total": 0, "approved": 0, "drafted": 0, "empty": 0, "rows": []}
-    approved = sum(1 for m in rows if m.get("approved"))
-    empty = sum(1 for m in rows
-                if not m.get("approved") and m.get("status") in ("empty", "missing"))
-    return {"total": len(rows), "approved": approved,
-            "drafted": len(rows) - approved - empty, "empty": empty,
+        return {"total": 0, "written": 0, "empty": 0, "rows": []}
+    # Written, not approved: approval is no longer a publication state, so
+    # counting it here would report a number that gates nothing.
+    empty = sum(1 for m in rows if m.get("empty"))
+    return {"total": len(rows), "written": len(rows) - empty, "empty": empty,
             "rows": rows}
 
 
@@ -120,7 +119,7 @@ def league_status(storage: Storage, league: League) -> dict:
         "last_change": _last_change(storage, league.slug),
         "sync_stale": hours is None or hours >= SYNC_STALE_HOURS,
         "undecided": 0, "worth_a_look": 0,
-        "sections": {"total": 0, "approved": 0, "drafted": 0, "empty": 0, "rows": []},
+        "sections": {"total": 0, "written": 0, "empty": 0, "rows": []},
         "blockers": [],
         "next_action": None,
     }
@@ -196,22 +195,15 @@ def _next_action(row: dict) -> dict:
         n = sec["empty"]
         return {"text": f"Write {n} empty section{'' if n == 1 else 's'}",
                 "href": f"{base}/issue/{key}/room",
-                "why": f"{sec['approved']} of {sec['total']} approved"}
-    if sec["drafted"]:
-        n = sec["drafted"]
-        # Into the room, not the review packet: that GET writes a file to
-        # the repository, and it was reached from here.
-        return {"text": f"Review and approve {n} section{'' if n == 1 else 's'}",
-                "href": f"{base}/issue/{key}/room",
-                "why": "written but not approved"}
+                "why": f"{sec['written']} of {sec['total']} written"}
     if row["blockers"]:
         return {"text": f"Clear {len(row['blockers'])} publication blocker(s)",
                 "href": f"{base}/issue/{key}/room",
                 "why": row["blockers"][0][:120]}
-    if sec["total"] and sec["approved"] == sec["total"] and not row.get("published"):
+    if sec["total"] and not row.get("published"):
         return {"text": f"Preview and publish week {week}",
                 "href": f"{base}/issue/{key}/publish",
-                "why": "every included section is approved"}
+                "why": "nothing blocks it; the publish page lists anything that looks unread"}
     if row["sync_stale"]:
         return sync
     if row["undecided"]:

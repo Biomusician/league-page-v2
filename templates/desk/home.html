@@ -74,8 +74,8 @@
         <b>{{ c.undecided }}</b><span class="meta">undecided
           {%- if c.worth_a_look %} · {{ c.worth_a_look }} above the floor{% endif %}</span></li>
       <li{% if c.sections.empty %} class="flag"{% endif %}>
-        <b>{{ c.sections.approved }}/{{ c.sections.total }}</b>
-        <span class="meta">approved
+        <b>{{ c.sections.written }}/{{ c.sections.total }}</b>
+        <span class="meta">written
           {%- if c.sections.empty %} · {{ c.sections.empty }} empty{% endif %}</span></li>
       <li{% if c.blockers %} class="flag"{% endif %}>
         <b>{{ c.blockers|length }}</b><span class="meta">{{
@@ -98,7 +98,7 @@
       · <a href="/commissioner/inbox?league={{ c.league.slug }}">Change Inbox</a>
     </p>
     <p class="golinks"><b>Season</b>
-      <a href="/commissioner/{{ c.league.slug }}/{{ c.season }}/rankings/preseason">rankings</a>
+      <a href="/commissioner/{{ c.league.slug }}/{{ c.season }}/issue/week-{{ "%02d"|format(c.current_week) }}/room#sec-power">rankings</a>
       · <a href="/commissioner/{{ c.league.slug }}/{{ c.season }}/force-flow">Force Flow</a>
       · <a href="/commissioner/{{ c.league.slug }}/{{ c.season }}/draft-review">draft review</a>
       · <a href="/commissioner/{{ c.league.slug }}/{{ c.season }}/issue/draft/room">draft issue ({{ c.issue_status }})</a>

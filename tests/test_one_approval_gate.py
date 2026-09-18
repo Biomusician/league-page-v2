@@ -131,10 +131,13 @@ def test_the_builder_still_approves_what_the_editor_would(env):
     assert approved and sha, "a clean section must still approve from here"
 
 
-def test_a_refusal_is_shown_rather_than_swallowed(env):
+def test_the_builder_offers_no_approval(env):
+    """Per-section approval is gone from every screen, the builder included."""
     client, _db, _idir = env
-    page = client.get(f"{BASE}/builder", params={"refused": "section is empty"})
-    assert "Not approved" in page.text and "section is empty" in page.text
+    page = client.get(f"{BASE}/builder").text
+    assert "Approve section" not in page and "Unapprove" not in page
+    assert "Not approved" not in page
+
 
 
 def test_both_screens_give_the_same_answer(env):

@@ -83,6 +83,8 @@
   </div>
 {% endif %}
 {% if not blockers and qa.ready %}
+{% include "desk/_review_panel.html" %}
+{% set unreviewed = (review or {}).get("items") or [] %}
 {% if live and not text_changed %}
   <div class="card ok2"><b>Already live. Nothing has changed.</b>
     Rev {{ published_rev.n }} of {{ issue_key }} has been on the public site since {{ live_ago }}
@@ -91,8 +93,12 @@
 {% elif published_rev and not text_changed %}
   <div class="card ok2"><b>Rev {{ published_rev.n }} is frozen and ready to go live.</b>
     Production still carries {{ "rev " ~ deploy_state.revision if deploy_state and deploy_state.revision else "an earlier deployment" }}{% if live_ago %} from {{ live_ago }}{% endif %}; deploying ships the correction.</div>
+{% elif unreviewed %}
+  <div class="card"><b>Nothing blocks publication.</b> {{ unreviewed|length }}
+    section{{ "s" if unreviewed|length != 1 }} above may not have been reviewed.
+    Publishing anyway is your call.</div>
 {% else %}
-  <div class="card ok2"><b>READY TO PUBLISH.</b> All gates pass.</div>
+  <div class="card ok2"><b>READY TO PUBLISH.</b> Nothing blocks it and nothing looks unreviewed.</div>
 {% endif %}
 {% if published_rev %}
   <div class="card">
@@ -120,7 +126,8 @@
       <label><input type="checkbox" name="confirm_deploy" value="yes">
         I want this issue live on the public internet.</label><br><br>
       <button class="primary">{{ "Publish Correction & Deploy" if text_changed
-        else ("Re-deploy the same text" if live else ("Deploy rev " ~ published_rev.n if published_rev else "Publish & Deploy")) }}</button>
+        else ("Re-deploy the same text" if live else ("Deploy rev " ~ published_rev.n if published_rev
+        else ("Publish anyway" if unreviewed else "Publish & Deploy"))) }}</button>
     </form>
   </div>
 {% endif %}

@@ -35,6 +35,7 @@ from dataclasses import dataclass, field, asdict
 
 from leaguepage import prose
 from leaguepage.config import League
+from leaguepage.matchup_packet import ROUGH_DRAFT_MARKER
 from leaguepage.publish import BLOCKED_MARKERS, strip_editorial_comments
 from leaguepage.storage import Storage
 
@@ -457,6 +458,16 @@ def _check_placeholders(text: str, module_key: str, ctx: QAContext) -> list[Find
                 module_key, excerpt=_context_of(text, m.start(), m.end())))
     for marker in BLOCKED_MARKERS:
         if marker in text:
+            if marker == ROUGH_DRAFT_MARKER:
+                # "Not read yet" is his call to override, by publishing. It
+                # is an HTML comment, and the snapshot strips comments, so
+                # the words never reach a reader either way.
+                out.append(Finding(
+                    PLACEHOLDER, WARNING, "Unreviewed draft marker",
+                    "This section still carries the ROUGH DRAFT marker, so it "
+                    "may not have been read.",
+                    module_key, excerpt=marker))
+                continue
             out.append(Finding(
                 PLACEHOLDER, BLOCKER, "Blocked draft marker",
                 f"'{marker}' marks material that must never publish.",
@@ -833,10 +844,16 @@ def check_sections(sections: list[dict], ctx: QAContext, *,
         if not text:
             if s.get("kind") == "auto":
                 continue
+            # A warning, not a blocker. The dead table-of-contents link this
+            # guarded against cannot happen on the assembled path: the
+            # snapshot drops a section with no content before anything is
+            # built from it. What remains is "this will not appear", which
+            # he should see and may well intend.
             findings.append(Finding(
-                PLACEHOLDER, BLOCKER, "Included section is empty",
-                f"'{s.get('title') or key}' is in the issue but has no copy. "
-                "Write it or drop it from the issue.", key))
+                PLACEHOLDER, WARNING, "Included section is empty",
+                f"'{s.get('title') or key}' is in the issue but has no copy, "
+                "so it will not appear. Write it or drop it from the issue.",
+                key))
             continue
         findings += _check_privacy(text, key, ctx)
         findings += _check_identity(text, key, ctx)

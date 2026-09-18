@@ -2,7 +2,7 @@
  *
  *  Loaded by both the Issue Room and the older long-form editor so the
  *  two are one implementation: autosave with conflict detection,
- *  approval, history and restore, proposals, generated-copy resets and
+ *  history and restore, proposals, generated-copy resets and
  *  the deliberate change of authorship. Every call goes to the same
  *  endpoints; nothing here decides anything on its own.
  *
@@ -186,24 +186,6 @@ window.addEventListener("beforeunload", (e) => {
   if (dirty.size) { e.preventDefault(); e.returnValue = ""; }
 });
 
-async function approve(section, on) {
-  await saveAll();
-  const r = await fetch(EDIT + "/approve", {method: "POST",
-    headers: {"Content-Type": "application/json"},
-    body: JSON.stringify({section, action: on ? "approve" : "unapprove"})});
-  /* Parse before the status check and a non-JSON error body -- which is
-     what a 500 returns -- throws out of the handler, so the alert below
-     never runs and the button silently does nothing. That is how a broken
-     approve endpoint presented to the Commissioner as a dead button. */
-  const data = await r.json().catch(() => ({}));
-  if (!r.ok) { alert("Cannot approve: " + (data.error || ("server error " + r.status))); return; }
-  const chip = document.querySelector(`[data-role="approve-chip"][data-section="${section}"]`);
-  if (chip) {
-    chip.textContent = on ? "approved" : (section.startsWith("matchup:") ? "edited" : "not approved");
-    chip.classList.toggle("approved", on);
-  }
-}
-
 async function previewSection(section) {
   await saveAll();
   const box = document.getElementById("preview-" + section);
@@ -303,8 +285,7 @@ async function proposal(section, action) {
 async function resetGenerated(section) {
   const what = section === "lowdown" ? "the Lowdown" : "this section";
   if (!confirm("Replace " + what + " with the generated version? Your current "
-             + "text goes to History and can be restored from there, and "
-             + "approval is cleared.")) return;
+             + "text goes to History and can be restored from there.")) return;
   const r = await fetch(EDIT + "/reset-generated", {method: "POST",
     headers: {"Content-Type": "application/json"},
     body: JSON.stringify({section: section, confirm: "yes"})});
@@ -319,7 +300,7 @@ async function resetGenerated(section) {
  * origin (with the AI draft counted as assistance, because he read it). */
 async function replaceOrigin(section) {
   if (!confirm("Set this section aside as a generated draft and start your own copy? "
-             + "The generated text goes to History; the box will be empty; approval is cleared.")) return;
+             + "The generated text goes to History; the box will be empty.")) return;
   const r = await fetch(EDIT + "/replace-origin", {method: "POST",
     headers: {"Content-Type": "application/json"},
     body: JSON.stringify({section: section, confirm: "yes"})});
@@ -331,54 +312,4 @@ async function replaceOrigin(section) {
 
 function expandAll(open) {
   document.querySelectorAll("details.sec").forEach(d => d.open = open);
-}
-/* Twenty-six clicks a week to approve an issue section by section.
- *
- * This does NOT get its own endpoint. It calls the same per-section approve
- * the individual buttons call, once each, so every section passes exactly
- * the gate it would have passed on its own -- empty sections and blocked
- * markers are still refused, and the refusals are reported rather than
- * swallowed. A bulk endpoint that approved in one shot would be a second
- * path to approval, and approval is the one thing on this Desk that must
- * have only one.
- */
-async function approveAllReady() {
-  /* Deepest first. A parent whose gate is "every child is approved" has to
-     be asked after its children, or it is refused for a reason that stopped
-     being true one iteration later. */
-  const depth = el => { let d = 0; for (let n = el; n; n = n.parentElement) if (n.tagName === "DETAILS") d++; return d; };
-  const chips = [...document.querySelectorAll('[data-role="approve-chip"]')]
-    .filter(c => !c.classList.contains("approved"))
-    .sort((a, b) => depth(b) - depth(a));
-  if (!chips.length) { alert("Everything included is already approved."); return; }
-  if (!confirm(`Approve ${chips.length} section(s)? Each is checked the same `
-             + `way as approving it on its own, and anything that fails is `
-             + `left alone.`)) return;
-  await saveAll();
-  const done = [], refused = [];
-  for (const chip of chips) {
-    const section = chip.dataset.section;
-    const r = await fetch(EDIT + "/approve", {method: "POST",
-      headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({section, action: "approve"})});
-    let data = {};
-    try { data = await r.json(); } catch (e) { /* keep the status */ }
-    if (r.ok && data.approved) {
-      chip.textContent = "approved";
-      chip.classList.add("approved");
-      done.push(section);
-    } else {
-      refused.push(`${section}: ${data.error || r.status}`);
-    }
-  }
-  alert(`Approved ${done.length}.`
-        + (refused.length ? "\n\nLeft alone (" + refused.length + "):\n" + refused.join("\n")
-                          : ""));
-}
-
-function collapseApproved() {
-  document.querySelectorAll("details.sec").forEach(d => {
-    const chip = d.querySelector('[data-role="approve-chip"]');
-    if (chip && chip.classList.contains("approved")) d.open = false;
-  });
 }

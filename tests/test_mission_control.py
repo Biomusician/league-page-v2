@@ -26,7 +26,7 @@ def _row(**over):
         "league": DISCO, "season": "2026", "week": 4, "issue_key": "week-04",
         "sync_age": "2h ago", "sync_stale": False,
         "undecided": 0, "worth_a_look": 0,
-        "sections": {"total": 8, "approved": 8, "drafted": 0, "empty": 0, "rows": []},
+        "sections": {"total": 8, "written": 8, "empty": 0, "rows": []},
         "blockers": [], "issue_status": "generated",
     }
     base.update(over)
@@ -68,7 +68,7 @@ def test_stale_data_comes_before_everything_else():
     """Triaging an inbox built from three-day-old rosters is work done twice."""
     a = _next_action(_row(sync_stale=True, sync_age="3 days ago",
                           worth_a_look=5,
-                          sections={"total": 8, "approved": 0, "drafted": 0,
+                          sections={"total": 8, "written": 0,
                                     "empty": 8, "rows": []}))
     assert a["text"] == "Sync Sleeper"
     assert a["href"].endswith("#syncpanel"), "a link to the page you are on is not an action"
@@ -77,22 +77,20 @@ def test_stale_data_comes_before_everything_else():
 def test_stale_data_does_not_outrank_work_that_does_not_read_it():
     """The other half of the rule above.
 
-    Reviewing prose that is already written, and an issue that is already
-    out, do not get better by fetching yesterday's waivers again. Both
-    leagues' cards said "Sync Sleeper" for two days while eight sections
-    sat unapproved on a published issue, because staleness outranked
-    everything rather than outranking the work that consumes the data.
+    Writing that is already done does not get better by fetching
+    yesterday's waivers again. Staleness outranks only the work that
+    consumes the data; the publish page says how old the data is.
     """
     a = _next_action(_row(sync_stale=True, sync_age="2 days ago",
                           worth_a_look=0,
-                          sections={"total": 9, "approved": 1, "drafted": 8,
+                          sections={"total": 9, "written": 9,
                                     "empty": 0, "rows": []}))
-    assert a["text"] == "Review and approve 8 sections"
+    assert a["text"] == "Preview and publish week 4"
 
 
 def test_triage_comes_before_writing():
     a = _next_action(_row(worth_a_look=3, undecided=9,
-                          sections={"total": 8, "approved": 0, "drafted": 0,
+                          sections={"total": 8, "written": 0,
                                     "empty": 8, "rows": []}))
     assert "Triage 3" in a["text"]
     # Filtered to this league. Unfiltered, the board is both leagues at
@@ -102,28 +100,26 @@ def test_triage_comes_before_writing():
     assert "9 undecided" in a["why"]
 
 
-def test_writing_comes_before_approving():
-    a = _next_action(_row(sections={"total": 8, "approved": 2, "drafted": 3,
+def test_writing_comes_before_publishing():
+    a = _next_action(_row(sections={"total": 8, "written": 5,
                                     "empty": 3, "rows": []}))
     assert a["text"] == "Write 3 empty sections"
+    assert a["why"] == "5 of 8 written"
     assert a["href"].endswith("/issue/week-04/room")
 
 
-def test_approving_comes_before_publishing():
-    a = _next_action(_row(sections={"total": 8, "approved": 5, "drafted": 3,
+def test_nothing_asks_him_to_approve():
+    """Written sections go straight to publishing. There is no approval
+    step left to send him to."""
+    a = _next_action(_row(sections={"total": 8, "written": 8,
                                     "empty": 0, "rows": []}))
-    assert a["text"] == "Review and approve 3 sections"
-    # The room, not the review packet. The packet is a screen of system
-    # recommendations and nothing is approved on it; approving happens
-    # where the sections are. It was also, until this tranche, a GET that
-    # wrote a git-tracked file, so the one action that named it was the
-    # tool routing him at its own side effect.
-    assert a["href"].endswith("/issue/week-04/room")
+    assert "approve" not in a["text"].lower()
+    assert a["text"] == "Preview and publish week 4"
 
 
 def test_publishing_is_only_offered_when_it_would_actually_work():
     """A publish link while four sections are empty is a button that refuses."""
-    blocked = _next_action(_row(sections={"total": 8, "approved": 4, "drafted": 0,
+    blocked = _next_action(_row(sections={"total": 8, "written": 4,
                                           "empty": 4, "rows": []}))
     assert "publish" not in blocked["text"].lower()
 
@@ -139,18 +135,18 @@ def test_a_blocker_is_named_before_publish_is_offered():
 
 
 def test_a_quiet_week_says_so_rather_than_inventing_work():
-    a = _next_action(_row(sections={"total": 0, "approved": 0, "drafted": 0,
+    a = _next_action(_row(sections={"total": 0, "written": 0,
                                     "empty": 0, "rows": []}))
     assert a["why"] == "nothing is waiting on you"
 
 
 def test_singular_and_plural_are_both_written_out():
     one = _next_action(_row(worth_a_look=1, undecided=1,
-                            sections={"total": 1, "approved": 0, "drafted": 0,
+                            sections={"total": 1, "written": 0,
                                       "empty": 1, "rows": []}))
     assert "1 item in" in one["text"]
     many = _next_action(_row(worth_a_look=2, undecided=2,
-                             sections={"total": 1, "approved": 0, "drafted": 0,
+                             sections={"total": 1, "written": 0,
                                        "empty": 1, "rows": []}))
     assert "2 items in" in many["text"]
 

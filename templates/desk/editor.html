@@ -39,8 +39,6 @@
   <a class="btn" href="{{ edit_base }}/full-preview">Preview Full Issue</a>
   <a class="btn" href="{{ edit_base }}/publish">Publish…</a>
   <button type="button" onclick="expandAll(true)">Expand All</button>
-  <button type="button" onclick="collapseApproved()">Collapse Approved</button>
-  <button type="button" onclick="approveAllReady()">Approve all ready</button>
   <span id="savestate">All changes saved</span>
 </div>
 
@@ -80,7 +78,7 @@
     for the administrative group at the foot of the page.
 
     Everything starts closed. A page that opens eleven sections because
-    eleven sections are unapproved is a page he has to close before he can
+    eleven sections have warnings is a page he has to close before he can
     read it, and "has a warning" is not a reason to seize the screen. #}
 {% set weekly = cards | selectattr("checklist") | list %}
 {% set admin = cards | rejectattr("checklist") | list %}
@@ -145,8 +143,6 @@
     {% elif c.kind == "auto" %}<span class="chip approved">automatic</span>{% endif %}
     {% if not c.included %}<span class="chip excluded">excluded</span>{% endif %}
     {% if c.retired and c.included and c.editable %}
-      <span class="chip {% if c.approved %}approved{% endif %}" data-role="approve-chip"
-            data-section="{{ c.module_key }}">{{ "approved" if c.approved else "not approved" }}</span>
       <span class="chip">still publishes · editable</span>
     {% endif %}
   </summary>
@@ -163,8 +159,6 @@
       {% else %}<button name="action" value="include">Include in issue</button>{% endif %}
     </form>
     {% if c.included and c.editable %}
-      <button type="button" onclick="approve('{{ c.module_key }}', true)">Approve</button>
-      <button type="button" onclick="approve('{{ c.module_key }}', false)">Unapprove</button>
       <button type="button" onclick="previewSection('{{ c.module_key }}')">Preview section</button>
       <button type="button" onclick="showRevisions('{{ c.module_key }}')">History ({{ c.revisions }})</button>
     {% endif %}
@@ -175,8 +169,7 @@
       this screen exists to make unnecessary. #}
   {% if c.included and c.editable %}
     {% if c.authority %}
-    <p class="authority">{{ c.authority }}{% if c.changed_since_approval %} ·
-      <b>changed since you approved it</b>{% endif %}. Edit it in the box below.</p>
+    <p class="authority">{{ c.authority }}. Edit it in the box below.</p>
     {% endif %}
     {% for ch in c.chunks %}
       <div class="{% if c.chunk_count > 1 %}subcard{% endif %}">

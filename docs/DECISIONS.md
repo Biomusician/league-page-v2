@@ -2245,3 +2245,43 @@ Related: "generated in origin" now needs a `prose_provenance` row rather than a
 ROUGH DRAFT marker in the text, because there is no file left to infer it from.
 That one is an improvement rather than a cost. Text can be typed; a record
 cannot.
+
+## 2026-09-17 — Review replaces per-section approval
+
+Jonathan's call after week 2: the eighteen "not approved" blockers were
+evidence of the workflow, not of unread copy. Per-section Approve/Unapprove,
+"Approve all ready", the re-approve-after-edit rule and the ROUGH DRAFT
+marker as a publication gate are gone.
+
+What approval guarded against is real (a Claude draft reaching the page
+unread), so the question survives as evidence in `leaguepage/review.py`:
+the marker still in the text, Claude's text byte-identical to what Claude
+wrote (provenance hash), an open rewrite request, a waiting proposal that
+differs, and a Peer intro that is itself a ranking. The publish page and
+the Issue Room's drawer list it once, with Return to issue and Publish
+anyway. No per-section modal.
+
+True blockers stay blockers: privacy (pubqa, no override), test content
+(TEST DRAFT / provisional label), a malformed structured section, an
+unresolved public name, an empty issue, and a failed build or audit.
+
+Old approval rows stay in the database as audit history and gate nothing.
+An included section that is empty is dropped from the snapshot and named on
+the publish page; it no longer refuses the issue.
+
+Claude drafts open into empty fields with no clicks (`_open_drafts`), with
+the marker stripped and the AI origin recorded in the same action. Never
+over his words: a field counts as empty only when it is empty, holds the
+old-style opened proposal verbatim, or its provenance proves it is Claude's
+text untouched. Origin is settled once, so his edits make it "AI-generated ·
+Commish edited" and publishing never makes it his.
+
+## 2026-09-17 — No head-to-head odds model; the CTP header stops at records
+
+The CTP header is `TEAM (GM; RECORD) vs. TEAM (GM; RECORD) || 45:55`.
+There is no documented head-to-head win-probability model in this product
+(team_analytics' odds are playoff odds, a different question) and the
+historical odds were typed by hand. Per Jonathan's instruction, nothing is
+invented: `ctp_header` takes odds only from a caller, validates that they
+are two shares of 100, and today nothing passes them. Published issues
+keep the heading they shipped with.

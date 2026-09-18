@@ -205,8 +205,15 @@ class EditorialAction:
             return
         key = ProseKey.section(
             league, season, "draft" if label == "preseason" else label, "power")
+        prior = self.state.provenance(key)
+        # Origin is settled once. If Claude drafted this ranking, his edits
+        # make it "AI-generated · Commish edited"; they do not make it his.
+        # Writing a commissioner row here relabelled Claude's capsules as
+        # his on the first save, which publishing would have frozen.
+        if provenance.origin_of(prior) in ("ai", provenance.DETERMINISTIC):
+            return
         self.state.set_provenance(key, provenance.commissioner_row(
-            self.state.provenance(key), event="rankings-note"))
+            prior, event="rankings-note"))
 
     def approve(self, league: str, season: str, issue: str, module_key: str,
                 signature: str, *, covered: dict[str, str] | None = None) -> None:

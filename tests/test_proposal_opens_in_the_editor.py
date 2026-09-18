@@ -76,11 +76,26 @@ def test_what_lands_in_the_box_is_unwrapped(env):
     assert "Shough\nscored 23.20" not in _lowdown(idir)
 
 
-def test_the_draft_marker_is_kept_so_it_cannot_publish_unreviewed(env):
-    client, _db, idir = env
+def test_an_opened_draft_is_recorded_as_claudes_and_flagged_unreviewed(env):
+    """Provenance does the marker's old job. The draft lands without the
+    ROUGH DRAFT scaffolding, so he never has to Accept it just to strip a
+    comment, and the record says Claude wrote it; until he edits it the
+    publish page lists it as Claude's draft, unedited."""
+    from leaguepage.review import review_signals
+
+    client, db, idir = env
     (idir / "proposals" / "lowdown.md").write_text(PROPOSAL, encoding="utf-8")
     client.get(ROOM)
-    assert ROUGH_DRAFT_MARKER in _lowdown(idir)
+    assert ROUGH_DRAFT_MARKER not in _lowdown(idir)
+    with Storage(db) as s:
+        row = s.get_prose_provenance("surfeit", SEASON, "draft", "lowdown")
+        signals = review_signals(s, LG, SEASON, "draft",
+                                 base_dir=idir.parent.parent.parent)
+    assert provenance.origin_of(row) == "ai"
+    flagged = {i["module_key"]: [r["text"] for r in i["reasons"]]
+               for i in signals["items"]}
+    assert "Claude's draft, unedited" in flagged.get("lowdown", [])
+
 
 
 def test_commissioner_text_is_never_overwritten(env):

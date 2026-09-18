@@ -37,7 +37,10 @@ WEIGHTS = {
 LEVERAGE_MIN_WEEKS = 6
 
 PROMINENCE_LEVELS = ("FEATURE", "MAJOR", "STANDARD", "CAPSULE")
-WORD_TARGETS = {"FEATURE": "250-400", "MAJOR": "125-200", "STANDARD": "75-125", "CAPSULE": "40-75"}
+# Jonathan's week-2 edits cut every Claude preview, all six of them, and
+# the old FEATURE ceiling of 400 words was twice what he kept. Three
+# paragraphs at most is the shape; these are the lengths that fit it.
+WORD_TARGETS = {"FEATURE": "150-220", "MAJOR": "120-170", "STANDARD": "90-130", "CAPSULE": "40-75"}
 
 
 def format_position_mix(mix: dict | None) -> str:

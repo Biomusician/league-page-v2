@@ -24,7 +24,8 @@ from leaguepage.draft_awards import draft_award_nominations
 from leaguepage.draft_stories import draft_story_candidates
 from leaguepage.editorial import load_coalitions, load_managers
 from leaguepage.issue_builder import (
-    assemble_issue, build_lowdown_prep, build_section_authoring, issue_dir,
+    BLOCKING_KINDS, assemble_issue, build_lowdown_prep, previous_ranking_label,
+    ranking_board, build_section_authoring, issue_dir,
     module_states, write_authoring_index,
 )
 from leaguepage.matchup_packet import ROUGH_DRAFT_MARKER, compute_week, matchup_status, week_dir
@@ -34,17 +35,8 @@ from leaguepage.weekly_awards import weekly_award_nominations
 from leaguepage.weekly_signals import weekly_story_candidates
 
 
-def _previous_ranking_label(label: str) -> str | None:
-    """The board this one should be compared against.
-
-    Week 5 is measured against week 4, not against August. Labels are issue
-    keys, so week-01's predecessor is the preseason board and the preseason
-    board has none.
-    """
-    week = _week_of(label)
-    if week is None or week < 1:
-        return None
-    return "preseason" if week == 1 else f"week-{week - 1:02d}"
+# Moved beside the board it labels; kept under this name for callers.
+_previous_ranking_label = previous_ranking_label
 
 
 def _week_of(issue_key: str) -> int | None:
@@ -933,8 +925,11 @@ def create_app(db_path: Path | str = DB_PATH) -> FastAPI:
             try:
                 assembled = assemble_issue(s, league, season, issue_key, week=week)
                 warnings = assembled["warnings"]
+                blocking = [w["text"] for w in assembled["warning_rows"]
+                            if w["kind"] in BLOCKING_KINDS]
             except Exception as exc:  # assembly itself should not 500 the desk
                 assembled, warnings = None, [str(exc)]
+                blocking = list(warnings)
         unresolved = [rid for rid, v in resolved.items() if v["name"] is None]
         decided_awards = sum(1 for d in award_decisions.values()
                              if d["decision"] in ("awarded", "manual"))
@@ -953,7 +948,8 @@ def create_app(db_path: Path | str = DB_PATH) -> FastAPI:
              f"/commissioner/{league_slug}/{season}/issue/{issue_key}/awards"),
             ("LOWDOWN", lowdown["status"] if lowdown else "n/a",
              f"/commissioner/{league_slug}/{season}/issue/{issue_key}/lowdown"),
-            ("ISSUE", f"{len(warnings)} blocking warning(s)" if warnings else "assembles clean",
+            ("ISSUE", f"{len(blocking)} blocking warning(s)" if blocking
+                      else (f"{len(warnings)} warning(s)" if warnings else "assembles clean"),
              f"/commissioner/{league_slug}/{season}/issue/{issue_key}/builder"),
             ("PUBLISH", (issue_row or {}).get("status") or "not started",
              f"/commissioner/{league_slug}/{season}/issue/{issue_key}/builder"),
@@ -962,7 +958,8 @@ def create_app(db_path: Path | str = DB_PATH) -> FastAPI:
             "league": league, "season": season, "issue_key": issue_key, "week": week,
             "stages": stages, "candidates": candidates, "decisions": decisions,
             "awards": awards, "award_decisions": award_decisions,
-            "modules": modules, "warnings": warnings, "issue_row": issue_row,
+            "modules": modules, "warnings": warnings, "blocking": blocking,
+            "issue_row": issue_row,
             "resolved": resolved, "unresolved": unresolved,
         }
 
@@ -1303,43 +1300,20 @@ def create_app(db_path: Path | str = DB_PATH) -> FastAPI:
 
     @app.get("/commissioner/{league_slug}/{season}/rankings/{label}")
     def rankings_screen(request: Request, league_slug: str, season: str, label: str):
+        """The same editor the Issue Room's power card shows, on its own page.
+
+        One board, one table, one save. This page stays because the
+        preseason board has no weekly issue of its own and links to it
+        exist; for a week it points at the room, where the section is.
+        """
         league = get_league(league_slug)
         with storage() as s:
-            resolved = resolve_public_names(s, league)
-            rosters = s.get_rosters(league.league_id)
-            current = {p["roster_id"]: p for p in s.get_power_rankings(league_slug, season, label)}
-            # "Prev" was always the PRESEASON board, so week 5's screen
-            # compared against August instead of against week 4, and the
-            # movement arrows on the public page were measuring the wrong
-            # gap. The previous label is the previous one.
-            previous_label = _previous_ranking_label(label)
-            previous = ({p["roster_id"]: p for p in
-                         s.get_power_rankings(league_slug, season, previous_label)}
-                        if previous_label else {})
-        # A new week opened with two dozen empty boxes and last week's board
-        # one page away. Seed the numbers from it so the work is editing an
-        # order rather than retyping one. Notes are NOT carried forward: a
-        # note is prose he wrote about that week, and duplicating it into the
-        # next issue under his name is the thing this system does not do.
-        seeded = bool(previous) and not current
-        teams = []
-        for r in rosters:
-            st = r.get("settings") or {}
-            teams.append({
-                "roster_id": r["roster_id"],
-                "name": resolved[r["roster_id"]]["name"] or f"Roster {r['roster_id']}",
-                "record": f"{st.get('wins', 0)}-{st.get('losses', 0)}",
-                "fpts": round(float(st.get("fpts", 0)) + float(st.get("fpts_decimal", 0)) / 100, 1),
-                "current": current.get(r["roster_id"]),
-                "previous": previous.get(r["roster_id"]),
-                "seed": (previous.get(r["roster_id"]) if seeded else None),
-            })
-        teams.sort(key=lambda t: ((t["current"] or t["seed"] or {}).get("rank")
-                                  or 99))
+            board = ranking_board(s, league, season, label)
+        room = (f"/commissioner/{league_slug}/{season}/issue/{label}/room"
+                if label.startswith("week-") else None)
         return templates.TemplateResponse(request, "desk/rankings.html", {
-            "league": league, "season": season, "label": label, "teams": teams,
-            "seeded_from": previous_label if seeded else None,
-            "previous_label": previous_label,
+            "league": league, "season": season, "label": label, "board": board,
+            "issue_room": room,
         })
 
     @app.post("/commissioner/{league_slug}/{season}/rankings/{label}")

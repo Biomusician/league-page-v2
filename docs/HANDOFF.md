@@ -1,6 +1,6 @@
 # HANDOFF
 
-Updated 2026-09-10. Both manual steps are done: Auth is consolidated
+Updated 2026-09-17 (see the first section below). Earlier state, 2026-09-10: Both manual steps are done: Auth is consolidated
 onto the canonical project and 0008 is applied. The verification tranche
 that follows them is complete and found one silent data-destroying bug in
 the hosted configuration. **READY FOR JONATHAN'S APPROVAL. Nothing is cut
@@ -10,6 +10,40 @@ docs/DEPLOY.md (deploy playbook), **docs/ROADMAP.md (ranked future
 work)**, POST_MVP.md (backlog).
 
 This file is IMPLEMENTATION STATE. Future features belong in ROADMAP.md.
+
+## Review replaces approval; zero-click drafts; one ranking (2026-09-17)
+
+Week 2, after Disco published. Decisions in docs/DECISIONS.md (2026-09-17).
+
+- **Approval is gone.** No Approve/Unapprove/Approve-all-ready anywhere; old
+  approval rows are audit history only. `assemble_issue(enforce=True)` raises
+  only on `BLOCKING_KINDS` (unresolved-name, empty-issue, test-marker,
+  malformed); pubqa privacy blockers still have no override.
+- **Unreviewed content** (`leaguepage/review.py`, `_review_panel.html`): one
+  list on the publish page and in the Room's drawer, Return to issue and
+  Publish anyway. The Room's rail tokens read the same evidence.
+- **Zero-click drafts** (`_open_drafts` in desk_editor): sections, matchup
+  previews and the Peer ranking open into empty fields on page load, marker
+  stripped, AI origin recorded in the same action. Never over his words.
+  Skipped for published issues.
+- **One ranking editor** (`ranking_board` + `_ranking_table.html`): the Room's
+  power card and `/rankings/{label}` render and save the same table; tiers
+  are a dropdown of the four named tiers; the intro box warns if it is itself
+  a ranking.
+- **CTP contract** in `matchup_packet.CTP_CONTRACT`: no heading, no odds, at
+  most 3 paragraphs, P1 one sentence, season-started priority, callsign or
+  "they". Word targets cut. `editorial/style/CTP_VOICE_DELTA.md` records what
+  Jonathan's week-2 edits changed.
+- **CTP header** `TEAM (GM; REC) vs. TEAM (GM; REC)`; the `|| L:R` odds slot is
+  empty because no head-to-head model exists (STOP, reported).
+
+Open for Jonathan:
+- Disco week-02 published with fused Peer label rows and a Peer intro that
+  repeats the ranking (canonicalizer bug, fixed at the root). A correction is
+  his call.
+- `published/disco/2026/week-02.json` is untracked; commit it or not is his call.
+- `last_sync_at` was corrected to the real 2026-09-17T20:31Z fetch; the CLI
+  sync now writes it.
 
 ## Both manual steps done, everything verified, one real bug (2026-09-10)
 

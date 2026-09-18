@@ -211,10 +211,12 @@ def test_relative_link_blocks_but_absolute_and_anchor_do_not():
     assert not only(check("See [above](#lowdown)."), pubqa.FORMATTING)
 
 
-def test_empty_included_section_blocks():
+def test_empty_included_section_is_a_warning_because_it_is_dropped():
+    """The assembled snapshot leaves an empty section out, so nothing blank
+    can reach the page; the publish page names it instead of refusing."""
     fs = pubqa.check_sections(
         [{"module_key": "blackbox", "title": "Black Box", "content_md": "  "}], ctx())
-    assert fs[0].severity == BLOCKER
+    assert fs[0].severity == WARNING
     assert fs[0].title == "Included section is empty"
 
 

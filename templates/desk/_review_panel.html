@@ -1,0 +1,50 @@
+{#  Unreviewed content: one list, shown once, never a gate.
+
+    Replaces per-section approval. Every entry is evidence from
+    `leaguepage/review.py` (the marker, an untouched Claude draft, an open
+    rewrite request, a waiting proposal, a ranking printed twice), and the
+    publish button below stays where it is whatever this says. #}
+{% set rv = review or {} %}
+{% set items = rv.get("items") or [] %}
+{% set omitted = rv.get("omitted") or [] %}
+{% set stale = rv.get("stale") %}
+{#  Links land in the Issue Room, which opens the section named in the
+    hash. Inside the Room's own publish dialog, returning just closes it. #}
+{% set room = base ~ "/room" %}
+{% if items or omitted or stale %}
+<div class="card review-panel" id="unreviewed">
+  <h3 style="margin-top:0">Unreviewed content</h3>
+  {% if items %}
+  <p class="meta">These sections may not have been reviewed. Nothing here stops the
+    issue publishing; it is a list to glance down before you do.</p>
+  <ul class="review-list">
+    {% for it in items %}
+    <li><a href="{{ room }}#{{ it.module_key }}"><b>{{ it.label }}</b></a>:
+      <span class="meta">{% for r in it.reasons %}<span class="rv-{{ r.strength }}">{{ r.text }}</span>{% if not loop.last %}; {% endif %}{% endfor %}</span></li>
+    {% endfor %}
+  </ul>
+  {% endif %}
+  {% if omitted %}
+  <p class="meta" style="margin-bottom:.2rem">Included but empty, so these will not appear:</p>
+  <ul class="review-list">
+    {% for o in omitted %}<li><a href="{{ room }}#{{ o.module_key }}">{{ o.label }}</a></li>{% endfor %}
+  </ul>
+  {% endif %}
+  {% if stale %}
+  <p class="meta rv-stale">{{ stale.text }}</p>
+  {% endif %}
+  {% if in_dialog %}
+  <p><button type="button" onclick="document.getElementById('pubdlg').close()">&larr; Return to issue</button></p>
+  {% else %}
+  <p><a class="btn" href="{{ room }}">&larr; Return to issue</a></p>
+  {% endif %}
+</div>
+<style>
+  .review-panel { border-left:4px solid #b08900; }
+  .review-list { margin:.3rem 0 .6rem 1.1rem; padding:0; }
+  .review-list li { margin:.2rem 0; }
+  .rv-strong { color:var(--accent); }
+  .rv-weak { font-style:italic; }
+  .rv-stale { color:#8a6d00; }
+</style>
+{% endif %}

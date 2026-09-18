@@ -74,7 +74,9 @@ def test_an_empty_board_is_seeded_from_the_previous_one(client):
     page = _rankings(c, "week-04")
     assert "Nothing saved for week-04 yet" in page
     assert [v for v in _values(page, "rank") if v] == [str(i) for i in range(1, 13)]
-    assert [v for v in _values(page, "tier") if v]
+    # Tiers are a dropdown of the four named tiers, seeded as selections.
+    assert page.count("selected>") == 12
+    assert "2 · Near-Peer Competition" in page
 
 
 def test_the_commissioner_s_own_words_are_never_carried_forward(client):
@@ -127,44 +129,43 @@ def test_the_preseason_board_has_nothing_to_seed_from(client):
 
 # ------------------------------------------------------------ bulk approve
 
-def test_bulk_approve_has_no_endpoint_of_its_own(client):
-    """It calls the same per-section approve, once each, so every section
-    passes exactly the gate it would have passed alone. A bulk endpoint would
-    be a second path to approval, and approval must have only one."""
+def test_no_approval_control_survives_in_the_editing_script(client):
+    """Approve, Unapprove and Approve-all-ready are gone. The script that
+    both the Room and the editor load carries none of them, so no button
+    anywhere can call one."""
     import pathlib
 
-    # the editing behaviour is one file now, shared by the room and the editor
     js = pathlib.Path("static/desk-editor.js").read_text(encoding="utf-8")
-    body = js[js.index("async function approveAllReady"):
-              js.index("function collapseApproved")]
-    assert 'EDIT + "/approve"' in body
-    assert body.count("fetch(") == 1
-    for banned in ("/approve-all", "/bulk", "force", "skip"):
-        assert banned not in body, banned
+    for gone in ("approveAllReady", "collapseApproved", "function approve(",
+                 '"/approve"', "approve-chip"):
+        assert gone not in js, gone
 
 
-def test_bulk_approve_reports_what_it_refused(client):
-    """Silently skipping an empty section is worse than not offering the
-    button: he would believe the issue was approved."""
+
+def test_no_template_renders_an_approve_button(client):
     import pathlib
 
-    # the editing behaviour is one file now, shared by the room and the editor
-    js = pathlib.Path("static/desk-editor.js").read_text(encoding="utf-8")
-    body = js[js.index("async function approveAllReady"):
-              js.index("function collapseApproved")]
-    assert "refused" in body and "Left alone" in body
-    assert "confirm(" in body
+    for path in pathlib.Path("templates/desk").glob("*.html"):
+        html = path.read_text(encoding="utf-8")
+        for gone in ("approveAllReady(", "collapseApproved(", "onclick=\"approve(",
+                     "Approve all ready", ">Approve section<", ">Unapprove<"):
+            assert gone not in html, (path.name, gone)
 
 
-def test_bulk_approve_asks_first(client):
+
+def test_publish_anyway_is_one_consolidated_warning(client):
+    """One list of what may be unread, on the publish screens, with Return
+    to issue and Publish anyway. Never one modal per section."""
     import pathlib
 
-    # the editing behaviour is one file now, shared by the room and the editor
-    js = pathlib.Path("static/desk-editor.js").read_text(encoding="utf-8")
-    assert "approveAllReady()" in js
-    body = js[js.index("async function approveAllReady"):
-              js.index("function collapseApproved")]
-    assert body.index("confirm(") < body.index('fetch(')
+    panel = pathlib.Path("templates/desk/_review_panel.html").read_text(encoding="utf-8")
+    assert "Unreviewed content" in panel and "Return to issue" in panel
+    assert "confirm(" not in panel          # no per-section prompt
+    for name in ("publish_confirm.html", "issue_room.html"):
+        page = pathlib.Path("templates/desk", name).read_text(encoding="utf-8")
+        assert 'include "desk/_review_panel.html"' in page, name
+        assert "Publish anyway" in page, name
+
 
 
 def test_the_per_section_gate_still_refuses_an_empty_section(client, tmp_path):

@@ -118,7 +118,10 @@ def test_a_warning_does_not_open_a_section(env):
 def test_expand_all_still_exists(env):
     client, _db = env
     html = _page(client)
-    assert "expandAll(true)" in html and "collapseApproved" in html
+    assert "expandAll(true)" in html
+    # "Collapse Approved" went with approval itself
+    assert "collapseApproved" not in html
+
 
 
 # ------------------------------------------------------------ hierarchy

@@ -154,7 +154,11 @@
   <div class="ihead">
     <h2 class="who">{{ league.display_name }} · {{ issue_key }}</h2>
     <span class="meta">synced {{ sync_age }}{% if last_change %} · published {{ last_change.ago }}{% endif %}</span>
-    {% if qa.ready and not blockers %}
+    {% set unreviewed = (review or {}).get("items") or [] %}
+    {% if qa.ready and not blockers and unreviewed %}
+      <span class="tok tok-need" id="readytok"
+            title="Nothing blocks publication. These may not have been read; the publish page lists them.">NOT BLOCKED · {{ unreviewed|length }} may be unreviewed</span>
+    {% elif qa.ready and not blockers %}
       <span class="tok tok-ok" id="readytok">READY · {{ qa.warnings|length }} warning(s)</span>
     {% else %}
       <span class="tok tok-need" id="readytok">BLOCKED · {{ (blockers|length) + (qa.blockers|length) }} item(s)</span>
@@ -163,13 +167,6 @@
     <span class="grow"></span>
     <span id="savestate" role="status" aria-live="polite" aria-atomic="true">All changes saved</span>
     <button class="primary" type="button" onclick="saveAll()">Save</button>
-    {#  `approveAllReady()` has been in desk-editor.js all along and this
-        page loads it; only the long-form editor ever rendered a button for
-        it. Approving eight sections here cost sixteen clicks and three
-        there. It gets no endpoint of its own -- it calls the same
-        per-section approve, so every gate still fires and refusals are
-        reported rather than swallowed. #}
-    <button type="button" onclick="approveAllReady()">Approve all ready</button>
     <a class="btn" href="{{ edit_base }}/full-preview" target="_blank" rel="noopener">Preview ↗</a>
     <button class="{% if qa.ready and not blockers %}primary{% endif %}"
             type="button" onclick="openPublish()">Publish…</button>
@@ -310,6 +307,8 @@
       <ul>{% for b in blockers %}<li class="meta">{{ b.text }}</li>{% endfor %}</ul>
       <p class="meta"><a href="#" onclick="ctxTab('qa');document.getElementById('pubdlg').close();return false">Review them →</a></p>
     {% else %}
+      {% set in_dialog = true %}
+      {% include "desk/_review_panel.html" %}
       <p class="meta">Snapshot → audited build → Vercel production → verification.
         The build stops at the first failure and a failed audit never deploys.</p>
       <form method="post" action="{{ edit_base }}/publish-start"
@@ -326,7 +325,8 @@
             I want this issue live on the public internet.</label>
         </div>
         <div class="row">
-          <button class="primary">{{ "Publish Correction & Deploy" if text_changed else "Publish & Deploy" }}</button>
+          <button class="primary">{{ "Publish Correction & Deploy" if text_changed
+            else ("Publish anyway" if unreviewed else "Publish & Deploy") }}</button>
           <a class="btn" href="{{ edit_base }}/publish">Full publish screen</a>
         </div>
       </form>
