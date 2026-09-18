@@ -653,6 +653,30 @@ def ranking_board(storage: Storage, league: League, season: str,
             "previous_label": prev_label, "tiers": TIER_NAMES}
 
 
+def ranking_entries(form) -> list[dict]:
+    """The ranking editor's form, as `power_rankings` rows.
+
+    One parser for both screens that post it. The note is a textarea, and a
+    browser submits textarea line breaks as CRLF; they are stored as the
+    newlines he typed. Nothing else about the note is touched: no reflow,
+    no unwrapping, only the surrounding whitespace trimmed.
+    """
+    entries = []
+    for key, value in form.items():
+        if not key.startswith("rank_"):
+            continue
+        rid = int(key.removeprefix("rank_"))
+        tier = str(form.get(f"tier_{rid}", "")).strip()
+        note = str(form.get(f"note_{rid}", "")).replace("\r\n", "\n").strip()
+        entries.append({
+            "roster_id": rid,
+            "rank": int(value) if str(value).strip().isdigit() else None,
+            "tier": int(tier) if tier.isdigit() else None,
+            "note": note or None,
+        })
+    return entries
+
+
 _PROPOSAL_TIER = re.compile(r"^#{1,6}\s*Tier\s+([1-4])\b", re.I)
 _PROPOSAL_ROW = re.compile(r"^\*\*\s*(\d{1,2})\.\s+(.+?)\*\*")
 
@@ -675,8 +699,20 @@ def power_content_md(intro: str | None, entries: list[dict],
     for e in sorted(entries, key=lambda x: (x.get("rank") or 99)):
         name = public_names.get(e["roster_id"], f"Roster {e['roster_id']}")
         tier = f" · {TIER_NAMES[e['tier']]}" if e.get("tier") in TIER_NAMES else ""
-        note = f" — {e['note']}" if e.get("note") else ""
-        lines.append(f"{e['rank']}. **{name}**{tier}{note}")
+        marker = f"{e['rank']}. "
+        note = ""
+        if e.get("note"):
+            # A note typed over several lines stays inside its numbered
+            # item: continuation lines are indented to the item's text, so
+            # a blank line he typed is a paragraph break within the entry
+            # rather than the end of the ranking. A one-line note, which is
+            # every note written before the editor had a textarea, comes
+            # out exactly as before.
+            pad = " " * len(marker)
+            body = "\n".join((pad + ln) if ln.strip() else ""
+                             for ln in e["note"].split("\n"))
+            note = " — " + body.lstrip()
+        lines.append(f"{marker}**{name}**{tier}{note}")
     return "\n".join(lines)
 
 

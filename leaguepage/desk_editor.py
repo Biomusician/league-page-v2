@@ -34,7 +34,7 @@ from leaguepage.issue_builder import (
     BLOCKED_MARKERS, BLURB_MODULES, CUSTOM_DEFAULT_TITLE, WRITING_SKILL,
     assemble_issue, _custom_index, is_custom_key, issue_dir,
     matchup_children, module_defs_for, module_states, next_custom_key,
-    ranking_board,
+    ranking_board, ranking_entries,
 )
 from leaguepage.review import looks_like_ranking
 from leaguepage.matchup_packet import ROUGH_DRAFT_MARKER, week_dir
@@ -1150,16 +1150,7 @@ def register_editor(app, storage, templates) -> None:  # noqa: C901 - route regi
     async def editor_rankings(request: Request, league_slug: str, season: str, issue_key: str):
         form = await request.form()
         label = str(form.get("label") or ("preseason" if _week_of(issue_key) is None else issue_key))
-        entries = []
-        for key, value in form.items():
-            if key.startswith("rank_"):
-                rid = int(key.removeprefix("rank_"))
-                entries.append({
-                    "roster_id": rid,
-                    "rank": int(value) if str(value).strip().isdigit() else None,
-                    "tier": int(form.get(f"tier_{rid}")) if str(form.get(f"tier_{rid}", "")).strip().isdigit() else None,
-                    "note": str(form.get(f"note_{rid}", "")).strip() or None,
-                })
+        entries = ranking_entries(form)
         with _editorial().action(actor=auth.actor_of(request)) as act:
             act.save_rankings(league_slug, season, label, entries)
         where = ("room#power" if form.get("back") == "room" else "edit#sec-power")

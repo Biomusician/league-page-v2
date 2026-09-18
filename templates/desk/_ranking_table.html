@@ -5,6 +5,11 @@
     Week X page on the public site renders from that table too, so there is
     nothing to copy, sync or approve a second time.
 
+    Each team is two rows: the facts and the two quick controls (rank,
+    tier) on top, and the note underneath across the whole width. The note
+    is the writing that publishes, and as a spreadsheet cell it got the
+    least room of anything on the line.
+
     Needs: `board` (ranking_board output), `rank_action` (form URL) and,
     optionally, `rank_back` (where the save returns). #}
 {% if board.seeded_from %}
@@ -12,45 +17,154 @@
   carried over from <b>{{ board.seeded_from }}</b> as a starting point, and are not
   saved until you press the button. Notes are not carried over.</p>
 {% endif %}
-<form method="post" action="{{ rank_action }}">
+<form method="post" action="{{ rank_action }}" class="rankboard">
   <input type="hidden" name="label" value="{{ board.label }}">
   {% if rank_back %}<input type="hidden" name="back" value="{{ rank_back }}">{% endif %}
-  <div class="rankwrap">
-  <table class="ranktable">
-    <caption class="meta">Peer and Near-Peer, {{ board.label }}. The published
-      section prints this order, these tiers and these notes.</caption>
-    <tr><th scope="col">Team</th><th scope="col">Record</th><th scope="col">PF</th>
-        <th scope="col">{{ board.previous_label or "Prev" }}</th>
-        <th scope="col">Rank</th><th scope="col">Tier</th>
-        <th scope="col">Note</th></tr>
+  <p class="meta rb-legend">Peer and Near-Peer, {{ board.label }}. The published
+    section prints this order, these tiers and these notes.</p>
+  <ol class="rb-list">
     {% for t in board.teams %}
     {% set cur = t.current or t.seed %}
-    <tr>
-      <td><b>{{ t.name }}</b></td>
-      <td class="meta">{{ t.record }}</td>
-      <td class="meta">{{ t.fpts }}</td>
-      <td class="meta">{{ t.previous.rank if t.previous else "—" }}</td>
-      <td><input type="text" inputmode="numeric" name="rank_{{ t.roster_id }}" size="2"
-                 aria-label="rank for {{ t.name }}"
-                 value="{{ cur.rank if cur and cur.rank is not none else '' }}"></td>
-      <td><select name="tier_{{ t.roster_id }}" aria-label="tier for {{ t.name }}">
+    {% set prev_row = loop.previtem.current or loop.previtem.seed if loop.previtem else none %}
+    {% set tier_break = prev_row and cur and prev_row.tier != cur.tier %}
+    <li class="rb-team{% if tier_break %} rb-tierbreak{% endif %}">
+      <div class="rb-head">
+        <label class="rb-rank"><span class="rb-lbl">Rank</span>
+          <input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="2"
+                 name="rank_{{ t.roster_id }}" aria-label="rank for {{ t.name }}"
+                 value="{{ cur.rank if cur and cur.rank is not none else '' }}"></label>
+        <div class="rb-id">
+          <h4 class="rb-name">{{ t.name }}</h4>
+          <p class="rb-facts">{{ t.record }} · {{ t.fpts }} PF ·
+            <span title="rank on the {{ board.previous_label or 'previous' }} board">Previous:
+              {{ t.previous.rank if t.previous else "—" }}</span></p>
+        </div>
+        <label class="rb-tier"><span class="rb-lbl">Tier</span>
+          <select name="tier_{{ t.roster_id }}" aria-label="tier for {{ t.name }}">
             <option value="">—</option>
             {% for n, tname in board.tiers.items() %}
             <option value="{{ n }}" {% if cur and cur.tier == n %}selected{% endif %}>{{ n }} · {{ tname }}</option>
             {% endfor %}
-          </select></td>
-      <td><input type="text" name="note_{{ t.roster_id }}" class="rnote"
-                 aria-label="note for {{ t.name }}"
-                 value="{{ t.current.note if t.current and t.current.note else '' }}"></td>
-    </tr>
+          </select></label>
+      </div>
+      <label class="rb-lbl rb-notelbl" for="rnote-{{ t.roster_id }}">Note</label>
+      {#  The newline straight after the opening tag is deliberate: an HTML
+          parser drops the first newline inside a textarea, so this keeps
+          the stored note byte-for-byte as it arrives in the box. #}
+      <textarea id="rnote-{{ t.roster_id }}" class="rnote" name="note_{{ t.roster_id }}"
+                rows="3" aria-label="note for {{ t.name }}">
+{{ t.current.note if t.current and t.current.note else '' }}</textarea>
+    </li>
     {% endfor %}
-  </table>
+  </ol>
+  <div class="rb-save">
+    <button class="primary">Save {{ board.label }} rankings</button>
+    <span class="rb-state meta" role="status" aria-live="polite">All ranking changes saved</span>
   </div>
-  <div class="cardctl"><button class="primary">Save {{ board.label }} rankings</button></div>
 </form>
 <style>
-  .rankwrap { overflow-x:auto; }
-  .ranktable { border-collapse:collapse; font-variant-numeric:tabular-nums; }
-  .ranktable td, .ranktable th { padding:.2rem .35rem; vertical-align:middle; }
-  .ranktable .rnote { width:100%; min-width:14rem; }
+  /*  Sized by its own column, not the window: the same editor sits in the
+      Issue Room's writing column and alone on the rankings page. */
+  .rankboard { container-type:inline-size; }
+  .rb-legend { margin:.2rem 0 .4rem; }
+  .rb-list { list-style:none; margin:0; padding:0; }
+  .rb-team { border-top:1px solid var(--line); padding:.65rem 0 .8rem; }
+  .rb-team:first-child { border-top:0; }
+  /* Where one tier ends and the next begins, so the board scans by tier. */
+  .rb-team.rb-tierbreak { border-top:2px solid var(--ink); }
+  .rb-head { display:grid; gap:.3rem .8rem; align-items:end;
+             grid-template-columns:4rem minmax(0,1fr) auto;
+             grid-template-areas:"rank id tier"; }
+  .rb-rank { grid-area:rank; }
+  .rb-id { grid-area:id; min-width:0; }
+  .rb-tier { grid-area:tier; }
+  .rb-lbl { display:block; font-size:.7rem; letter-spacing:.09em;
+            text-transform:uppercase; color:var(--muted); margin-bottom:.15rem; }
+  .rb-rank input { width:3.2rem; text-align:center; font-variant-numeric:tabular-nums;
+                   font-weight:bold; }
+  .rb-tier select { max-width:100%; }
+  /* The whole name, wrapped if it has to be; never clipped. */
+  .rb-name { margin:0; font-size:1.02rem; line-height:1.25; overflow-wrap:anywhere; }
+  .rb-facts { margin:.1rem 0 0; font-size:.84rem; color:var(--muted);
+              font-variant-numeric:tabular-nums; }
+  .rb-notelbl { margin-top:.5rem; }
+  /*  The note grows with what is in it (field-sizing where the browser has
+      it, the script below where it does not), wraps softly, and never
+      scrolls sideways. Soft wrapping inserts nothing into the saved text. */
+  .rnote { display:block; width:100%; box-sizing:border-box; min-height:4.2rem;
+           max-height:26rem; resize:vertical; field-sizing:content;
+           font-family:Consolas, monospace; font-size:1rem; line-height:1.45;
+           white-space:pre-wrap; overflow-wrap:break-word; overflow-x:hidden;
+           background:#fbfaf6; }
+  .rnote:focus { background:var(--card); border-color:var(--accent); }
+  .rb-save { position:sticky; bottom:0; z-index:5; display:flex; gap:.8rem;
+             align-items:center; flex-wrap:wrap; padding:.55rem 0;
+             background:var(--paper); border-top:1px solid var(--line); }
+  .rb-state.dirty { color:var(--accent); font-weight:bold; }
+  /* A mid-width column (the Room at 1280-1440): the name keeps the width,
+     and the tier drops beneath it instead of squeezing it. */
+  @container (max-width: 44rem) {
+    .rb-head { grid-template-columns:4rem minmax(0,1fr);
+               grid-template-areas:"rank id" "rank tier"; align-items:start; }
+    .rb-tier { display:flex; align-items:center; gap:.6rem; }
+    .rb-tier .rb-lbl { margin:0; }
+  }
+  /* A phone: the team first, then rank and tier, then the note. */
+  @container (max-width: 26rem) {
+    .rb-head { grid-template-columns:minmax(0,1fr);
+               grid-template-areas:"id" "rank" "tier"; align-items:start; }
+    .rb-rank, .rb-tier { display:flex; align-items:center; gap:.6rem; }
+    .rb-rank .rb-lbl, .rb-tier .rb-lbl { margin:0; min-width:2.6rem; }
+    .rb-tier select { flex:1; min-width:0; }
+  }
 </style>
+<script>
+/* The ranking board's own behaviour, kept beside the markup it serves:
+   the note grows with its text where the browser cannot size it itself,
+   Enter in a one-line box does not submit the whole board mid-edit, and
+   leaving with unsaved ranking changes asks first. */
+(function () {
+  const sizes = CSS.supports && CSS.supports("field-sizing", "content");
+  document.querySelectorAll("form.rankboard").forEach(form => {
+    if (form.dataset.wired) return;
+    form.dataset.wired = "1";
+    const state = form.querySelector(".rb-state");
+    let dirty = false;
+    const grow = ta => {
+      if (sizes || !ta.offsetParent) return;      // hidden panes measure 0
+      ta.style.height = "auto";
+      ta.style.height = (ta.scrollHeight + 2) + "px";
+    };
+    form.querySelectorAll("textarea.rnote").forEach(ta => {
+      grow(ta);
+      ta.addEventListener("input", () => grow(ta));
+      ta.addEventListener("focus", () => grow(ta));
+    });
+    if (!sizes && "IntersectionObserver" in window) {
+      // A section shown later in the Room sizes its notes when it appears.
+      const io = new IntersectionObserver(es => es.forEach(e => {
+        if (e.isIntersecting) grow(e.target);
+      }));
+      form.querySelectorAll("textarea.rnote").forEach(ta => io.observe(ta));
+    }
+    const mark = () => {
+      if (dirty) return;
+      dirty = true;
+      state.textContent = "Unsaved ranking changes";
+      state.classList.add("dirty");
+    };
+    form.addEventListener("input", mark);
+    form.addEventListener("change", mark);
+    form.querySelectorAll("input[type=text]").forEach(inp =>
+      inp.addEventListener("keydown", e => { if (e.key === "Enter") e.preventDefault(); }));
+    form.addEventListener("submit", () => {
+      dirty = false;
+      state.textContent = "Saving…";
+      state.classList.remove("dirty");
+    });
+    window.addEventListener("beforeunload", e => {
+      if (dirty) { e.preventDefault(); e.returnValue = ""; }
+    });
+  });
+})();
+</script>

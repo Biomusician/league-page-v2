@@ -302,7 +302,7 @@ def test_11_the_room_and_the_rankings_page_are_one_board(env):
     room = client.get(ROOM).text
     page = client.get(f"/commissioner/surfeit/{SEASON}/rankings/week-01").text
     for html in (room, page):
-        assert html.count('value="only copy"') == 1
+        assert html.count(">\nonly copy</textarea>") == 1
         assert 'name="tier_3"' in html and "1 · Peer Competition" in html
     assert board["teams"][0]["roster_id"] == 3
     # one table: nothing else stores a ranking for the section

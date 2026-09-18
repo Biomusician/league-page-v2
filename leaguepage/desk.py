@@ -25,7 +25,7 @@ from leaguepage.draft_stories import draft_story_candidates
 from leaguepage.editorial import load_coalitions, load_managers
 from leaguepage.issue_builder import (
     BLOCKING_KINDS, assemble_issue, build_lowdown_prep, previous_ranking_label,
-    ranking_board, build_section_authoring, issue_dir,
+    ranking_board, ranking_entries, build_section_authoring, issue_dir,
     module_states, write_authoring_index,
 )
 from leaguepage.matchup_packet import ROUGH_DRAFT_MARKER, compute_week, matchup_status, week_dir
@@ -1319,16 +1319,7 @@ def create_app(db_path: Path | str = DB_PATH) -> FastAPI:
     @app.post("/commissioner/{league_slug}/{season}/rankings/{label}")
     async def rankings_save(request: Request, league_slug: str, season: str, label: str):
         form = await request.form()
-        entries = []
-        for key, value in form.items():
-            if key.startswith("rank_"):
-                rid = int(key.removeprefix("rank_"))
-                entries.append({
-                    "roster_id": rid,
-                    "rank": int(value) if str(value).strip().isdigit() else None,
-                    "tier": int(form.get(f"tier_{rid}")) if str(form.get(f"tier_{rid}", "")).strip().isdigit() else None,
-                    "note": str(form.get(f"note_{rid}", "")).strip() or None,
-                })
+        entries = ranking_entries(form)
         with _editorial().action(actor=auth.actor_of(request)) as act:
             act.save_rankings(league_slug, season, label, entries)
         return RedirectResponse(

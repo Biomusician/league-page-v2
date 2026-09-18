@@ -308,7 +308,8 @@
   .board .facts { font-size:.88rem; margin:.35rem 0 0; }
   .board .facts b { font-weight:normal; font-variant:small-caps; letter-spacing:.06em; }
   .gap { font-size:.78rem; }
-  .capsule { margin:.4rem 0 0; }
+  /* A ranking note keeps the line breaks he typed in the Desk editor. */
+  .capsule { margin:.4rem 0 0; white-space:pre-line; }
 {% if league and league.theme == "disco" %}
   .modelnote { background:#1f1e40; border-left:4px solid #a9a6c8; color:#d5d1e6; }
   .board .rk { color:#f0d848; }

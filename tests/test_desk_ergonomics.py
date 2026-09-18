@@ -62,6 +62,13 @@ def _values(html, prefix):
     return re.findall(rf'name="{prefix}_\d+"[^>]*value="([^"]*)"', html)
 
 
+def _notes(html):
+    """Note textareas' contents. The parser drops the one newline the
+    template puts after the opening tag, so this does too."""
+    return [body[1:] if body.startswith("\n") else body
+            for body in re.findall(r'name="note_\d+"[^>]*>(.*?)</textarea>', html, re.S)]
+
+
 def test_an_empty_board_is_seeded_from_the_previous_one(client):
     """Twenty-four fields retyped a week, with last week's board one page
     away."""
@@ -90,7 +97,7 @@ def test_the_commissioner_s_own_words_are_never_carried_forward(client):
             for rid in range(1, 13)])
     page = _rankings(c, "week-04")
     assert "last week's words" not in page
-    assert _values(page, "note") == [""] * 12
+    assert _notes(page) == [""] * 12
 
 
 def test_a_board_that_already_has_rows_is_not_overwritten(client):
