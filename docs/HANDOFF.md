@@ -1,6 +1,6 @@
 # HANDOFF
 
-Updated 2026-09-17 (see the first section below). Earlier state, 2026-09-10: Both manual steps are done: Auth is consolidated
+Updated 2026-09-18 (see the first sections below). Earlier state, 2026-09-10: Both manual steps are done: Auth is consolidated
 onto the canonical project and 0008 is applied. The verification tranche
 that follows them is complete and found one silent data-destroying bug in
 the hosted configuration. **READY FOR JONATHAN'S APPROVAL. Nothing is cut
@@ -10,6 +10,41 @@ docs/DEPLOY.md (deploy playbook), **docs/ROADMAP.md (ranked future
 work)**, POST_MVP.md (backlog).
 
 This file is IMPLEMENTATION STATE. Future features belong in ROADMAP.md.
+
+## Weekly CTP theme and package drafting (2026-09-18)
+
+Decision in docs/DECISIONS.md (2026-09-18). For future weeks; no existing
+prose was rewritten.
+
+- **Set it** on the Issue Room's Common Tactical Picture card ("Weekly CTP
+  theme": theme, optional guidance, Save). Route `set_ctp_theme`; stored via
+  the research port at `week-NN/ctp/theme.md` (gitignored; a
+  `research_artifacts` row on Postgres). `leaguepage/ctp_theme.py` owns the
+  format, recent-theme lookup (previous 4 same-league weeks) and the brief
+  blocks.
+- **Briefs**: `build_weekly_packet` writes `week-NN/generated/CTP_PACKAGE.md`
+  (theme, recent themes, method, matchups, week N-1 evidence) and a delimited
+  theme block in each matchup AUTHORING.md. Saving the theme rewrites those
+  blocks in place. AUTHORING_INDEX.md and the Matchup Lab / Claude prompts
+  point at the package brief by path only.
+- **Claude's files**: `ctp/themes.md` (3-5 suggestions when no theme is
+  set; shown on the card, never auto-selected) and `ctp/plan.md` (a
+  `Theme:` line, then one `## <slug>` riff per matchup, embedded into each
+  brief on the next save or Build). A plan for a different theme, or with no
+  Theme line, is set aside and the briefs and card say so.
+- **Reads**: his theme is backend-aware (`ctp_theme.artifact`), the Postgres
+  row or the file, whichever the route wrote. Claude's `themes.md` and
+  `plan.md` are local files read from disk on every backend
+  (`claude_file`). Route takes canonical `week-NN` and a four-digit ASCII
+  season only; the SQLite research port rejects `..`, dotfiles and
+  separators in every segment.
+- **QA**: `coherence.ctp_package_repetition` (warnings only): shared
+  openers, the brief's formula openers, the theme named in most previews,
+  repeated phrases. Live finding: three Surfeit week 2 previews open P3 with
+  "The pressure point is". Left for Jonathan; not rewritten.
+- **Learning loop**: `CTP_VOICE_DELTA.md` has a "Weekly theme" method
+  section and no rules yet. It is tracked, so notes there stay generic and
+  never name a week's theme, riff or guidance.
 
 ## Review replaces approval; zero-click drafts; one ranking (2026-09-17)
 

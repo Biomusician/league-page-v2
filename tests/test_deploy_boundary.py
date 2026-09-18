@@ -40,7 +40,7 @@ def test_gitignore_excludes_private_runtime_state():
     ignored = (REPO / ".gitignore").read_text(encoding="utf-8").splitlines()
     for required in ("data/", "logs/", "dist/", "dist-preview/",
                      "editorial/managers.json", "editorial/**/PREP.md",
-                     ".site-worktree/", ".env"):
+                     "editorial/**/ctp/", ".site-worktree/", ".env"):
         assert required in ignored, f".gitignore must exclude {required}"
 
 
@@ -49,7 +49,8 @@ def test_repo_audit_patterns_catch_known_shapes():
 
     for bad in ("data/league.sqlite3", ".env", ".env.local", "sub/.env",
                 "logs/desk-startup.log", "editorial/managers.json",
-                "backup.bundle", "data/yahoo_token.json"):
+                "backup.bundle", "data/yahoo_token.json",
+                "editorial/2026/surfeit/week-03/ctp/theme.md"):
         assert FORBIDDEN_PATHS.search(bad), f"should flag path {bad}"
     for ok in ("leaguepage/site_build.py", "docs/DEPLOY.md",
                "editorial/managers.example.json",

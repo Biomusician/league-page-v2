@@ -262,6 +262,56 @@ words replace this)</span>{{ c.brief.text }}</div>
     </details>
     {% endif %}
   {% elif c.kind == "ctp" %}
+    {#  The week's editorial point of view for the matchup package. Private
+        research, stored through the research port and read by the briefs;
+        it is never assembled, so nothing typed here reaches the page. The
+        guidance box is a plain field: the prose autosave must not claim it. #}
+    {% set tc = c.ctp_theme %}
+    {% if tc %}
+    <div class="subcard ctp-theme" id="ctp-theme">
+      <h4>Weekly CTP theme <span class="meta">Private. It steers every matchup
+        brief and never publishes.</span></h4>
+      {% if not tc.theme %}
+      <p class="warn"><b>No weekly CTP theme set.</b> Claude drafts normally
+        without one and flags each preview. Nothing blocks publishing.</p>
+      {% endif %}
+      <form method="post" action="{{ base }}/ctp-theme" class="ctp-theme-form">
+        {% if room_view %}<input type="hidden" name="back" value="room">{% endif %}
+        <label for="ctp-theme-input">Theme</label>
+        <input type="text" id="ctp-theme-input" name="ctp_theme" maxlength="80"
+               value="{{ tc.theme }}" placeholder="The Confidence Game">
+        <label for="ctp-guidance-input">Optional guidance</label>
+        <textarea id="ctp-guidance-input" name="ctp_guidance" rows="3"
+                  placeholder="What the week's matchups should do with the theme">{{ tc.guidance }}</textarea>
+        <div class="cardctl"><button class="primary">Save theme</button>
+          <span class="meta">Saving updates every matchup brief already built
+            for this week.</span></div>
+      </form>
+      <p class="meta">Recent: {% for r in tc.recent %}W{{ r.week }}: {{ r.theme }}{% if not loop.last %} · {% endif %}{% else %}none recorded{% endfor %}</p>
+      {% if tc.suggestions %}
+      <details class="evd"><summary>Claude's suggested themes</summary>
+        <div class="briefpanel">{{ tc.suggestions }}</div>
+        <p class="meta">Pick one, edit one, or write your own above. Nothing is
+          chosen until you save it.</p>
+      </details>
+      {% endif %}
+      <p class="meta ctp-ask">Claude Code drafts the week as one package. Ask it to:
+        <code>{{ "Suggest weekly CTP themes" if not tc.theme else "Draft the unwritten previews in the week's matchup package" }}
+          for {{ league.slug }} {{ issue_key }} per {{ tc.package }}</code>
+        {% if not tc.package_built %}Build the packets on the issue workspace first.{% endif %}
+        {% if tc.planned %}Riffs are planned for {{ tc.planned|length }}
+          matchup{{ "s" if tc.planned|length != 1 }}.{% endif %}
+        {% if tc.stale_for %}The riff plan on file was written for an earlier
+          theme, so Claude replans before drafting.{% endif %}</p>
+    </div>
+    <style>
+      .ctp-theme-form { display:grid; gap:.3rem; max-width:44rem; }
+      .ctp-theme-form label { font-size:.72rem; letter-spacing:.09em;
+                              text-transform:uppercase; color:var(--muted); }
+      .ctp-theme-form input[type=text], .ctp-theme-form textarea { width:100%; box-sizing:border-box; }
+      .ctp-ask code { overflow-wrap:anywhere; }
+    </style>
+    {% endif %}
     {% if c.children %}
       <p class="meta">This section is the week's {{ c.children_total }} matchup
         previews, published together as one page. Each preview is edited in
@@ -273,9 +323,9 @@ words replace this)</span>{{ c.brief.text }}</div>
   {% elif c.kind == "auto" %}
     <p class="meta">Masthead is issue metadata, not writing: it contributes no
       prose to the published page, so there is nothing here to edit or
-      override. The issue theme it reads is set on the
-      <a href="{{ base }}">issue workspace</a>, where it steers the writing
-      briefs.</p>
+      override. The issue theme set on the
+      <a href="{{ base }}">issue workspace</a> steers the Lowdown and section
+      briefs. The week's CTP theme is set on Common Tactical Picture.</p>
   {% elif c.kind == "intel" %}
     <p class="meta">{{ c.detail or c.status }} — this module publishes nothing until the
       scenario engine exists, so there is no prose to write or override yet.</p>

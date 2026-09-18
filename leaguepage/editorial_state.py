@@ -341,13 +341,24 @@ class SqliteEditorialState:
                        scope: str, name: str):
         from leaguepage.issue_builder import issue_dir
 
-        # `scope` and `name` become path segments here and columns on the
-        # other adapter, so they are checked here rather than trusted.
-        for part in (scope, name):
-            if "/" in part or "\\" in part or part.startswith("."):
+        # Every part becomes a path segment here and a column on the other
+        # adapter, so each is checked here rather than trusted. League,
+        # season and issue arrive from a URL once a route writes research,
+        # and `..` in any of them would land a private file outside the
+        # gitignored editorial tree.
+        for part in (league, season, issue, scope, name):
+            if (not part or "/" in part or "\\" in part or ":" in part
+                    or part.startswith(".")):
                 raise ValueError(f"not an artifact path segment: {part!r}")
-        return issue_dir(_LeagueLike(league), season, issue,
+        from leaguepage import issue_builder as _ib
+
+        # The same root `issue_dir` resolves against, read at call time.
+        root = (self._base_dir or _ib.EDITORIAL_DIR).resolve()
+        path = issue_dir(_LeagueLike(league), season, issue,
                          self._base_dir) / scope / name
+        if not path.resolve().is_relative_to(root):
+            raise ValueError(f"artifact path escapes the editorial tree: {path}")
+        return path
 
     def research(self, league: str, season: str, issue: str, scope: str,
                  name: str) -> str | None:

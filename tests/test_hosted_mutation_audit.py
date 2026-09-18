@@ -197,6 +197,18 @@ CLAIMS: dict[str, Claim] = {
     "set_theme": C((), ("issues",), owner="store",
                    why="the issue's theme. `issues.theme` exists in "
                        "Postgres since 0006"),
+    # The week's CTP theme. A research artifact through the port every
+    # backend implements: `research_artifacts` on Postgres (0006, no
+    # migration), a file on the filesystem backend. Nothing local and
+    # authoritative is left behind, which is the about_save shape.
+    "set_ctp_theme": C(("research_artifacts",), (), owner="store",
+                       fs_dep="ON THE FILESYSTEM BACKEND ONLY: "
+                              "editorial/<season>/<league>/<week>/ctp/theme.md, "
+                              "plus the recomputable theme block in that "
+                              "week's gitignored generated briefs",
+                       why="private guidance for the matchup package, one "
+                           "upsert. Deliberately not `issues.theme`, which "
+                           "is the issue-wide gimmick steering the Lowdown"),
     "set_team_names": C((), ("team_names",), owner="store",
                         why="one click renames as many teams as the form "
                             "carries, in one transaction"),
@@ -468,7 +480,7 @@ def test_no_authoring_route_is_safe_for_hosted_execution_yet():
                     "the cutover")
     # Pinned so a route cannot quietly flip to safe without someone
     # re-reading this file.
-    assert len(unsafe) == 36, sorted(unsafe)
+    assert len(unsafe) == 37, sorted(unsafe)
 
 
 def test_the_store_owned_routes_are_exactly_the_ones_proved_to_be():
@@ -509,7 +521,7 @@ def test_moving_a_route_did_not_move_the_cutover():
             # selected backend today is the filesystem and that is where
             # the write lands -- but the reason is now the setting rather
             # than the code.
-            assert name in {"about_save"}, (
+            assert name in {"about_save", "set_ctp_theme"}, (
                 f"{name} claims to write nothing local; if that is true it "
                 "is a cutover candidate and belongs in that conversation")
             assert claim.fs_dep, (
@@ -726,6 +738,21 @@ def test_team_name_override_writes_team_names(audited):
     _check("set_team_names", log)
 
 
+def test_the_ctp_theme_writes_no_table_at_all(audited):
+    """A research artifact: a file here, a row on Postgres. No SQLite table,
+    no prose, so nothing local is left for a cutover to move."""
+    client, log, _db, idir = audited
+    log.clear()
+    r = client.post(f"{BASE}/ctp-theme",
+                    data={"ctp_theme": "Small Sample, Big Feelings",
+                          "ctp_guidance": "Nobody knows anything yet."})
+    assert r.status_code in (200, 303), r.text
+    _check("set_ctp_theme", log)
+    assert not log.sqlite and not log.prose
+    assert (idir / "ctp" / "theme.md").read_text(encoding="utf-8").startswith(
+        "# Small Sample, Big Feelings")
+
+
 def test_theme_writes_a_column_postgres_does_not_have(audited):
     client, log, _db, _idir = audited
     log.clear()
@@ -806,20 +833,21 @@ def test_the_cutover_gate_names_its_blockers(store_free=None):
     exposed = {n: c for n, c in CLAIMS.items()
                if c.kind == "authoring" and c.hosted_exposed}
     blockers = sorted(n for n, c in exposed.items() if not c.safe)
-    assert len(exposed) == 36, len(exposed)
-    assert len(blockers) == 36, (
+    assert len(exposed) == 37, len(exposed)
+    assert len(blockers) == 37, (
         f"{len(exposed) - len(blockers)} route(s) now claim hosted safety; "
         f"re-read them and move the gate deliberately")
 
 
 def test_the_prose_routes_are_the_ones_a_cloud_transaction_can_own():
     """Which routes EditorialStore could take over, and which need their
-    own cloud state first. Nine reach the cloud -- eight prose routes and
-    About, which got `site_documents` in migration 0007 -- and twenty-seven
+    own cloud state first. Ten reach the cloud -- eight prose routes,
+    About, which got `site_documents` in migration 0007, and the weekly CTP
+    angle, which is a `research_artifacts` row -- and twenty-seven
     write only SQLite tables that have a Postgres home but no caller."""
     authoring = {n: c for n, c in CLAIMS.items() if c.kind == "authoring"}
     prose = {n for n, c in authoring.items() if c.cloud}
     sqlite_only = {n for n, c in authoring.items() if not c.cloud}
-    assert len(prose) == 9, sorted(prose)
+    assert len(prose) == 10, sorted(prose)
     assert len(sqlite_only) == 27, len(sqlite_only)
     assert prose | sqlite_only == set(authoring)

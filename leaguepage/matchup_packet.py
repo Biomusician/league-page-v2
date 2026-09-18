@@ -64,6 +64,13 @@ CTP_CONTRACT = f"""## Common Tactical Picture contract (binding)
   background; use it only where a current decision traces straight back
   to it.
 - **Managers by callsign, or "they".** Never assume a manager's pronouns.
+- **Every week has an editorial point of view.** When the brief names a
+  Weekly CTP theme, this preview carries its own riff on it, planned with
+  the whole week's package in view. The facts choose the story; the theme
+  shapes how it is told. Where the evidence does not support the theme,
+  touch it lightly and tell the stronger story. It never adds a paragraph,
+  a heading or a closing line, and across the week no two previews share
+  a joke, a metaphor, an opening construction or the theme's name.
 - Read `{CTP_VOICE_DELTA}` after the skill: it records what Jonathan
   changes when he edits these.
 """
@@ -194,7 +201,7 @@ def _result_block(matchup: dict) -> str:
 
 
 def _authoring_md(league: League, matchup: dict, scored: dict, state: dict | None,
-                  angles: list[dict], notes_text: str) -> str:
+                  angles: list[dict], notes_text: str, theme_block: str = "") -> str:
     prominence = (state or {}).get("prominence_override") or scored["recommended_prominence"]
     words = WORD_TARGETS[prominence]
     selected_id = (state or {}).get("selected_angle_id")
@@ -232,6 +239,7 @@ def _authoring_md(league: League, matchup: dict, scored: dict, state: dict | Non
 explicit drafting request, so {ask}, aiming
 for 80% finished. Newsletter register. League theme: {league.subtitle}.
 
+{theme_block}
 {result_block}{CTP_CONTRACT}
 ## Assignment
 
@@ -293,6 +301,57 @@ at the end of the file as an HTML comment for the usage tracker, e.g.:
 
     <!-- usage: angle={selected_id or 'chosen-angle-id'} frame=<family> callback=<evidence-ref-or-none> joke_family=<lane-or-none> -->
 """
+
+
+def _package_row(storage: Storage, league: League, scored: dict,
+                 state: dict | None) -> dict:
+    """One matchup as the package brief lists it: the heading the page will
+    print, and what the packet already decided about it."""
+    from leaguepage.issue_builder import ctp_header
+    from leaguepage.team_names import resolve_public_names
+
+    matchup = scored["matchup"]
+    names = {rid: v["name"] or f"Roster {rid}"
+             for rid, v in resolve_public_names(storage, league).items()}
+    a, b = matchup["teams"]
+    selected = next((x for x in scored["angles"]
+                     if x["angle_id"] == (state or {}).get("selected_angle_id")), None)
+    angle = ((state or {}).get("custom_angle")
+             or (selected["title"] if selected else None))
+    return {
+        "slug": matchup["matchup_slug"],
+        "heading": ctp_header((names.get(a["roster_id"], a.get("display_name", "")), a.get("record")),
+                              (names.get(b["roster_id"], b.get("display_name", "")), b.get("record"))),
+        "prominence": (state or {}).get("prominence_override")
+                      or scored["recommended_prominence"],
+        "tags": scored["tags"],
+        "angle": angle,
+    }
+
+
+def _last_week_lines(storage: Storage, league: League, week: int,
+                     analysis: dict) -> list[str]:
+    """The last COMPLETED week's headline numbers, as evidence lines.
+
+    Week N's issue is written before week N is played, and a partly played
+    week reads as played to the analysis layer, so the evidence for
+    suggesting a theme comes from week N-1 only.
+    """
+    if week < 2:
+        return []
+    try:
+        from leaguepage.team_names import resolve_public_names
+        from leaguepage.week_leaders import week_leaders
+
+        names = {rid: v["name"] or f"Roster {rid}"
+                 for rid, v in resolve_public_names(storage, league).items()}
+        slugs = {rid: t.get("team_slug") for rid, t in analysis["teams"].items()}
+        rows = week_leaders(storage, league, week - 1, names, slugs)
+    except Exception:                                   # noqa: BLE001
+        # Advisory evidence; a brief without it is still a brief.
+        return []
+    return [f"{r['label']}: {r['team']}, {r['value']}"
+            + (f" ({r['detail']})" if r.get("detail") else "") for r in rows]
 
 
 def _research_md(storage: Storage, league: League, season: str, week: int,
@@ -381,7 +440,22 @@ def build_weekly_packet(
     season = analysis["season"]
     root = week_dir(league, season, week, base_dir)
 
+    # The week's CTP theme, read once for every brief. Private research:
+    # it lands only in gitignored generated/ files.
+    from leaguepage import ctp_theme
+
+    issue_key = f"week-{week:02d}"
+    theme_rec = ctp_theme.read(league, season, issue_key, base_dir)
+    recent_themes = ctp_theme.recent(league, season, issue_key, base_dir)
+    # Riffs only for the theme they were planned for, and only for this
+    # week's real matchups: a heading naming anything else is not a plan.
+    planned = ctp_theme.plan_state(
+        league, season, issue_key, theme_rec["theme"], base_dir,
+        {s["matchup"]["matchup_slug"] for s in scored_matchups})
+    from leaguepage import prose_store
+
     queue = []
+    package_rows = []
     for s in scored_matchups:
         matchup, state = s["matchup"], s["state"]
         slug = matchup["matchup_slug"]
@@ -416,13 +490,16 @@ def build_weekly_packet(
           | {f"take:{t['take_id']}" for t in s["story_memory"]["takes"]})
         _write(gen / "evidence.json", json.dumps({"references": all_refs}, indent=1))
         _write(gen / "AUTHORING.md",
-               _authoring_md(league, matchup, s, state, s["angles"], notes_text))
-
-        from leaguepage import prose_store
+               _authoring_md(league, matchup, s, state, s["angles"], notes_text,
+                             ctp_theme.matchup_block(theme_rec, recent_themes,
+                                                     planned["riffs"].get(slug),
+                                                     planned["stale_for"])))
 
         has_draft = prose_store.repository(base_dir=root.parent.parent.parent).exists(
             prose_store.ProseKey.matchup(league.slug, season,
                                          f"week-{week:02d}", slug))
+        package_rows.append({**_package_row(storage, league, s, state),
+                             "written": has_draft})
         status = matchup_status(state, has_draft)
         queue.append({
             "matchup_slug": slug,
@@ -438,6 +515,11 @@ def build_weekly_packet(
             "has_draft": has_draft,
         })
 
+    _write(root / "generated" / ctp_theme.PACKAGE_NAME,
+           ctp_theme.package_md(league, season, week, theme_rec, recent_themes,
+                                package_rows, _last_week_lines(storage, league,
+                                                               week, analysis),
+                                planned["stale_for"]))
     _write(root / "generated" / "week.json", json.dumps({
         "generated_at": utcnow_iso(),
         "league": league.slug, "season": season, "week": week,

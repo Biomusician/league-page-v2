@@ -2285,3 +2285,97 @@ historical odds were typed by hand. Per Jonathan's instruction, nothing is
 invented: `ctp_header` takes odds only from a caller, validates that they
 are two shares of 100, and today nothing passes them. Published issues
 keep the heading they shipped with.
+
+## 2026-09-18 — Every week has an editorial point of view: the Weekly CTP theme
+
+Jonathan's call after week 2: the matchup package read like a weekly
+template (last week happened, roster consequence, this week's matchup).
+The facts and the three-paragraph shape can repeat; the framing should not.
+Each league/week can now carry an optional Weekly CTP theme plus guidance,
+and every matchup preview riffs on it differently.
+
+**Stored as a research artifact, not a column.** Theme and guidance live in
+`week-NN/ctp/theme.md`, written through the EditorialState research port
+(`act.state.set_research`). On the filesystem backend that is the file; on
+Postgres it is a `research_artifacts` row that already exists since 0006.
+No migration, no schema-parity change. It is deliberately NOT
+`issues.theme`: that column is the issue-wide gimmick that already steers the
+Lowdown and section briefs and holds Lowdown frames, so reusing it would
+have merged two concepts and polluted the theme history.
+
+**Private by construction.** Research artifacts are never assembled, so the
+theme never reaches a snapshot or the public site. `editorial/**/ctp/` is
+gitignored on the commissioner_notes terms, because guidance is free text.
+It reaches Claude only through gitignored `generated/` briefs, never the
+tracked AUTHORING_INDEX.md, never the clipboard prompt (which carries a
+path, not the theme) and never the ChatGPT envelope.
+
+**Drafted as a package.** `build_weekly_packet` writes
+`week-NN/generated/CTP_PACKAGE.md`: the theme, the previous four same-league
+themes (per league, so one league's running gag never lands in the other),
+the week's matchups with their headings, week N-1's headline numbers, and
+the method: read every packet, name each matchup's strongest story, plan a
+distinct riff per matchup into `ctp/plan.md`, draft the set, read it
+together, remove repeats. Each matchup's AUTHORING.md carries a delimited
+theme block with its planned riff, and saving the theme rewrites exactly
+those blocks, so the next brief carries it without a packet rebuild.
+
+**Suggestions follow the Lowdown pattern.** With no theme set, the package
+brief asks Claude Code for three to five short candidates in `ctp/themes.md`
+(theme, one sentence, two or three real-matchup riffs), avoiding the recent
+four. The Desk shows them on the CTP card and chooses nothing; he picks,
+edits or writes his own. Drafting without a theme is allowed and flagged
+(`NO WEEKLY CTP THEME SET`), never blocked.
+
+**Evidence first.** The facts choose the story; the theme shapes how it is
+told. The CTP contract gained one bullet saying so, and the package brief
+spells out the failure modes (invented motive, manufactured panic, jokes
+over injuries).
+
+**QA flags, never blocks.** `coherence.ctp_package_repetition` warns when
+three previews open with the same three words; when two open with one of
+the formula shapes the package brief names ("For X, this week is
+about..."), whose first words differ every time; when the theme's name,
+matched as words with any leading article dropped, is in most previews;
+and when a distinctive phrase recurs (four words carrying three content
+words in two previews, or a three-word image in three). A match grows to
+the longest run the previews share, so one copied sentence is one finding.
+Stock phrasing, the league's own vocabulary (positions, scores, NFL teams,
+waivers, byes) and the players, teams and callsigns the context knows are
+stop words; records are a slot in the opener key ("Two 2-0 teams" and "Two
+0-2 teams" are one construction); curly and straight apostrophes are the
+same. It stays quiet on every published issue and on the week 2 drafts,
+apart from one true positive:
+three Surfeit week 2 previews open paragraph 3 with "The pressure point
+is". Whether two previews tell the same story is a judgement, so it stays
+in the package brief rather than in a brittle parser.
+
+**Read where it was written.** The theme is written through the research
+port, so it is read the same way: `ctp_theme.artifact` reads the
+`research_artifacts` row on Postgres and the file on the filesystem backend,
+the way `site_documents.read` does for the About page. Reading only the disk
+would have lost every Postgres save. With Postgres selected and no
+DATABASE_URL it refuses rather than falling back to the disk. Claude's
+own files, `themes.md` and `plan.md`, are the opposite case: Claude Code
+writes them as local files and nothing copies them into the port, so they
+are read from disk on every backend.
+
+**A plan belongs to one theme.** `ctp/plan.md` must open with a `Theme:`
+line. A plan written for a theme he has since replaced, or with no Theme
+line, is set aside and the briefs say so, so a new theme never ships with the
+old theme's riffs. Themes compare with case and punctuation ignored and
+everything else kept, so two emoji or accented themes never pass for one.
+Any Markdown heading ends a matchup's section and only a level-2 heading
+starts one. With no theme set, no riff is used at all.
+
+**Hardened on the way in.** The route accepts only a canonical `week-NN`
+key (ASCII digits, week 1 or later) and a four-digit ASCII season, and the
+SQLite research port now rejects any
+segment that is empty, starts with a dot or carries a separator, then checks
+the resolved path stays inside the editorial tree. A season of `..` would
+otherwise have written a private file outside the gitignored tree.
+
+**A dedicated route.** `set_ctp_theme` is registered like `about_save`: cloud
+`research_artifacts`, nothing local left behind, filesystem dependency
+named. Overloading `set_theme` would have mixed the two concepts, and its
+form would have cleared the issue theme.

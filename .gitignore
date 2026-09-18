@@ -25,6 +25,10 @@ editorial/**/PREP.md
 # Jonathan's own matchup notes reference managers by handle; local-only,
 # like managers.json (decision 2026-08-30).
 editorial/**/commissioner_notes.md
+# The week's CTP theme, Claude's theme suggestions and its riff plan.
+# Free-text guidance can name people the way private notes do, so it
+# stays local-only on the same terms (decision 2026-09-18).
+editorial/**/ctp/
 # Git-history backup bundles stay local.
 *.bundle
 logs/

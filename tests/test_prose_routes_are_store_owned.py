@@ -58,7 +58,8 @@ MOVED = (
     "lowdown_save", "qa_action",
     # claims about writing, and the stages around them
     "editor_approve", "editor_module", "editor_custom", "editor_rankings",
-    "issue_module_update", "set_theme", "rankings_save", "save_power",
+    "issue_module_update", "set_theme", "set_ctp_theme", "rankings_save",
+    "save_power",
     "matchup_angle", "matchup_prominence", "matchup_revision",
     "matchup_status_change",
     # what he decided, and about whom

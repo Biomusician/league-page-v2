@@ -13,7 +13,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 from fastapi import FastAPI, Form, Request
-from fastapi.responses import RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
 from leaguepage.adp import load_adp_for_league
@@ -1000,6 +1000,45 @@ def create_app(db_path: Path | str = DB_PATH) -> FastAPI:
                                 theme=theme.strip() or None)
         return RedirectResponse(
             f"/commissioner/{league_slug}/{season}/issue/{issue_key}", status_code=303)
+
+    @app.post("/commissioner/{league_slug}/{season}/issue/{issue_key}/ctp-theme")
+    def set_ctp_theme(request: Request, league_slug: str, season: str,
+                      issue_key: str, ctp_theme: str = Form(""),
+                      ctp_guidance: str = Form(""), back: str = Form("")):
+        """The week's CTP theme: set once, and every matchup brief carries it.
+
+        Separate from `set_theme` on purpose. That is the issue-wide gimmick
+        steering the Lowdown and section briefs; this is private guidance
+        for the matchup package, stored as a research artifact, which is
+        what keeps it off the page and off the schema.
+        """
+        from leaguepage import ctp_theme as ct
+
+        import re as _re
+
+        league = get_league(league_slug)
+        # Canonical keys only. `week-3` would save under one directory and
+        # refresh the briefs of `week-03`; a season of `..` would put a
+        # private file outside the gitignored editorial tree.
+        week = ct.week_of(issue_key)
+        if (week is None or issue_key != f"week-{week:02d}"
+                or not _re.fullmatch(r"[0-9]{4}", season)):
+            return JSONResponse({"ok": False, "error": "only a weekly issue "
+                                 "has matchups, so only a weekly issue has "
+                                 "a CTP theme"}, status_code=400)
+        body = ct.render(ctp_theme, ctp_guidance)
+        with _editorial().action(actor=auth.actor_of(request)) as act:
+            act.state.set_research(league_slug, season, issue_key, ct.SCOPE,
+                                   ct.THEME_NAME, body)
+        # The briefs are recomputable research, rewritten after the save
+        # commits: only the delimited theme block in each generated brief
+        # changes, so the next brief Claude reads carries it without a
+        # packet rebuild. Commissioner prose is never opened.
+        ct.refresh_briefs(league, season, week, record=ct.parse(body))
+        where = "room#ctp" if back == "room" else "edit#sec-ctp"
+        return RedirectResponse(
+            f"/commissioner/{league_slug}/{season}/issue/{issue_key}/{where}",
+            status_code=303)
 
     @app.get("/commissioner/{league_slug}/{season}/issue/{issue_key}/brief")
     def command_brief(request: Request, league_slug: str, season: str, issue_key: str):

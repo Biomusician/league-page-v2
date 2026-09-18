@@ -130,6 +130,9 @@ class QAContext:
     former_names: dict[str, int] = field(default_factory=dict)
     other_league_paragraphs: set[str] = field(default_factory=set)
     other_league_label: str | None = None
+    # the week's private CTP theme, so the package check can notice the
+    # theme named in most previews. Desk-only, like every finding.
+    ctp_theme: str | None = None
 
 
 _WORD_RE = re.compile(r"[a-z0-9']+")
@@ -226,6 +229,12 @@ def build_context(
         ctx.callsigns = _coh.callsigns_from_names(public_names)
         ctx.other_league_paragraphs, ctx.other_league_label = _other_league_text(
             league, season, issue_key)
+    except Exception:  # advisory; never block the gate on it
+        pass
+    try:
+        from leaguepage import ctp_theme as _ct
+
+        ctx.ctp_theme = _ct.read(league, season, issue_key)["theme"] or None
     except Exception:  # advisory; never block the gate on it
         pass
 
@@ -887,7 +896,8 @@ def _check_coherence(sections: list[dict], ctx: QAContext) -> list[Finding]:
             "sleeper_names": ctx.sleeper_names, "callsigns": ctx.callsigns,
             "players": ctx.players, "former_names": ctx.former_names,
             "other_league_paragraphs": ctx.other_league_paragraphs,
-            "other_league_label": ctx.other_league_label}
+            "other_league_label": ctx.other_league_label,
+            "ctp_theme": ctx.ctp_theme}
     out = []
     for f in _coh.check(live, cctx, rank_claims=claims):
         out.append(Finding(f["category"], WARNING, f["title"], f["detail"],

@@ -40,7 +40,7 @@ Interest scores are editorial heuristics with visible components (open a matchup
     <li>Make angle/note/prominence decisions above, then rebuild the packet:<br>
       <code>.venv\Scripts\python.exe scripts\build_weekly_packet.py --league {{ league.slug }} --week {{ week }}</code></li>
     <li>In a Claude Code session in this repo, ask:<br>
-      <code>Draft all unwritten matchup previews for {{ league.slug }} week {{ week }} using my writing-style skill. Follow each matchup's generated/AUTHORING.md.</code></li>
+      <code>Draft all unwritten matchup previews for {{ league.slug }} week {{ week }} as one package using my writing-style skill. Read week-{{ "%02d"|format(week) }}/generated/CTP_PACKAGE.md first, then follow each matchup's generated/AUTHORING.md.</code></li>
     <li>Return here to edit or send revision requests.</li>
   </ol>
 </div>

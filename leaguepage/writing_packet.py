@@ -132,6 +132,10 @@ def handoff(packet: "WritingPacket", *, paths: dict | None = None) -> str:
         if p.get("skill"):
             out += [f"1. Read `{p['skill']}` first and follow it. It is the voice",
                     "   authority; nothing else overrides it."]
+        if p.get("package"):
+            # A path, never the theme: this envelope is copied to a
+            # clipboard, and the week's CTP theme is private.
+            out += [f"   Then read `{p['package']}`: this preview is part of the week's set."]
         if p.get("research"):
             out += [f"2. Read `{p['research']}` for the brief, the evidence and the",
                     "   angles. Every fact in the draft comes from there — find the story,",

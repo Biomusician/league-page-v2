@@ -44,6 +44,32 @@ or Jonathan stated it outright; everything else is listed as not a rule.
 - **Hedge what tonight's game decides.** "Both of them have points on the
   board tonight" became "Both of them (should) have points on the board."
 
+## Weekly theme (method; no rules yet)
+
+From week 3 on, a week can carry a Weekly CTP theme (the package brief is
+`generated/CTP_PACKAGE.md`; the riff plan is `ctp/plan.md`). No published
+week has had one yet, so there is no evidence and therefore no rule.
+
+When a themed week publishes, compare Claude's proposals, his edits and
+what shipped, and note whether he:
+
+- strengthened the theme, or made it more subtle
+- removed a forced theme reference
+- replaced a joke repeated across previews
+- changed a matchup's riff, or cut the riff from a matchup entirely
+- reduced metaphor density
+- replaced the week's framing altogether
+
+The evidence rule at the top applies here unchanged: a pattern becomes a
+rule only when most previews across themed weeks show it, or he says it.
+One preferred joke or one favorite theme is never a rule; those go under
+"Not rules" with the other one-offs.
+
+This file is tracked in git and the themes are not. Record the edit
+pattern in general terms ("made the theme subtler in 4 of 5 previews"),
+never the week's theme, a planned riff or his guidance. Those stay in the
+week's gitignored `ctp/` folder.
+
 ## Not rules
 
 - **Trailing zeros** ("126.20" against "126.2"): he changed some and left

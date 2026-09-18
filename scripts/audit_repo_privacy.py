@@ -51,7 +51,7 @@ TOKEN_PATTERNS = [(pat, label) for pat, label in PRIVATE_PATTERNS
 FORBIDDEN_PATHS = re.compile(
     r"(\.sqlite3$|\.db$|^\.env(?!\.example$)|/\.env(?!\.example$)|\.log$|^logs/"
     r"|^data/|^backups/|^dist/|^dist-preview/"
-    r"|commissioner_notes\.md$|/PREP\.md$|/generated/|/dossiers/"
+    r"|commissioner_notes\.md$|/PREP\.md$|/generated/|/dossiers/|^editorial/.*/ctp/"
     r"|\.pem$|\.key$|(^|/)id_rsa|\.mbox$"
     r"|\.bundle$|editorial/managers\.json$|auth\.json$|yahoo_token)")
 HANDLE_EXEMPT = ("archive/",)

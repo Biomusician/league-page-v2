@@ -61,8 +61,12 @@ def _paragraphs(text: str) -> list[str]:
 
 
 def normalize_paragraph(text: str) -> str:
-    """Lowercased words only, so markup and punctuation cannot hide a copy."""
+    """Lowercased words only, so markup and punctuation cannot hide a copy.
+
+    Curly apostrophes fold to the straight one first: the published pages
+    use ’ and the Desk's inputs type ', and "don’t" must still be "don't"."""
     t = _MARKUP_RE.sub(" ", text or "").lower()
+    t = t.replace("’", "'").replace("‘", "'").replace("ʼ", "'")
     t = re.sub(r"[^a-z0-9' ]+", " ", t)
     return _WS_RE.sub(" ", t).strip()
 
@@ -168,7 +172,7 @@ def owner_attribution(sections: list[dict], cctx: dict) -> list[dict]:
             for m in _word_re(name).finditer(text):
                 # the attribution sits in the player's own sentence; a team
                 # name opening the next sentence is a new subject
-                tail = re.split("[.!?;" + chr(10) + "]", text[m.end():m.end() + 70], 1)[0]
+                tail = re.split("[.!?;" + chr(10) + "]", text[m.end():m.end() + 70], maxsplit=1)[0]
                 tag = _TAG_RE.search(tail)
                 claimed = None
                 if tag:
@@ -325,6 +329,259 @@ def cross_league_duplicates(sections: list[dict], cctx: dict) -> list[dict]:
     return out
 
 
+# ------------------------------------------------ the week's matchup package
+
+# The previews are one weekly column, so a formula shows across them rather
+# than inside any one. These flag, never block, and are deliberately blunt:
+# three previews opening with the same three words is a formula whatever the
+# words are, and anything subtler than that is the package brief's job
+# (generated/CTP_PACKAGE.md tells Claude to read the set together and
+# rewrite repeats before presenting it).
+CTP_OPENER_WORDS = 3
+CTP_OPENER_MIN = 3
+CTP_PHRASE_PAIR = 2          # previews a distinctive four-word run may share
+CTP_PHRASE_MIN = 3           # previews a short three-word image may share
+CTP_PHRASE_FINDINGS = 3
+
+_PROV_P_RE = re.compile(r'<p class="prov"[^>]*>.*?</p>', re.S)
+_COMMENT_RE = re.compile(r"<!--.*?-->", re.S)
+_PREVIEW_HEAD_RE = re.compile(r"(?m)^###\s+(.+?)\s*$")
+_INITIAL_RE = re.compile(r"\b([A-Z])\.")
+_ABBREV_RE = re.compile(r"\b(vs|St|Jr|Sr|Mr|Mrs|Dr|No)\.", re.I)
+_SENTENCE_END_RE = re.compile(r"[.!?][\"'”’)\]]*(?:\s|$)")
+_PHRASE_STOP = {
+    "the", "a", "an", "and", "or", "but", "of", "to", "in", "on", "at", "for",
+    "with", "by", "from", "is", "are", "was", "were", "be", "been", "it", "its",
+    "this", "that", "these", "those", "as", "his", "her", "their", "they",
+    "he", "she", "we", "you", "i", "my", "our", "has", "have", "had", "not",
+    "no", "so", "if", "then", "than", "who", "what", "which", "when", "where",
+    "one", "two", "all", "each", "both", "into", "out", "up", "down", "just",
+    "against", "over", "under", "after", "before", "about", "through",
+    "without", "between", "behind", "around", "off", "only", "more", "most",
+    "really", "still", "also", "hasn't", "doesn't", "isn't", "didn't", "won't",
+    "can't", "he's", "she's", "it's", "that's", "there's", "they're", "i'm",
+    "will", "would", "could", "should", "might", "must", "can", "may",
+    # the league's own vocabulary: a repeated fact, never a catchphrase
+    "week", "points", "game", "team", "teams", "bench", "lineup", "last",
+    "score", "scored", "scoring", "best", "worst", "highest", "lowest",
+    "quarterback", "running", "back", "backs", "receiver", "receivers",
+    "wide", "tight", "end", "ends", "kicker", "defense", "dst", "flex",
+    "room", "backfield", "starter", "starting", "starters", "start",
+    "monday", "thursday", "sunday", "night", "waiver", "waivers", "wire", "faab",
+    "playoff", "playoffs", "seeding", "seed", "bye", "byes", "toilet", "bowl",
+    "record",
+    "cardinals", "falcons", "ravens", "bills", "panthers", "bears", "bengals",
+    "browns", "cowboys", "broncos", "lions", "packers", "texans", "colts",
+    "jaguars", "chiefs", "raiders", "chargers", "rams", "dolphins", "vikings",
+    "patriots", "saints", "giants", "jets", "eagles", "steelers", "49ers",
+    "niners", "seahawks", "buccaneers", "bucs", "titans", "commanders",
+}
+
+
+def _ctp_previews(sections: list[dict]) -> list[tuple[str, str]]:
+    """(heading, body) for each matchup preview in the CTP section.
+
+    The provenance badge under each heading is removed first: it opens
+    every preview with the same words, so an opener check that kept it
+    would flag every issue ever published."""
+    ctp = next((s for s in sections if s.get("module_key") == "ctp"), None)
+    if not ctp:
+        return []
+    text = _COMMENT_RE.sub("", ctp.get("content_md") or "")
+    parts = _PREVIEW_HEAD_RE.split(text)
+    out = []
+    for i in range(1, len(parts) - 1, 2):
+        body = _PROV_P_RE.sub("", parts[i + 1]).strip()
+        if body:
+            out.append((parts[i].strip(), body))
+    return out
+
+
+def first_sentence(body: str) -> str:
+    """The preview's opening sentence, markup gone, initials intact.
+
+    "A.J. Brown" and "vs." are not sentence ends; a short punchy opener
+    ("Double TDs is 0-2.") is still a sentence, which is where the shared
+    receipts splitter, with its length floor, gets this wrong."""
+    para = next((p for p in _paragraphs(body)), "")
+    plain = _WS_RE.sub(" ", _MARKUP_RE.sub(" ", para)).strip()
+    guarded = _ABBREV_RE.sub(lambda m: m.group(1) + "․", plain)
+    guarded = _INITIAL_RE.sub(lambda m: m.group(1) + "․", guarded)
+    # A terminator inside an open parenthesis ("finally (apparently?)
+    # settled") is an aside, not the end of the thesis.
+    m = next((x for x in _SENTENCE_END_RE.finditer(guarded)
+              if guarded.count("(", 0, x.start()) <= guarded.count(")", 0, x.start())),
+             None)
+    sentence = guarded[:m.end()].strip() if m else guarded
+    return sentence.replace("․", ".")
+
+
+def _content_words(words: list[str], min_len: int = 3,
+                   stop: set[str] = _PHRASE_STOP) -> int:
+    return sum(1 for w in words if len(w) >= min_len and w not in stop
+               and not w.isdigit())
+
+
+_NUMBER_RUN_RE = re.compile(r"\b\d+(?: \d+)*\b")
+
+
+# The opener formulas the package brief names. Matched on the lowercased
+# first sentence, so the team or week in the slot can be anything.
+_FORMULA_OPENERS = [
+    ("This is a matchup between", re.compile(r"^this is a matchup between\b")),
+    ("Week N showed", re.compile(r"^week \d+ showed\b")),
+    ("The question here is", re.compile(r"^the question here is\b")),
+    ("If X proved anything", re.compile(r"^if .{1,60}? proved anything\b")),
+    ("For X, this week is about", re.compile(r"^for [^,]{1,60}, this week is about\b")),
+    ("There are two kinds of", re.compile(r"^there are two kinds of\b")),
+]
+
+
+def ctp_package_repetition(sections: list[dict], cctx: dict) -> list[dict]:
+    """Formula across the week's previews: shared openers, the package
+    brief's formula openers, the theme named in most of them, and a
+    distinctive phrase recurring.
+
+    Private and advisory. The weekly theme should be felt across the
+    package, not repeated like a chorus, and this catches the mechanical
+    versions of that failure. Whether two previews tell the same story is
+    a judgement, and it stays one: the package brief asks for it."""
+    previews = _ctp_previews(sections)
+    if len(previews) < 2:
+        return []
+    out: list[dict] = []
+
+    # 1. The same opening construction, three or more times.
+    openers = [(h, first_sentence(b)) for h, b in previews]
+    groups: dict[str, list[tuple[str, str]]] = defaultdict(list)
+    for heading, sentence in openers:
+        # A record or a score is a slot: "Two 2-0 teams" and "Two 0-2
+        # teams" are the same construction.
+        slotted = _NUMBER_RUN_RE.sub("n", normalize_paragraph(sentence))
+        key = " ".join(slotted.split()[:CTP_OPENER_WORDS])
+        if len(key.split()) == CTP_OPENER_WORDS:
+            groups[key].append((heading, sentence))
+    flagged: set[str] = set()
+    for key, rows in sorted(groups.items()):
+        if len(rows) >= CTP_OPENER_MIN:
+            flagged.update(h for h, _s in rows)
+            out.append(_finding(
+                "coherence", "Matchup previews open the same way",
+                f"{len(rows)} of the week's {len(previews)} previews open with "
+                f"\"{key}...\". Paragraph 1 is each matchup's own thesis. Vary "
+                f"the syntax, what enters first and where the joke sits.",
+                "ctp", excerpt=rows[0][1][:140],
+                evidence=[f"{h}: {s}" for h, s in rows]))
+
+    # 1b. The formula shapes the package brief names, twice is enough:
+    # "For X, this week is about..." differs in its first three words every
+    # time and is the same sentence every time.
+    for label, rx in _FORMULA_OPENERS:
+        rows = [(h, s) for h, s in openers if rx.search(s.lower())]
+        if len(rows) >= 2 and not {h for h, _s in rows} <= flagged:
+            flagged.update(h for h, _s in rows)
+            out.append(_finding(
+                "coherence", "Matchup previews share a formula opener",
+                f"{len(rows)} previews open with the \"{label}\" shape, one of "
+                f"the formulas the package brief rules out. Give each thesis "
+                f"its own construction.",
+                "ctp", excerpt=rows[0][1][:140],
+                evidence=[f"{h}: {s}" for h, s in rows]))
+
+    # 2. The theme's own name in most previews. Matched as words, with any
+    # leading article dropped, so "Triage" counts and "a confidence game"
+    # names "The Confidence Game".
+    theme_words = normalize_paragraph(cctx.get("ctp_theme") or "").split()
+    while theme_words and theme_words[0] in ("the", "a", "an"):
+        theme_words = theme_words[1:]
+    if theme_words:
+        rx = _word_re(" ".join(theme_words))
+        named = [h for h, b in previews if rx.search(normalize_paragraph(b))]
+        if len(named) >= 2 and len(named) * 2 > len(previews):
+            out.append(_finding(
+                "coherence", "The week's theme is named in most previews",
+                f"The weekly theme is named outright in {len(named)} of "
+                f"{len(previews)} previews. The reader should feel the thread. "
+                f"Name it once at most and let the riffs carry it.",
+                "ctp", excerpt=cctx.get("ctp_theme"), evidence=named))
+
+    # 3. A distinctive phrase recurring: four words with three that carry
+    # meaning, in two previews; or a short image, three words with two
+    # that do, in three. Stock phrasing, the league's own vocabulary
+    # (scores, positions, NFL teams) and the names the context knows are
+    # stop words: a repeated fact is not a catchphrase.
+    stop = _PHRASE_STOP | _context_names(cctx)
+    texts: dict[str, list[str]] = {}
+    seen: dict[str, dict[str, list[int]]] = defaultdict(lambda: defaultdict(list))
+    for heading, body in previews:
+        words = normalize_paragraph(body).split()
+        if heading in flagged:
+            # Its opener is already a finding; don't report it twice.
+            words = words[len(normalize_paragraph(first_sentence(body)).split()):]
+        texts[heading] = words
+        for n, need, min_len in ((4, 3, 3), (3, 2, 4)):
+            for i in range(len(words) - n + 1):
+                gram = words[i:i + n]
+                if _content_words(gram, min_len, stop) >= need:
+                    seen[" ".join(gram)][heading].append(i)
+    candidates = sorted(
+        ((g, occ) for g, occ in seen.items()
+         if len(occ) >= (CTP_PHRASE_PAIR if len(g.split()) == 4 else CTP_PHRASE_MIN)),
+        key=lambda x: (-len(x[1]), -len(x[0].split()), x[0]))
+    covered: dict[str, set[int]] = defaultdict(set)
+    reported = 0
+    for gram, occ in candidates:
+        n = len(gram.split())
+        # Every window of a run already reported is that run again: one
+        # copied sentence is one finding, however long it is.
+        if all(any(set(range(i, i + n)) <= covered[h] for i in starts)
+               for h, starts in occ.items()):
+            continue
+        starts, length = _shared_run(texts, {h: s[0] for h, s in occ.items()}, n)
+        for h, s in starts.items():
+            covered[h].update(range(s, s + length))
+        first = next(iter(starts))
+        run = texts[first][starts[first]:starts[first] + length]
+        shown = " ".join(run[:14]) + (" …" if len(run) > 14 else "")
+        reported += 1
+        out.append(_finding(
+            "coherence", "The same phrase recurs across previews",
+            f"\"{shown}\" appears in {len(occ)} previews. A catchphrase, a "
+            f"metaphor or a punchline lands once. After that it is a template.",
+            "ctp", excerpt=shown, evidence=sorted(occ)))
+        if reported >= CTP_PHRASE_FINDINGS:
+            break
+    return out
+
+
+def _context_names(cctx: dict) -> set[str]:
+    """Words from the names the QA context knows: players, teams and
+    callsigns. A player named in two previews is reporting, not a gag."""
+    names = list((cctx.get("players") or {}).keys())
+    names += list((cctx.get("public_names") or {}).values())
+    names += list((cctx.get("callsigns") or {}).keys())
+    return {w for name in names for w in normalize_paragraph(str(name)).split()
+            if len(w) >= 3}
+
+
+def _shared_run(texts: dict[str, list[str]], starts: dict[str, int],
+                n: int) -> tuple[dict[str, int], int]:
+    """Grow an n-word match to the longest run the same previews share."""
+    def same(offset: int) -> bool:
+        """Every preview has the same word at start + offset."""
+        got = {texts[h][s + offset] if 0 <= s + offset < len(texts[h]) else None
+               for h, s in starts.items()}
+        return len(got) == 1 and None not in got
+
+    length = n
+    while same(length):
+        length += 1
+    while same(-1):
+        starts = {h: s - 1 for h, s in starts.items()}
+        length += 1
+    return starts, length
+
+
 def check(sections: list[dict], cctx: dict, *, rank_claims: list[dict] | None = None) -> list[dict]:
     """Every coherence finding for an assembled issue, as plain dicts."""
     out: list[dict] = []
@@ -335,6 +592,7 @@ def check(sections: list[dict], cctx: dict, *, rank_claims: list[dict] | None = 
     out += rank_claim_conflicts(rank_claims or [], cctx)
     out += subject_saturation(sections, cctx)
     out += cross_league_duplicates(sections, cctx)
+    out += ctp_package_repetition(sections, cctx)
     return out
 
 

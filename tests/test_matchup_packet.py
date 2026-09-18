@@ -54,15 +54,20 @@ def test_packet_idempotent_and_preserves_commissioner_files(week_env):
     notes.write_text("# Notes\n\nRoast the bench.\n", encoding="utf-8")
     draft = slug_dir / "draft.md"
     draft.write_text("my precious draft\n", encoding="utf-8")
+    # The briefs read his files, so they are expected to change when he
+    # writes one; everything else must come back byte-identical.
     snapshot = {p.relative_to(root).as_posix(): p.read_text(encoding="utf-8")
                 for p in root.rglob("*") if p.is_file() and "week.json" not in p.name
-                and "AUTHORING" not in p.name}
+                and "AUTHORING" not in p.name and "CTP_PACKAGE" not in p.name}
     build_weekly_packet(storage, TEST_LEAGUE, 1, base_dir=tmp)
     for rel, text in snapshot.items():
         assert (root / rel).read_text(encoding="utf-8") == text, rel
     # notes flowed into the rebuilt AUTHORING
     authoring = (slug_dir / "generated" / "AUTHORING.md").read_text(encoding="utf-8")
     assert "Roast the bench." in authoring
+    # and the package brief now knows his preview is written
+    package = (root / "generated" / "CTP_PACKAGE.md").read_text(encoding="utf-8")
+    assert f"written: his preview is `../matchups/{slug_dir.name}/draft.md`" in package
 
 
 def test_selected_angle_and_revisions_flow_into_authoring(week_env):

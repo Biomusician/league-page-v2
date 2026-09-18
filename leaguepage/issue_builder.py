@@ -1308,7 +1308,10 @@ def build_section_authoring(
 def write_authoring_index(league: League, season: str, issue_key: str,
                           *, base_dir: Path | None = None) -> Path:
     idir = issue_dir(league, season, issue_key, base_dir)
-    briefs = sorted(p.relative_to(idir).as_posix() for p in idir.rglob("AUTHORING*.md"))
+    # Not itself: rglob matched the previous index, so every rebuild listed
+    # the task list as one of its own tasks.
+    briefs = sorted(p.relative_to(idir).as_posix() for p in idir.rglob("AUTHORING*.md")
+                    if p.name != "AUTHORING_INDEX.md")
     text = "\n".join([
         f"# Claude Code task list — {league.display_name} {season} {issue_key}",
         "",
@@ -1318,6 +1321,10 @@ def write_authoring_index(league: League, season: str, issue_key: str,
         *[f"- {b}" for b in briefs],
         "",
         "Matchup previews (if any pending) are under matchups/*/generated/AUTHORING.md.",
+        # A pointer only. The week's theme is private and this file is
+        # tracked, so the theme itself lives in the gitignored brief.
+        "Draft them as one package: read generated/CTP_PACKAGE.md first,",
+        "then plan and draft the set together.",
         "",
     ])
     path = idir / "AUTHORING_INDEX.md"

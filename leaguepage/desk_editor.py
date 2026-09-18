@@ -747,6 +747,31 @@ def register_editor(app, storage, templates) -> None:  # noqa: C901 - route regi
                     "proposal_identical": _proposal_is_the_section(
                         league, season, issue_key, key),
                 }
+            if kind == "ctp" and week is not None:
+                # The week's CTP theme, read where the research port wrote it.
+                # Private: it steers the matchup briefs and is never
+                # assembled. Deliberately not `card["brief"]`, which writes
+                # a digest on every GET and drives the staleness chip.
+                from leaguepage import ctp_theme
+
+                rec = ctp_theme.read(league, season, issue_key)
+                planned = ctp_theme.plan_state(
+                    league, season, issue_key, rec["theme"],
+                    slugs={ch["slug"] for ch in (m.get("children") or [])})
+                pkg = issue_dir(league, season, issue_key) / "generated" / ctp_theme.PACKAGE_NAME
+                try:
+                    pkg_rel = pkg.relative_to(REPO_ROOT).as_posix()
+                except ValueError:
+                    pkg_rel = pkg.as_posix()
+                card["ctp_theme"] = {
+                    **rec,
+                    "recent": ctp_theme.recent(league, season, issue_key),
+                    "suggestions": ctp_theme.suggestions(league, season, issue_key),
+                    "planned": sorted(planned["riffs"]),
+                    "stale_for": planned["stale_for"],
+                    "package": pkg_rel,
+                    "package_built": pkg.exists(),
+                }
             if key in section_defaults.GENERATED_DEFAULTS:
                 card["generated_available"] = bool(
                     section_defaults.compose(key, evidence_rows.get(key) or []))
@@ -1404,8 +1429,11 @@ def register_editor(app, storage, templates) -> None:  # noqa: C901 - route regi
         with storage() as s:
             packet = wp.build(s, league, season, issue_key, section,
                               week=_week_of(issue_key), delivery=delivery)
+        from leaguepage.ctp_theme import PACKAGE_NAME
+
         prompt = wp.handoff(packet, paths={
             "skill": WRITING_SKILL, "research": rel(research),
+            "package": rel(idir / "generated" / PACKAGE_NAME) if m else None,
             "proposal": rel(_proposal_path(idir, section)), "target": rel(target),
             "marker": ROUGH_DRAFT_MARKER})
         return JSONResponse({"ok": True, "section": section, "title": title,
