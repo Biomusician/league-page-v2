@@ -1,5 +1,3 @@
-<!-- ROUGH DRAFT - COMMISSIONER EDIT REQUIRED -->
-
 <b>Isaiah Likely, TE (Swanson) - New York Giants at L.A. Rams</b>
 Likely scored 23.80 on Swanson's bench in Week 1 while Colston Loveland started at tight end and caught nothing. That is the single biggest gap between a lineup and a roster in this league. The Giants debut was eight catches on eight targets for 78 yards and two touchdowns, with a 27.6% target share and a route on 67% of Jaxson Dart's drop-backs. The honest caveat is a 49% snap share, so the efficiency was extreme and will regress. CBS still lists him a mid-TE1 for Week 2, and the Monday night game against the Rams projects as a shootout with New York thin at receiver behind Nabers.
 

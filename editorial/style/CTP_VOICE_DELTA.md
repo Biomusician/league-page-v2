@@ -1,0 +1,55 @@
+# JONATHAN CTP VOICE DELTA
+
+> `.claude/skills/my-writing-style/SKILL.md` controls. This file is not voice
+> profile material and never feeds the skill. It records what Jonathan
+> changes when he edits Claude's Common Tactical Picture previews, so the
+> next proposals start closer to what he keeps. Private Desk guidance.
+
+Source: the six Disco week-2 previews, each compared three ways: Claude's
+proposal, his edited text, and what published (2026-09-17). Six previews is
+a small sample. A pattern counts as a rule only when most of the six show it
+or Jonathan stated it outright; everything else is listed as not a rule.
+
+## Rules
+
+1. **Fewer paragraphs.** Every proposal lost at least one paragraph (6 of 6):
+   five 4-paragraph proposals went to 3, and the 5-paragraph one went to 4.
+   Now binding as the contract's 3-paragraph cap.
+2. **Shorter.** All six came out shorter; one lost 39%. The contract's word
+   targets were cut to match.
+3. **No closing verdict.** The last paragraph was a prediction or a summary
+   line; he cut it or folded it into the pressure point (3 of 6). Stop at
+   the pressure point.
+4. **No lineup-efficiency percentages.** He cut every one (three, across two
+   previews). Say what the lineup decision was and what it cost in points,
+   e.g. "the third quarterback on the roster beat both of the ones in the
+   lineup."
+5. **The draft is background.** Two of three draft-era references were cut
+   (a week-1 Tracks callback, "nobody drafted it to do"). From week 2 on, a
+   preview runs on last week's games and this week's decisions (the
+   contract gives the order).
+6. **American spelling.** Proposals used "favoured" and "colours". Both sat
+   in sentences he cut, so this is his spelling, not an observed edit.
+7. **Exactly one sentence for paragraph 1.** A direct instruction from
+   Jonathan, not something his edits show: several of his own openers run
+   longer. Follow the instruction.
+
+## Verification lessons (factual, not style)
+
+- **Pronouns.** A proposal gave two managers the wrong pronouns; he corrected
+  both. Never infer a manager's pronouns: use the callsign, or "they."
+- **Check the comparison against the record.** "A better score, a worse
+  result" became "a better score but a similar result": both teams had lost
+  their game. A contrast has to be true before it is sharp.
+- **Hedge what tonight's game decides.** "Both of them have points on the
+  board tonight" became "Both of them (should) have points on the board."
+
+## Not rules
+
+- **Trailing zeros** ("126.20" against "126.2"): he changed some and left
+  others (3 of 6). Keep the scoring feed's form; no rule either way.
+- **Plainer opener**: one preview's opener was rewritten into a flatter
+  statement (1 of 6). Not a pattern yet.
+- **One-off jokes** he added ("mandatory 'nice'," "went under Down Under"):
+  his to add. Never copy them into another preview, and never make a
+  template of them.

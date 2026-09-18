@@ -1,5 +1,3 @@
-<!-- ROUGH DRAFT - COMMISSIONER EDIT REQUIRED -->
-
 Three pieces of hardware from Week 1, and I am handing myself one of them.
 
 **Top Score: MJS HURT Locker (MJ), 172.72.** The best score in The Surfeit by 26.86 points over the next team, and a 40.78 win over Swifty Mahomey. MJ is first in the table and has four starters in tonight's Detroit game, so he may well be defending this next week too.

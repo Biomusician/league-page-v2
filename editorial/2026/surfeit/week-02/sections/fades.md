@@ -1,5 +1,3 @@
-<!-- ROUGH DRAFT - COMMISSIONER EDIT REQUIRED -->
-
 <b>Jordan Mason, RB (MJ - MJS HURT Locker) - Minnesota at Chicago</b>
 Read this one first, because it is still live. Mason is on injured reserve with a thumb injury and surgery noted, and he is slotted to start for MJS HURT Locker on Sunday. A player on IR cannot score, so that lineup currently fields nine. MJ put up the league's best Week 1 score at 172.72 and set the most efficient lineup in The Surfeit doing it, 172.72 of a possible 174.72, which makes this the one loose thread on an otherwise immaculate roster.
 
