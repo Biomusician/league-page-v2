@@ -558,6 +558,17 @@ class Storage:
     def player_count(self) -> int:
         return self._conn.execute("SELECT COUNT(*) c FROM players").fetchone()["c"]
 
+    def player_rows(self) -> list[dict]:
+        """Promoted columns for every player, without parsing 12k blobs.
+
+        For questions about the dict as a whole, such as which names more
+        than one player answers to.
+        """
+        rows = self._conn.execute(
+            "SELECT player_id, full_name, position, team, status FROM players"
+        ).fetchall()
+        return [dict(r) for r in rows]
+
     # -- leagues -------------------------------------------------------
 
     def save_league(self, league_id: str, data: dict) -> None:

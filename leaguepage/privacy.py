@@ -22,6 +22,7 @@ ALWAYS_FORBIDDEN = [
     "ROUGH DRAFT - COMMISSIONER EDIT REQUIRED", "TEST DRAFT", "provisional label",
     "sleeper:pick:", "sleeper:roster:", "sleeper:matchup:", "sleeper:transaction:",
     "editorial:manager:", "editorial:coalition:", "computed:", "archive:issue:",
+    "fantasy_bot:", "dfs_lab:", "CROSS_SOURCE", "Cross-source evidence (private)",
     "AUTHORING", "commissioner_notes", "REVIEW_PACKET", "CTP_PACKAGE",
     "WEEKLY CTP THEME", "EDITORIAL INTENT:", "ctp-theme:",
     "C:/Users", "C:\\Users", "League-Page-PRIVATE",

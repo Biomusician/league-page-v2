@@ -200,6 +200,103 @@ def owner_attribution(sections: list[dict], cctx: dict) -> list[dict]:
     return out
 
 
+# Sections whose own structure already names both fantasy teams. The CTP
+# page prints `TEAM (GM; REC) vs. TEAM (GM; REC)` above every preview, so a
+# second attribution in the prose repeats what the reader just read.
+ATTRIBUTION_EXEMPT = {"ctp", "masthead", "power", "standings", "intel"}
+
+
+def missing_owner_attribution(sections: list[dict], cctx: dict) -> list[dict]:
+    """A player named in non-CTP prose with no manager attached.
+
+    The rule outside CTP is `Patrick Mahomes (HOP)`: a reader meeting a
+    player mid-column should not have to know whose roster he is on. This
+    flags the first unattributed mention per player per section, and says
+    nothing about later mentions, because attributing every one of them is
+    the clutter the rule warns against.
+
+    Three answers it refuses to guess at: a name two rostered players share
+    is reported as ambiguous with both rosters rather than attributed, a
+    roster with no confirmed public name has no label to print, and a
+    player this league does not roster is somebody else's problem.
+    """
+    players = cctx.get("players") or {}
+    owner_labels = cctx.get("owner_labels") or {}
+    ambiguous = cctx.get("ambiguous_players") or set()
+    if not players or not owner_labels:
+        return []
+    out = []
+    for s in sections:
+        if s.get("module_key") in ATTRIBUTION_EXEMPT:
+            continue
+        text = s.get("content_md") or ""
+        for name, info in players.items():
+            hits = list(_word_re(name).finditer(text))
+            if not hits:
+                continue
+            if any(_TAG_RE.search(_attribution_tail(text, m)) for m in hits):
+                continue                       # attributed somewhere; enough
+            m = hits[0]
+            if name.lower() in ambiguous:
+                out.append(_finding(
+                    "identity", "Two rostered players share this name",
+                    f"{name} names two players on rosters in this league, so the "
+                    f"owner cannot be resolved from the name. Say which one is "
+                    f"meant, by NFL team, and attribute him from the packet's "
+                    f"ownership file.",
+                    s["module_key"], excerpt=_snippet(text, m.start(), m.end()),
+                    evidence=[f"candidate rosters: "
+                              f"{', '.join(str(r) for r in sorted(info.get('candidates') or []))}"]))
+                continue
+            label = owner_labels.get(info["rid"])
+            if not label:
+                continue                       # no confirmed public name to print
+            out.append(_finding(
+                "identity", "Player named without the manager who rosters him",
+                f"Outside the matchup previews a player carries his manager: "
+                f"\"{name} ({label})\". The previews are exempt because the "
+                f"heading already names both teams.",
+                s["module_key"], excerpt=_snippet(text, m.start(), m.end()),
+                evidence=[f"synced roster: {label}"],
+                suggestion=f"{name} ({label})"))
+    return out
+
+
+def free_agent_mislabelled(sections: list[dict], cctx: dict) -> list[dict]:
+    """"(free agent)" on a player somebody rosters.
+
+    The free-agent tag is the one attribution `owner_attribution` cannot
+    check, because it resolves to no callsign and no team name and so looks
+    like no claim at all.
+    """
+    players = cctx.get("players") or {}
+    owner_labels = cctx.get("owner_labels") or {}
+    out = []
+    for s in sections:
+        text = s.get("content_md") or ""
+        for name, info in players.items():
+            for m in _word_re(name).finditer(text):
+                tail = _attribution_tail(text, m)
+                tag = _TAG_RE.search(tail)
+                if not tag or "free agent" not in tag.group(1).lower():
+                    continue
+                label = owner_labels.get(info["rid"])
+                out.append(_finding(
+                    "identity", "A rostered player is called a free agent",
+                    f"{name} is tagged as a free agent here, but the synced "
+                    f"rosters have him" + (f" on {label}." if label else "."),
+                    s["module_key"], excerpt=_snippet(text, m.start(), m.end() + len(tail)),
+                    evidence=[f"synced roster: {label or info['rid']}"],
+                    suggestion=f"{name} ({label})" if label else None))
+                break
+    return out
+
+
+def _attribution_tail(text: str, m: re.Match) -> str:
+    """The rest of the player's own sentence, where his manager sits."""
+    return re.split("[.!?;" + chr(10) + "]", text[m.end():m.end() + 70], maxsplit=1)[0]
+
+
 # ------------------------------------------------------------- freshness
 
 def unavailable_players_cited(sections: list[dict], cctx: dict) -> list[dict]:
@@ -554,6 +651,39 @@ def ctp_package_repetition(sections: list[dict], cctx: dict) -> list[dict]:
     return out
 
 
+def lowdown_echo(sections: list[dict], cctx: dict) -> list[dict]:
+    """The Lowdown and a matchup preview making the same joke.
+
+    The Lowdown runs first and gets first claim on the week's obvious
+    line. A preview that lands the same phrase reads as the paper
+    repeating itself to a reader going straight down the page.
+    """
+    lowdown = next((s for s in sections if s.get("module_key") == "lowdown"), None)
+    previews = _ctp_previews(sections)
+    if not lowdown or not previews:
+        return []
+    stop = _PHRASE_STOP | _context_names(cctx)
+    words = normalize_paragraph(lowdown.get("content_md") or "").split()
+    mine = {" ".join(words[i:i + 4]) for i in range(len(words) - 3)
+            if _content_words(words[i:i + 4], 3, stop) >= 3}
+    out = []
+    for heading, body in previews:
+        theirs = normalize_paragraph(body).split()
+        shared = sorted({" ".join(theirs[i:i + 4]) for i in range(len(theirs) - 3)}
+                        & mine)
+        if not shared:
+            continue
+        out.append(_finding(
+            "coherence", "The Lowdown and a preview share a line",
+            f"\"{shared[0]}\" is in the Lowdown and in this preview. The "
+            f"Lowdown has first claim on the week's obvious joke, so take a "
+            f"related angle here rather than the same one.",
+            "ctp", excerpt=shared[0], evidence=[heading, "also in: the Lowdown"]))
+        if len(out) >= CTP_PHRASE_FINDINGS:
+            break
+    return out
+
+
 def _context_names(cctx: dict) -> set[str]:
     """Words from the names the QA context knows: players, teams and
     callsigns. A player named in two previews is reporting, not a gag."""
@@ -588,11 +718,14 @@ def check(sections: list[dict], cctx: dict, *, rank_claims: list[dict] | None = 
     out += format_mismatch(sections, cctx)
     out += stale_team_names(sections, cctx)
     out += owner_attribution(sections, cctx)
+    out += missing_owner_attribution(sections, cctx)
+    out += free_agent_mislabelled(sections, cctx)
     out += unavailable_players_cited(sections, cctx)
     out += rank_claim_conflicts(rank_claims or [], cctx)
     out += subject_saturation(sections, cctx)
     out += cross_league_duplicates(sections, cctx)
     out += ctp_package_repetition(sections, cctx)
+    out += lowdown_echo(sections, cctx)
     return out
 
 

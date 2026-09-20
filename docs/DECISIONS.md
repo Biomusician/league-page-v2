@@ -2379,3 +2379,90 @@ otherwise have written a private file outside the gitignored tree.
 `research_artifacts`, nothing local left behind, filesystem dependency
 named. Overloading `set_theme` would have mixed the two concepts, and its
 form would have cleared the issue theme.
+
+## 2026-09-20 — Ownership in the prose, and two outside tools as read-only evidence
+
+Three changes to what a week is drafted from, all of them inputs rather than
+output: the prose says who rosters a player, and two tools Jonathan already
+runs become evidence instead of a second place to look.
+
+**Ownership is a fact, resolved per league, per week.** Outside the Common
+Tactical Picture, every named NFL player carries his manager:
+`Patrick Mahomes (HOP)`, once, at his first mention. `leaguepage/ownership.py`
+resolves player id -> roster -> the roster's confirmed public name through
+`team_names.resolve_public_names`, the same authority the CTP header uses.
+The previews are exempt because their heading already prints both teams, and
+Tracks and Fades keep their richer `PLAYER, POS (GM - TEAM)` form. Never from
+prior prose, last week's roster or a name that looks familiar: five call
+sites were rebuilding this map inline, keyed on the player's name with plain
+assignment, so two players sharing a name silently took whichever roster was
+iterated last.
+
+**A name that two men answer to is reported, not resolved.** The index is
+keyed by player id; a name is ambiguous when two rostered players share it,
+or when an active fantasy-position player elsewhere in the dict does. Today
+that is two names in Disco and one in Surfeit ("Kenneth Walker",
+"Antonio Williams"). Retired and practice-squad namesakes are not counted,
+because flagging those would bury the names that matter. An ambiguous name
+produces no label at all: a wrong GM is worse than none.
+
+**Three new QA warnings, none of them blockers.** A player named outside CTP
+with no manager anywhere in that section; a rostered player called a free
+agent, which the wrong-roster check could never see because "free agent"
+resolves to no callsign; and the ambiguous name, carrying its candidate
+rosters. A later mention of an already-attributed player is not flagged,
+because tagging every mention is the clutter the rule warns against.
+
+**Fantasy Bot and the DFS tool are read, never re-implemented.** Neither had
+a machine-readable interface: Fantasy Bot's analysis reached only a Markdown
+report scoped to one team, and the DFS tool's joined per-player matrix
+existed only post-event or in memory. Rather than scraping either, each grew
+one small export command in its own repo (`scripts/export_league_evidence.py`
+there, `dfs-lab export-week` there), and League Page imports those files with
+`scripts/import_fantasy_bot.py` and `scripts/import_dfs.py` into
+`refdata/analytics/` and `refdata/dfs/`, exactly as the reference ranks and
+the NFL schedule already work. The coupling is one documented JSON file each.
+The public build still reads `published/` and the local DB and nothing else.
+
+**Freshness is a word the brief prints.** `research_sources.py` gives every
+imported source one of CURRENT, STALE or UNAVAILABLE. A file dated for
+another week or season is stale however recently it was taken, a slate being
+a statement about one Sunday; so is one with no retrieval time, one past its
+window, and one taken before a roster move that has since completed. A
+missing source degrades to UNAVAILABLE with the command to run, and the week
+is drafted without it.
+
+**The join is by id or not at all.** The DFS side keys players by DraftKings
+id and Sleeper publishes no MyFantasyLeague id, so the bridge is the
+crosswalk Fantasy Bot already maintains, carried in its export. A row that
+does not resolve is listed as unresolved and stays out of the joined set.
+No name matching: both of those repos refuse to guess an identity, and this
+one is not going to guess on their behalf.
+
+**Synthesis is a short list of named patterns.** `cross_source.py` compares
+the three sources and reports only where they point different ways: a
+season-long positional hole this week's matchup happens to cover, a bench
+player the market and the analytics both prefer who also outscored the
+starter, and a good player in a bad week. Every observation carries its
+evidence ids, and no comparison is made at all unless both sources are
+CURRENT. The brief states the hierarchy every time: real results and current
+ownership outrank analytics, which explain what a decision meant and never
+overrule what it was.
+
+**The numbers stay private.** Outside evidence lands in gitignored
+`generated/` files (`CROSS_SOURCE.md` for the week, one per matchup) that the
+tracked briefs point at by path. `dfs_lab:` and `fantasy_bot:` evidence ids
+and `CROSS_SOURCE` join the forbidden literals the dist audit already blocks,
+so an analytics id on a public page fails the build the way `computed:` does.
+Published prose carries the implication: "everything except last week's box
+score still likes him", never "value 63.2, DK median 17.41".
+
+**What was deliberately not imported.** Fantasy Bot's recommendations (trade
+offers, waiver targets, the decision ledger and watchlist) are advice to a
+manager, not evidence for a newspaper, and the ledger carries counterparty
+names. Its fantasy team names are dropped too: League Page has its own
+confirmed public names, and a manager who set a Sleeper team name to their
+own handle would otherwise walk one in. From the DFS side: ownership,
+leverage, contest EV and Vegas lines, because that project does not have
+them; every number it does have is DraftKings scoring on one Sunday slate,
+labelled as such on every row.

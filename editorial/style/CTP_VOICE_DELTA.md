@@ -70,6 +70,32 @@ pattern in general terms ("made the theme subtler in 4 of 5 previews"),
 never the week's theme, a planned riff or his guidance. Those stay in the
 week's gitignored `ctp/` folder.
 
+## Attribution and outside evidence (method; no rules yet)
+
+Two things entered the drafting inputs on 2026-09-20 and neither has an
+edited issue behind it yet, so neither has a rule.
+
+**Player ownership outside CTP.** Every non-preview section now names the
+manager who rosters a player: `Patrick Mahomes (HOP)`, once, at his first
+mention. When an issue with it publishes, note whether he kept the tag,
+moved it to a different mention, cut it where the reader already knew, or
+rewrote a sentence to avoid `Player (GM)'s`. Watch particularly for
+sections where he cuts it every time, which would mean the rule wants a
+narrower scope.
+
+**Fantasy Bot and DFS evidence.** Briefs now carry season-long analytics
+and a current-week market view, with the instruction to publish the
+implication rather than the numbers. Note whether he keeps an outside
+number, keeps the conclusion and cuts the number, cuts the whole line as
+uninteresting, or elevates a disagreement between sources into the story.
+A number he cuts twice in the same role is a pattern; a number he cut once
+because it was wrong is a factual correction, not style, and belongs in
+"Verification lessons" instead.
+
+Record only which kind of edit recurred and how often. Never copy a value,
+a projection or a source's name-and-number into this file: it is tracked,
+and the evidence it describes is private and dated.
+
 ## Not rules
 
 - **Trailing zeros** ("126.20" against "126.2"): he changed some and left

@@ -133,6 +133,10 @@ class QAContext:
     # the week's private CTP theme, so the package check can notice the
     # theme named in most previews. Desk-only, like every finding.
     ctp_theme: str | None = None
+    # roster_id -> the manager label non-CTP prose prints, and the player
+    # names two rosters share, which no name lookup can settle
+    owner_labels: dict[int, str] = field(default_factory=dict)
+    ambiguous_players: set[str] = field(default_factory=set)
 
 
 _WORD_RE = re.compile(r"[a-z0-9']+")
@@ -214,6 +218,24 @@ def build_context(
                 ctx.players[nm] = {"rid": rid, "position": (p.get("position") or "").upper(),
                                    "status": (p.get("injury_status") or None)}
         ctx.rosters[rid] = {"drafted": drafted.get(rid, set()), "rostered": rostered}
+
+    # who the prose must name as each player's manager, and the names that
+    # cannot answer that question because two rostered players share one
+    try:
+        from leaguepage import ownership as _own
+
+        idx = _own.roster_index(storage, league)
+        ctx.owner_labels = dict(idx["labels"])
+        for key in idx["ambiguous"]:
+            pids = idx["by_name"][key]
+            rosters = sorted({idx["by_id"][p].roster_id for p in pids})
+            for pid in pids:
+                nm = idx["by_id"][pid].name
+                ctx.ambiguous_players.add(nm.lower())
+                if nm in ctx.players:
+                    ctx.players[nm]["candidates"] = rosters
+    except Exception:  # advisory; never block the gate on it
+        pass
 
     # cross-section coherence: the league's own format, the raw Sleeper
     # names beside the public ones, and the other league's issue so a
@@ -897,7 +919,8 @@ def _check_coherence(sections: list[dict], ctx: QAContext) -> list[Finding]:
             "players": ctx.players, "former_names": ctx.former_names,
             "other_league_paragraphs": ctx.other_league_paragraphs,
             "other_league_label": ctx.other_league_label,
-            "ctp_theme": ctx.ctp_theme}
+            "ctp_theme": ctx.ctp_theme, "owner_labels": ctx.owner_labels,
+            "ambiguous_players": ctx.ambiguous_players}
     out = []
     for f in _coh.check(live, cctx, rank_claims=claims):
         out.append(Finding(f["category"], WARNING, f["title"], f["detail"],

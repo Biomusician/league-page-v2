@@ -11,7 +11,14 @@ docs/DECISIONS.md; current state in docs/HANDOFF.md.
 ```
 .venv/Scripts/python.exe scripts/sync.py            # pull Sleeper data (both leagues)
 .venv/Scripts/python.exe scripts/import_archive.py  # index archive/*.md newsletters
+.venv/Scripts/python.exe scripts/import_fantasy_bot.py --league disco --week 3
+.venv/Scripts/python.exe scripts/import_dfs.py --week 3
 ```
+
+The last two are optional weekly imports of evidence exported by Fantasy Bot
+and the DFS Tournament Lab. Nothing here runs those tools or reads their
+databases; each import copies one documented JSON export into `refdata/`.
+Without them the briefs say UNAVAILABLE and the week drafts as before.
 
 The Commissioner's Desk web app and the static publish pipeline are being built —
 see docs/HANDOFF.md for what exists today.

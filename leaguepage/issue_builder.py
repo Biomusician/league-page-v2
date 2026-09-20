@@ -30,6 +30,8 @@ from leaguepage import evidence as ev_mod
 from leaguepage.config import EDITORIAL_DIR, League
 from leaguepage import provenance
 from leaguepage.matchup_packet import ROUGH_DRAFT_MARKER
+from leaguepage.cross_source import FILE_NAME as CROSS_SOURCE_NAME
+from leaguepage.ownership import FILE_NAME as OWNERSHIP_NAME
 from leaguepage.storage import Storage
 from leaguepage.team_names import require_public_names, resolve_public_names
 
@@ -1192,6 +1194,19 @@ and any league-wide NFL development. A story that is genuinely about one
 league's own transactions or standings can still carry its own material,
 but shared copy is where to start rather than where to end up.
 
+## Every player carries his manager
+
+Outside the matchup previews, an NFL player you name carries the manager who
+rosters him: `Patrick Mahomes (HOP)`, once per player, at his first mention.
+Ownership comes from `../generated/{OWNERSHIP_NAME}`, the current roster
+snapshot, never from last week's issue or from memory. An unrostered player
+is `(free agent)`. The previews are exempt: their heading already names both
+teams.
+
+Outside evidence for the week, with its own freshness on it, is in
+`../generated/{CROSS_SOURCE_NAME}`. Publish the implication, never the
+dashboard.
+
 Facts come from PREP.md and the issue's packets. No em-dashes; no negated
 parallels; run `scripts/style_check.py` on anything you produce.
 {f"Issue theme selected by the commissioner: {theme}. Weave it in where it fits; never force every section to participate." if theme else ""}
@@ -1249,17 +1264,40 @@ def build_section_authoring(
             "the commissioner edits/approves on the Desk before anything publishes.",
             "No em-dashes; no negated parallels; run scripts/style_check.py.",
         ]
+        # Ownership is a durable rule outside the matchup previews, whose
+        # heading already names both teams. Tracks and Fades keep their
+        # richer header form; everywhere else the short form is enough.
+        head += ["", "Every NFL player you name carries the manager who rosters him."]
         if module_key in ("tracks", "fades"):
             head += [
-                "",
                 "Attribute every player as `NFL PLAYER, POS (GM - FANTASY TEAM)`,",
-                "for example `A.J. Brown, WR (Juan - VHS Cowboys)`. Use the public",
-                "callsign and the current public team name, never a Sleeper handle,",
-                "a private identifier or a roster id. Where a team publishes no",
-                "separate callsign, use the one public name it does have rather",
-                "than inventing the other half; an unrostered player is",
-                "`(free agent)`.",
+                "for example `A.J. Brown, WR (Juan - VHS Cowboys)`.",
             ]
+        else:
+            head += [
+                "The short form is enough: `Patrick Mahomes (HOP)`, once per player",
+                "per section, at his first mention. Do not repeat the tag on every",
+                "later mention, and rewrite rather than writing",
+                "`Patrick Mahomes (HOP)'s day`.",
+            ]
+        head += [
+            "Use the public callsign and the current public team name, never a",
+            "Sleeper handle, a private identifier or a roster id. Where a team",
+            "publishes no separate callsign, use the one public name it does have",
+            "rather than inventing the other half; an unrostered player is",
+            "`(free agent)`. Ownership comes from",
+            f"`../generated/{OWNERSHIP_NAME}`, the current roster snapshot. Never",
+            "from last week's issue or from memory: a name marked AMBIGUOUS there",
+            "is shared by two rostered players, so say which one you mean and",
+            "attribute him by his id.",
+            "",
+            f"`../generated/{CROSS_SOURCE_NAME}` is this week's outside evidence:",
+            "Fantasy Bot's season-long read of this league, the DFS market's view",
+            "of this week in DraftKings scoring, and where they disagree with each",
+            "other or with the box score. It states its own freshness and says so",
+            "when a source is stale or missing. Publish the implication, never the",
+            "dashboard, and never let an outside number outrank what happened.",
+        ]
         if theme:
             head.append(f"Issue theme: {theme} (weave in only where it genuinely fits).")
         path = sdir / f"AUTHORING-{module_key}.md"

@@ -16,6 +16,12 @@ Formats:
     editorial:manager:{manager_key}
     editorial:coalition:{coalition_key}
     take:{take_id}
+    fantasy_bot:{league_slug}:{season}:w{week}:{what}   imported league analytics
+    dfs_lab:{season}:w{week}:{what}                     imported DFS week
+
+The last two name a fact that came from outside this repo, so they resolve
+to an imported snapshot under refdata/ with its own retrieval date rather
+than to anything this system computed.
 """
 from __future__ import annotations
 
@@ -56,3 +62,13 @@ def coalition_ref(coalition_key: str) -> str:
 
 def take_ref(take_id: int) -> str:
     return f"take:{take_id}"
+
+
+def fantasy_bot_ref(league_slug: str, season: str, week: int, what: str) -> str:
+    """A fact from an imported Fantasy Bot snapshot."""
+    return f"fantasy_bot:{league_slug}:{season}:w{week:02d}:{what}"
+
+
+def dfs_ref(season: str, week: int, what: str) -> str:
+    """A fact from an imported DFS week snapshot."""
+    return f"dfs_lab:{season}:w{week:02d}:{what}"

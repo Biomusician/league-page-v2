@@ -259,8 +259,14 @@ for 80% finished. Newsletter register. League theme: {league.subtitle}.
 each side has to get past, what they just did and could still do, and what
 is on the record against them. It is PRIVATE — it is his research, and none
 of it reaches a reader except where the prose says it in his own words.
-Byes and projections are not in it because this product does not have them;
-never infer either.
+Byes and this product's own projections are not in it; never infer either.
+
+`cross_source.md` beside it is the outside evidence for these two rosters:
+Fantasy Bot's season-long read of this league, the DFS market's view of
+this week in DraftKings scoring, and the places they disagree with each
+other or with the box score. It states its own freshness, and says so
+plainly when a source is stale or missing. Publish the implication, never
+the dashboard.
 
 ## Provenance classes in this packet — what each may support
 
@@ -515,6 +521,29 @@ def build_weekly_packet(
             "has_draft": has_draft,
         })
 
+    # Who rosters whom, for the sections outside CTP whose prose must say so.
+    from leaguepage import cross_source, dfs_lab, fantasy_bot, ownership
+
+    _write(root / "generated" / ownership.FILE_NAME,
+           ownership.ownership_md(league, ownership.ownership_table(storage, league)))
+
+    # The outside sources, read once for the week. Both may be absent: the
+    # brief then says UNAVAILABLE and the week is drafted without them.
+    fb_state = fantasy_bot.load(league, season, week, storage=storage)
+    dfs_state = dfs_lab.load(season, week)
+    seen = cross_source.observations(storage, league, season, week,
+                                     fb=fb_state, dfs=dfs_state)
+    _write(root / "generated" / cross_source.FILE_NAME,
+           cross_source.brief_block(fb_state, dfs_state, seen,
+                                    caveats=fantasy_bot.caveats(fb_state)))
+    for s in scored_matchups:
+        sides = [t["roster_id"] for t in s["matchup"]["teams"]]
+        mine = [o for o in seen if o.roster_id in set(sides)]
+        _write(root / "matchups" / s["matchup"]["matchup_slug"] / "generated" / "cross_source.md",
+               cross_source.evidence_block(storage, league, season, week,
+                                           fb=fb_state, dfs=dfs_state,
+                                           roster_ids=sides, found=mine,
+                                           caveats=fantasy_bot.caveats(fb_state)))
     _write(root / "generated" / ctp_theme.PACKAGE_NAME,
            ctp_theme.package_md(league, season, week, theme_rec, recent_themes,
                                 package_rows, _last_week_lines(storage, league,

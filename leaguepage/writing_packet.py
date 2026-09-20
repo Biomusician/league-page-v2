@@ -318,7 +318,11 @@ def build(
             "No em-dashes and no negated parallels.",
             "Every stat carries its source; never invent a number.",
             "Say what the data cannot support rather than working around it.",
-        ],
+        ] + ([] if section.startswith("matchup") or section == "ctp" else [
+            "Name each NFL player with the manager who rosters him, once, at his "
+            "first mention: Patrick Mahomes (HOP). Resolve it from the issue's "
+            "ownership file, never from memory.",
+        ]),
         facts=facts[:40], stories=stories, continuity=continuity,
         constraints=constraints,
         current_prose=current, instruction=redact(instruction),

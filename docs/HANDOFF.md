@@ -1,6 +1,6 @@
 # HANDOFF
 
-Updated 2026-09-18 (see the first sections below). Earlier state, 2026-09-10: Both manual steps are done: Auth is consolidated
+Updated 2026-09-20 (see the first sections below). Earlier state, 2026-09-10: Both manual steps are done: Auth is consolidated
 onto the canonical project and 0008 is applied. The verification tranche
 that follows them is complete and found one silent data-destroying bug in
 the hosted configuration. **READY FOR JONATHAN'S APPROVAL. Nothing is cut
@@ -10,6 +10,48 @@ docs/DEPLOY.md (deploy playbook), **docs/ROADMAP.md (ranked future
 work)**, POST_MVP.md (backlog).
 
 This file is IMPLEMENTATION STATE. Future features belong in ROADMAP.md.
+
+## Ownership attribution and outside evidence (2026-09-20)
+
+Decision in docs/DECISIONS.md (2026-09-20). Inputs to future weeks; no
+published issue and no current prose was rewritten.
+
+- **Ownership** (`leaguepage/ownership.py`): player id -> roster -> the
+  roster's public name, per league, from the current sync. `Player (GM)` for
+  every section outside CTP, the richer `PLAYER, POS (GM - TEAM)` kept for
+  Tracks and Fades, `(free agent)` for the unrostered, and no label at all
+  for a name two players answer to. Written into every issue as gitignored
+  `week-NN/generated/ownership.md`, which the briefs point at.
+- **QA** (`coherence.py`, warnings only): a player named outside CTP with no
+  manager; a rostered player called a free agent; an ambiguous name, with its
+  candidate rosters. Plus `lowdown_echo`, which flags the Lowdown and a
+  preview sharing a four-word line.
+- **Outside sources**: `refdata/analytics/<league>-<season>-week-NN.json`
+  (Fantasy Bot) and `refdata/dfs/<season>-week-NN.json` (DFS Tournament Lab),
+  imported by `scripts/import_fantasy_bot.py` and `scripts/import_dfs.py`
+  from export commands that now exist in those two repos. Tracked, like the
+  other refdata. Read through `leaguepage/fantasy_bot.py` and
+  `leaguepage/dfs_lab.py`; freshness through `leaguepage/research_sources.py`
+  as CURRENT / STALE / UNAVAILABLE.
+- **Synthesis** (`leaguepage/cross_source.py`): three named patterns where the
+  sources disagree, written to gitignored `generated/CROSS_SOURCE.md` for the
+  week and one per matchup. Nothing is compared unless both sources are
+  CURRENT.
+- **The weekly flow**, when the outside evidence is wanted:
+
+      # in Fantasy Bot        scripts/export_league_evidence.py --league disco --week N
+      # in DFS Tournament Lab dfs-lab export-week --season 2026 --week N --out ...
+      .venv/Scripts/python.exe scripts/import_fantasy_bot.py --league disco --week N
+      .venv/Scripts/python.exe scripts/import_dfs.py --week N
+      # then Build on the Desk, or scripts/build_weekly_packet.py
+
+  Every step is optional. With nothing imported the briefs say UNAVAILABLE
+  and the week drafts exactly as it did before.
+- **Known limits, from those tools' own docs**: the DFS slate is one Sunday
+  main slate in DraftKings scoring, with no ownership, leverage or Vegas
+  data, and it prices roughly 58% of that pool; Fantasy Bot's league-wide
+  numbers carry its own documented distortions, which ride along in the
+  snapshot's `caveats` and into the brief.
 
 ## Weekly CTP theme and package drafting (2026-09-18)
 
