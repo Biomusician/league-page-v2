@@ -257,3 +257,18 @@ def test_the_imported_snapshots_read_back_through_the_adapters(refdata, tmp_path
     assert dfs_lab.by_sleeper_id(dfs_state).get("p1", {}).get("salary") == 7000
     assert "DraftKings scoring" in dfs_lab.player_line(
         dfs_lab.by_sleeper_id(dfs_state)["p1"])
+
+
+def test_the_export_is_found_by_league_id_not_by_file_name(refdata, tmp_path):
+    """The two repos slug the same league differently; the Sleeper id is
+    the thing that cannot be ambiguous."""
+    import scripts.import_fantasy_bot as imp
+
+    theirs = tmp_path / "exports"
+    theirs.mkdir()
+    (theirs / "some-other-league-2026-week-03.json").write_text(
+        json.dumps(_fb_export(league={"sleeper_league_id": "NOT-OURS"})), encoding="utf-8")
+    (theirs / "their-slug-for-us-2026-week-03.json").write_text(
+        json.dumps(_fb_export()), encoding="utf-8")
+    assert imp._find(theirs, DISCO.league_id, 3).name == "their-slug-for-us-2026-week-03.json"
+    assert imp._find(theirs, DISCO.league_id, 4) is None

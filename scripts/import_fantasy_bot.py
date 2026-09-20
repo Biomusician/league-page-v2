@@ -51,6 +51,19 @@ def _shown(path: Path) -> str:
         return str(path)
 
 
+def _find(export_dir: Path, league_id: str, week: int) -> Path | None:
+    """The newest export of THIS league's week, by the id inside the file."""
+    for path in sorted(export_dir.glob(f"*week-{week:02d}.json"), reverse=True):
+        try:
+            body = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        if (str((body.get("league") or {}).get("sleeper_league_id") or "")
+                == str(league_id) and body.get("week") == week):
+            return path
+    return None
+
+
 def _pct(value) -> float | None:
     """Fantasy Bot reports percentiles 0-100; everything here is 0-1."""
     return None if value is None else round(float(value) / 100.0, 4)
@@ -136,15 +149,15 @@ def main() -> int:
     league = get_league(args.league)
     src = Path(args.src) if args.src else None
     if src is None:
-        season = args.season or ""
-        pattern = f"{league.slug}-*week-{args.week:02d}.json"
-        found = sorted(EXPORT_DIR.glob(pattern if not season
-                                       else f"*-{season}-week-{args.week:02d}.json"))
-        if not found:
-            print(f"No Fantasy Bot export matching {pattern} in {EXPORT_DIR}.\n"
-                  f"Run its export first, or pass --from.", file=sys.stderr)
+        # Matched on the Sleeper league id inside the file, not the file
+        # name: the two repos slug the same league differently, and the id
+        # is the thing that cannot be ambiguous.
+        src = _find(EXPORT_DIR, league.league_id, args.week)
+        if src is None:
+            print(f"No Fantasy Bot export for this league's week {args.week} in "
+                  f"{EXPORT_DIR}.\nRun its export first, or pass --from.",
+                  file=sys.stderr)
             return 2
-        src = found[-1]
     try:
         export = json.loads(src.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
