@@ -381,6 +381,13 @@
   .gap { font-size:.78rem; }
   /* A ranking note keeps the line breaks he typed in the Desk editor. */
   .capsule { margin:.4rem 0 0; white-space:pre-line; }
+  /* So does a newsletter written before this product existed. The archive
+     importer splits a body on blank lines, which is right for paragraphs
+     and wrong for everything else he typed: a section header on its own
+     line, a list of teams, a sign-off. 2,114 single newlines across the 55
+     issues were being collapsed, and issue 21 shipped as one 15,886-
+     character paragraph with 72 breaks inside it. */
+  .archiveprose p { white-space:pre-line; }
 {% if league and league.theme == "disco" %}
   .modelnote { background:#1f1e40; border-left:4px solid #a9a6c8; color:#d5d1e6; }
   .board .rk { color:#f0d848; }

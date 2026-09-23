@@ -183,3 +183,31 @@ def test_a_trailing_space_is_not_required(env):
     shows and every editor strips. He should never need it."""
     assert "  \n" not in TYPED
     assert prose.render(TYPED).count("<br") == 2
+
+
+# ------------------------------------------------- prose written years ago
+
+def test_an_imported_newsletter_keeps_the_breaks_he_typed_in_2021():
+    """The archive gets the same rule as the Desk, by a different route.
+
+    Imported issues are not Markdown-rendered; site_build splits a body on
+    blank lines and the template emits one <p> per block, so every single
+    newline inside a block was dropped. Across the 55 issues that swallowed
+    2,114 of them, and issue 21 shipped as one 15,886-character paragraph
+    with 72 breaks inside it -- section headers and team names run together
+    mid-sentence, on the corpus CLAUDE.md calls the editorial memory.
+
+    The fix is the `.capsule` rule applied to archive prose, so this pins
+    the pair: the template asks for the class and the stylesheet answers.
+    """
+    import pathlib
+    import re
+
+    tpl = pathlib.Path("templates/public/archive_issue.html").read_text(encoding="utf-8")
+    assert re.search(r'<article[^>]*class="[^"]*\barchiveprose\b', tpl), \
+        "the archive template stopped asking for the class"
+
+    css = pathlib.Path("templates/public/_site_css.html").read_text(encoding="utf-8")
+    rule = re.search(r"\.archiveprose\s+p\s*\{([^}]*)\}", css)
+    assert rule, "no .archiveprose p rule in the stylesheet"
+    assert "pre-line" in rule.group(1).replace(" ", ""), rule.group(1)
