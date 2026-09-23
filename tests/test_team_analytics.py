@@ -273,7 +273,9 @@ def test_snapshots_persist_and_deltas_are_historical(db):
             "positional_ranks": {"WR": wr}, "standings": standing,
             "playoff": odds}))
 
-    _plant(0, {"1": 9, "2": 1}, {"1": 6, "2": 1}, {"1": 0.10, "2": 0.80})
+    # week 1, not week 0: the week-0 snapshot is preseason roster_id
+    # order and no longer supplies a standings baseline.
+    _plant(1, {"1": 9, "2": 1}, {"1": 6, "2": 1}, {"1": 0.10, "2": 0.80})
     _plant(2, {"1": 3, "2": 1}, {"1": 2, "2": 1}, {"1": 0.45, "2": 0.80})
     deltas = snapshot_deltas(db, LG, "2026", 2)
     assert any("WR room #9 → #3" in n for n in deltas[1])
@@ -316,3 +318,38 @@ def test_roster_contrast_lines(db):
     p = positional_profile(db, LG, adp=adp)
     lines = roster_contrast_lines(p, 1, 2, "Alpha", "Beta")
     assert any("best room" in ln for ln in lines)
+
+
+# ------------------------------------------- the preseason baseline is not a table
+
+def test_movement_is_not_measured_against_the_preseason_snapshot(db, monkeypatch):
+    """The week-0 snapshot's standings are roster_id order, because that is
+    what the sorter falls back to at 0-0 on 0.0 points. Diffing against it
+    published "standings 6 → 1 ↑" as Biggest Riser on BOTH leagues' front
+    pages, which is roster 6 finishing first rather than climbing."""
+    from leaguepage import team_analytics as ta
+
+    preseason = {"standings": {str(r): r for r in range(1, 7)},
+                 "positional_ranks": {}, "stage": "preseason"}
+    after_one = {"standings": {"6": 1, "3": 2, "4": 3, "1": 4, "5": 5, "2": 6},
+                 "positional_ranks": {}, "stage": "preseason"}
+    snaps = {0: preseason, 1: after_one}
+    monkeypatch.setattr(ta, "get_snapshot",
+                        lambda st, lg, se, wk: snaps.get(wk))
+
+    got = ta.snapshot_deltas(db, LG, "2026", 1)
+    assert all(not any(n.startswith("standings") for n in notes)
+               for notes in got.values()), got
+
+
+def test_movement_between_two_played_weeks_is_still_reported(db, monkeypatch):
+    from leaguepage import team_analytics as ta
+
+    week1 = {"standings": {"1": 6, "2": 2}, "positional_ranks": {}, "stage": "x"}
+    week2 = {"standings": {"1": 1, "2": 2}, "positional_ranks": {}, "stage": "x"}
+    snaps = {1: week1, 2: week2}
+    monkeypatch.setattr(ta, "get_snapshot",
+                        lambda st, lg, se, wk: snaps.get(wk))
+
+    got = ta.snapshot_deltas(db, LG, "2026", 2)
+    assert "standings 6 → 1 ↑" in got[1]

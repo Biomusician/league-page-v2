@@ -132,8 +132,12 @@ def league_status(storage: Storage, league: League) -> dict:
     board = ci.build_inbox(storage, league, season)
     undecided = [i for i in (board.get("items") or []) if not i.get("decision")]
     out["undecided"] = len(undecided)
-    out["worth_a_look"] = sum(1 for i in undecided
-                              if (i.get("score") or 0) >= WORTH_A_LOOK)
+    # The score lives under `significance`, and reading it from the top
+    # level meant this counter was 0 on every league in every week since
+    # it was written.
+    out["worth_a_look"] = sum(
+        1 for i in undecided
+        if ((i.get("significance") or {}).get("score") or 0) >= WORTH_A_LOOK)
 
     out["sections"] = _section_counts(storage, league, season, issue_key, week)
     issue = storage.get_issue(league.slug, season, issue_key)

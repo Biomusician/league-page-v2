@@ -45,7 +45,8 @@ import statistics
 from leaguepage.adp import load_adp_for_league
 from leaguepage.config import League
 from leaguepage.draft_value import SKILL_POSITIONS
-from leaguepage.matchup_analysis import (FLEX_ELIGIBLE, all_play, faab_cost,
+from leaguepage.matchup_analysis import (FLEX_ELIGIBLE, all_play, derived_records,
+                                         faab_cost,
                                          team_record, weekly_scores)
 from leaguepage.storage import Storage
 
@@ -541,9 +542,11 @@ def snapshot_deltas(storage: Storage, league: League, season: str,
     """Human-readable per-team changes vs the most recent EARLIER snapshot."""
     current = get_snapshot(storage, league, season, current_week)
     prior = None
+    prior_week = 0
     for wk in range(current_week - 1, -1, -1):
         prior = get_snapshot(storage, league, season, wk)
         if prior:
+            prior_week = wk
             break
     if not current or not prior:
         return {}
@@ -564,7 +567,13 @@ def snapshot_deltas(storage: Storage, league: League, season: str,
         return d.get(str(rid), d.get(rid))
 
     cur_standings = current.get("standings") or {}
-    prior_standings = prior.get("standings") or {}
+    # The week-0 snapshot is preseason: its "standings" are roster_id order,
+    # because that is what the sorter falls back to when every team is 0-0
+    # on 0.0 points. Diffing against it published "standings 6 → 1 ↑" as the
+    # Biggest Riser on BOTH leagues' front pages, which is roster 6
+    # finishing first, not roster 6 climbing five places. Positional ranks
+    # from the same snapshot are real and still compared.
+    prior_standings = (prior.get("standings") or {}) if prior_week >= 1 else {}
     ranks = current["positional_ranks"] or {}
     subjects = cur_standings or next(iter(ranks.values()), {})
     for rid_key in subjects:
@@ -636,10 +645,12 @@ def team_outlook(storage: Storage, league: League, season: str, rid: int,
     scores = weekly_scores(storage, league.league_id, through_week)
     weeks_played = len(scores.get(rid, []))
     if weeks_played:
-        r = team_record(next(x for x in storage.get_rosters(league.league_id)
-                             if x["roster_id"] == rid))
-        signals.append(f"{r['wins']}-{r['losses']}"
-                       + (f"-{r['ties']}" if r.get("ties") else ""))
+        # Derived, not Sleeper's counter: this line sat two inches under a
+        # standings table reading 1-0 and said 2-0.
+        r = derived_records(storage, league.league_id, through_week).get(rid)
+        if r:
+            signals.append(f"{r['wins']}-{r['losses']}"
+                           + (f"-{r['ties']}" if r.get("ties") else ""))
         form = recent_form(storage, league, through_week)
         if form and rid in form:
             f = form[rid]
