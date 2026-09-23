@@ -2466,3 +2466,152 @@ own handle would otherwise walk one in. From the DFS side: ownership,
 leverage, contest EV and Vegas lines, because that project does not have
 them; every number it does have is DraftKings scoring on one Sunday slate,
 labelled as such on every row.
+
+## 2026-09-23 — A week is over when everybody has played
+
+`matchup_analysis` had no idea what a half-played week was. It counted a
+week as played the moment any roster had points above zero, and every
+season-to-date number in the product reads that one function, so a Thursday
+night read as a finished week everywhere at once. What that published: a
+front page saying "Final: 0 - 59.82" for a game where one side had not
+kicked off, a standings caption claiming a table "after week 2" off six
+teams on exactly 0.00, and a leaders table crowning whoever happened to
+play first.
+
+So `UNPLAYED / IN_PROGRESS / COMPLETE` is now an explicit thing a week can
+be, decided by whether every paired roster has scored, with one rule on top:
+a week that still looks in progress while a LATER week has scores is over,
+because the only way week 3 exists is that week 2 finished. That rescues the
+rare real 0.00 -- a roster that started nobody -- from freezing the season a
+week behind forever.
+
+Sleeper's own counters have the same disease from the other side. Its wins
+and losses advance on its schedule while `settings.fpts` does not, so five
+Disco rosters carried 2-0 against week-1 points and the front page printed
+"The Dude Abides 2-0 - 169.2" under a caption reading "after week 1". One
+table, two weeks. `derived_records` reads the record off the same finished
+games the points come from. The alternative -- fixing it only on the front
+page -- was rejected because the power page, the standings page and 22 team
+pages were making the same claim, and three surfaces disagreeing quietly is
+worse than one surface being wrong loudly.
+
+The rule this encodes: a page may say a number is provisional, and it may
+decline to print it, and it may not print it as final.
+
+## 2026-09-23 — Archive permalinks are keyed on the file, reversing 2026-09-10
+
+The 2026-09-10 entry recorded this as Jonathan's decision and left it. It is
+still his; this implements it as a proposal he can revert in one commit, on
+the strength of a measurement that entry did not have. Re-indexing against
+the live database moves 45 of the 55 issues. `data/` is gitignored and
+CLAUDE.md says a resync is cheap, so any rebuild silently repoints most of
+the archive, and a link pasted in the group chat opens a different
+newsletter with nothing to indicate it.
+
+The URL is built from the repo-relative source path, which the importer
+already keys on and which is in git. All 55 old addresses are written as
+redirect stubs from the database whose numbers actually went out, so the
+change costs nothing that was already shared.
+
+Two things fell out of it that were worth having anyway. The privacy audit
+exempts imported newsletters from the handle scan by path, and the test was
+the substring "/archive/a" -- which any future slug beginning with "a" would
+have matched by accident; it now names a real segment. And a redirect is a
+forwarding address rather than a page, which the "every page has an h1 / a
+description / somewhere to go" contracts now say explicitly instead of
+accidentally.
+
+## 2026-09-23 — The front page carries every game, and his prose is not edited down
+
+Three landing-page designs were drawn and then attacked. The attack killed
+all three organizing ideas and the reason is worth keeping: on a quiet week
+`front_page.build()` returns zero items and the module disappears, so a
+layout whose spine is a lead story has a hole in it exactly when there is
+least to show. The board does not, because a week always has games.
+
+`site_build` had always computed all six matchups -- names, records, tags,
+anchors, prominence -- and `front_page` used `cards[0]` and discarded five.
+The board is those cards, with one invariant enforced in the template rather
+than in prose: a score renders only where the week is COMPLETE.
+
+The plan also called for a `hero_sentence()` that would pick the first
+sentence of the Lowdown naming a league team. Measured against both
+published issues, no sentence in either excerpt names one, so the rule only
+ever truncated his opening paragraph to its first clause. Dropped. His prose
+is the thing this product publishes and a module that edits it into a pull
+quote is the wrong tool. What was actually wrong is that "Week 02" -- a
+filing label -- was set at 2.1rem and was the largest text on the page.
+It stays the h1, because a page has exactly one, and it stops shouting.
+
+Deleted rather than redesigned: "Go deeper" and "Every team", 474px of link
+list restating the nav forty pixels above them, and the archive list reduced
+to one line. The nav gained the one destination it did not have, which was
+the issue.
+
+## 2026-09-23 — What two fresh critics found, and what changed because of it
+
+Both reviewers were given the diff and rewarded for finding reasons not to
+ship. Both earned it, and the pattern in what they found is the useful part:
+every one of the four worst findings was a case where this codebase already
+contained the right answer and the new code did not use it.
+
+**The board overflowed a 375px phone.** `minmax(22rem, 1fr)` keeps its 22rem
+minimum when no number of repetitions fits, which is 352px inside a 349px
+content box. The stylesheet already carries the fix twice, with a comment
+above `.deviations` naming this exact failure: `min(22rem, 100%)`. The new
+module was the only large `minmax()` on the site without the clamp. Measured
+at 390px, which cleared it by twelve pixels, which is why it was not seen.
+
+**The page was widened and the prose went with it.** `main.wide` ships a
+companion, `.measure`, and `draft.html` -- the only other wide page -- caps
+every prose block it holds with it. The front page capped nothing, so the
+Lowdown excerpt, the paragraph this redesign exists to promote, ran the full
+1309px box at about 136 characters a line. A test named index.html as a page
+that must keep the reading measure and was red saying so. Prose is now 832px
+and the board is still 1309px, which is the whole point of the wide
+treatment: room for data, none for a paragraph.
+
+**The standings table still mixed two weeks after the commit that fixed it.**
+Points against were left on the old any-roster-scored predicate while records
+and points for moved to `derived_records`, so The Dude Abides shipped as 1-0
+with 169.2 for and 150.9 against, in a week whose opponent scored 126.2. The
+fix is that points against now come from the same function as everything else
+in the row, which is what the earlier commit claimed and did not do.
+
+**The team pages were quoting the wrong team.** The guard that stops a
+matchup heading scoping a claim to one of its two sides existed and was never
+applied to `league_mentions`, which renders on all 22 team pages -- so Secret
+Asian Man's page quoted two of The Dude's players as what the issue said
+about Secret Asian Man. The guard also matched on a single shared word, so
+"Tier 1 - With Evidence from Week 1" counted as naming Goff'n **with** the
+Boys. It now requires most of a name and never a stop word alone.
+
+Two decisions were taken rather than reverted.
+
+**The briefing sits below My Team, and two tests that forbade that were
+rewritten rather than satisfied.** The principle they encoded -- editorial
+judgment above derived modules -- is right and is not what they were
+measuring. The briefing is the one module in this product that is explicitly
+not his voice; its own docstring says it never imitates the Commissioner.
+What must never be displaced is the issue, and the issue is the hero, which
+is first. The assertion is now `hero < board < myteam < brief`, with the
+argument written where the old one was.
+
+**The team picker opens on demand.** Twelve names at full size was 526px of a
+phone screen spent on a control a reader uses once, sitting above the
+standings forever for anyone who never picks one. A `<details>` costs 169px,
+needs no JavaScript, and the names inside are still real links to the team
+pages, so the no-JS enrolment path the strip was built for survives.
+
+Also from the reviews: one link per game rather than two to the same place (a
+screen reader got twelve entries for six games, and on a phone the hidden
+second link was the only tappable thing below the names); focus moves to the
+revealed card after picking a team instead of falling to `<body>`; a modified
+click navigates instead of silently setting a preference; `.pair` with one
+child no longer leaves 511px of dead space, which is the state week 1 is in;
+the board's card border went from 1.5:1 against the page to the 3:1 this
+stylesheet holds itself to fourteen lines above; Peer and Near-Peer got a
+door back in the page body after "Go deeper" was deleted; the preseason
+explanation for why there is no table is rendered rather than computed into a
+void with a green test guarding it; and a finished game shows its score
+instead of the score beside the records the teams carried into it.
