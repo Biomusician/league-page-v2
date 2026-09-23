@@ -103,7 +103,10 @@ def test_preseason_still_finds_at_least_three_real_items():
         reaches=[{"name": "Jordan James", "team": "L'entente",
                   "dv": {"label": "REACH · 131 picks early"}}]))
     assert len(front["briefing"]) >= 3
-    assert "game" in kinds(front) and "move" in kinds(front) and "draft" in kinds(front)
+    # No "game": every matchup is on the board above this module now, so
+    # the briefing showing one of them again was the same story twice.
+    assert "move" in kinds(front) and "draft" in kinds(front)
+    assert "game" not in kinds(front)
 
 
 def test_a_questionable_move_outranks_a_preseason_opener():
@@ -130,11 +133,21 @@ def test_standings_appear_once_games_exist():
 def test_midseason_promotes_results_over_draft_material():
     front = fp.build(ctx(
         weeks_played=6, week=7, cards=[card(score="120.4 – 98.1")],
-        movers=["Los Bandidos: standings 7 → 3"],
+        movers=["Los Bandidos: standings 7 → 3"], moves=[move()],
         reaches=[{"name": "X", "team": "Y", "dv": {"label": "REACH · 40 picks early"}}]))
     assert "draft" not in kinds(front), "draft material is preseason furniture"
     assert "standings" in kinds(front)
-    assert front["lead"]["kind"] in ("standings", "game")
+    assert front["lead"]["kind"] == "standings"
+
+
+def test_a_thin_midseason_week_suppresses_the_module_rather_than_padding_it():
+    """Dropping the guaranteed game item moved the floor: a week with one
+    real story now shows none, which is what MIN_ITEMS is for. The board
+    above carries the page, so there is no hole where this was."""
+    front = fp.build(ctx(weeks_played=6, week=7,
+                         movers=["Los Bandidos: standings 7 → 3"]))
+    assert front["briefing"] == []
+    assert front["lead"] is None
 
 
 def test_playoff_race_leads_with_the_cutline():
@@ -190,15 +203,3 @@ def test_item_count_is_capped():
                  "status_note": "why", "href": "2026/draft/index.html"}))
     assert len(front["briefing"]) == fp.MAX_ITEMS
     assert len(set(kinds(front))) == len(kinds(front)), "one item per kind"
-
-
-def test_a_score_from_a_week_still_being_played_is_not_called_final():
-    """Surfeit really did publish "Final: 0 - 59.82" on a Sunday."""
-    live = fp.build(ctx(weeks_played=1, week=2,
-                        cards=[card(score="0 – 59.82", final=False)]))
-    game = next(i for i in live["briefing"] if i["kind"] == "game")
-    assert game["detail"] == "In progress: 0 – 59.82."
-
-    done = fp.build(ctx(weeks_played=2, week=2, cards=[card(score="120.4 – 98.1")]))
-    game = next(i for i in done["briefing"] if i["kind"] == "game")
-    assert game["detail"] == "Final: 120.4 – 98.1."

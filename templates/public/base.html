@@ -57,7 +57,10 @@
       it measured about 148px of chrome under a masthead already over
       200px, against about 66px for a single scrolling row with real
       touch targets. #}
-  {% set items = [("index.html", "Home", "the week in brief"),
+  {% set items = [("index.html", "Home", "the week in brief")]
+     + ([(issue_nav.href, issue_nav.label, "this week's issue")]
+        if issue_nav else [])
+     + [
                   ("matchups/index.html", "Common Tactical Picture", "this week's matchups"),
                   ("power/index.html", "Peer and Near-Peer", "power rankings"),
                   ("transactions/index.html", "Force Flow", "adds, drops, trades"),

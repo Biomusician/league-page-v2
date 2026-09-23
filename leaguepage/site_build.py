@@ -374,23 +374,13 @@ MAX_SCAN_WEEK = 18  # scan the whole stored season regardless of current_week
 
 
 def _standings_rows(storage: Storage, league: League, names: dict[int, dict],
-                    week: int) -> tuple[list[dict], int]:
+                    week: int, slugs: dict[int, str] | None = None) -> tuple[list[dict], int]:
     rosters = storage.get_rosters(league.league_id)
     scores = weekly_scores(storage, league.league_id, MAX_SCAN_WEEK)
     ap = all_play(scores)
     weeks_played = len({wk for rows in scores.values() for wk, _ in rows})
     analysis = analyze_week(storage, league, week) if weeks_played else None
     a_teams = {t["roster_id"]: t for t in (analysis or {}).get("teams", {}).values()} if analysis else {}
-    pa: dict[int, float] = defaultdict(float)
-    for wk in range(1, MAX_SCAN_WEEK + 1):
-        rows = [r for r in storage.get_matchups(league.league_id, wk) if r.get("matchup_id") is not None]
-        by_mid: dict[int, list[dict]] = defaultdict(list)
-        for r in rows:
-            by_mid[r["matchup_id"]].append(r)
-        for pair in by_mid.values():
-            if len(pair) == 2 and any((p.get("points") or 0) > 0 for p in pair):
-                pa[pair[0]["roster_id"]] += float(pair[1].get("points") or 0)
-                pa[pair[1]["roster_id"]] += float(pair[0].get("points") or 0)
     # Records and points from the games that have finished, so the table
     # agrees with its own caption. Sleeper's own counters advance on a
     # different schedule; see derived_records.
@@ -414,8 +404,9 @@ def _standings_rows(storage: Storage, league: League, names: dict[int, dict],
         rows_out.append({
             "roster_id": rid,
             "name": names[rid]["name"] or f"Roster {rid}",
+            "slug": (slugs or {}).get(rid),
             "wins": rec["wins"], "losses": rec["losses"],
-            "pf": rec["fpts"], "pa": round(pa.get(rid, 0.0), 1),
+            "pf": rec["fpts"], "pa": rec.get("pa", 0.0),
             "streak": at.get("streak"),
             "all_play": f"{apd['wins']}-{apd['losses']}" if apd else None,
             "points_rank": fpts_rank[rid],
@@ -511,6 +502,13 @@ def build_league(
     coalitions = load_coalitions()
     snaps = _load_snapshots(league, published_dir)
 
+    # Nine nav destinations and none of them was the issue: the thing
+    # this whole product exists to publish was reachable only from the
+    # home page and a link list at the bottom of it.
+    issue_nav = ({"href": snaps[0]["href"],
+                  "label": snaps[0].get("issue_label") or "This issue"}
+                 if snaps else None)
+
     og = OG_IMAGES.get(league.slug)
 
     public_by_rid = {rid: (names[rid]["name"] or f"Roster {rid}") for rid in slugs}
@@ -531,6 +529,7 @@ def build_league(
                       for rid, nm in public_by_rid.items()}
         html = env.get_template(template).render(
             league=league, season=season, lroot=lroot, team_links=team_links,
+            issue_nav=issue_nav,
             css_name=league.slug, asset_root=asset_root,
             # Every page carries the league's team slugs so the My Team nav
             # shortcut can tell a live choice from a stale one. It used to
@@ -629,7 +628,7 @@ def build_league(
     # "Preview pending", and Scout View needs all three.
 
     # standings (+ restrained analysis: movers, form, playoff picture)
-    standings, weeks_played = _standings_rows(storage, league, names, week)
+    standings, weeks_played = _standings_rows(storage, league, names, week, slugs)
     from leaguepage.team_analytics import (
         playoff_outlook as _po, recent_form as _rf,
         scoring_streaks as _ss, snapshot_deltas as _sd,
@@ -1093,6 +1092,13 @@ def build_league(
             deltas=deltas.get(rid, []), receipts=team_receipts_by_rid.get(rid, []))
         myteam_cards.append({
             "slug": slugs[rid], "name": nm,
+            # What the record would be against the whole league: the
+            # difference between a good team with a bad schedule and a
+            # lucky one, and the one number Sleeper does not already
+            # push to their phone.
+            "all_play": ((_by_rid.get(rid) or {}).get("all_play")
+                         and f"{rec['wins']}-{rec['losses']} in the table, "
+                             f"{_by_rid[rid]['all_play']} against everybody"),
             "storyline": briefing.get("storyline"),
             "position": briefing.get("position"),
             "playoff": briefing.get("playoff"),
@@ -1327,6 +1333,7 @@ def build_league(
                        ("daddy", "Big Daddy AF — predecessor-league issues")],
              "surfeit": []}.get(league.slug, [])
     historical_groups = []
+    rendered_slugs: set[str] = set()
     for slug_key, title in scope:
         items = [i for i in storage.list_archive_issues(slug_key)]
         by_season: dict[str, list[dict]] = defaultdict(list)
@@ -1368,6 +1375,7 @@ def build_league(
                 return {"title": _all[j]["title"],
                         "href": _archive.permalink_href(_all[j]["source_path"])}
 
+            rendered_slugs.add(_archive.permalink(it["source_path"]))
             render(_archive.permalink_href(it["source_path"]),
                    "public/archive_issue.html", 3,
                    description=(f"{it['title']} \u2014 from the {origin} archive."),
@@ -1376,13 +1384,19 @@ def build_league(
                          "origin": origin, "paragraphs": paragraphs},
                    prev_issue=_sib(-1), next_issue=_sib(1),
                    current_nav="Archive")
-            # archive/a<id>/ was the address until the ids turned out to be
-            # assignment order. Those links are in a group chat, so the old
-            # path stays as a stub pointing at the new one. Written from
-            # THIS database, which is the one whose numbers went out.
-            _write(out_dir, f"{league.slug}/archive/a{it['issue_id']}/index.html",
-                   _redirect_html(
-                       f"../issue/{_archive.permalink(it['source_path'])}/"), pages)
+    # archive/a<id>/ was the public address until the ids turned out to be
+    # SQLite assignment order. Those links are in a group chat, so each old
+    # path stays as a redirect stub -- built from archive/legacy_urls.json,
+    # which is in git, because the ids that went out live in a database
+    # that is gitignored and reassigns them on any re-import.
+    # Only for issues THIS league actually publishes: the archive is scoped
+    # (Surfeit has none of it), and a stub pointing at a page this league
+    # never renders is a 404 with extra steps.
+    for legacy_id, slug in _archive.legacy_redirects().items():
+        if slug in rendered_slugs:
+            _write(out_dir, f"{league.slug}/archive/a{legacy_id}/index.html",
+                   _redirect_html(f"../issue/{slug}/"), pages)
+
     # Six seasons of titles Sleeper cannot reach, read out of the mastheads
     # that recorded them at the time. Names resolve to team pages only where
     # a CONFIRMED alias says who they are.
@@ -1486,6 +1500,7 @@ def build_league(
                if leaders_week else [])
     render("index.html", "public/home.html", 1,
            myteam=sorted(myteam_cards, key=lambda t: t["name"].lower()),
+           cards=cards, week=week,
            leaders=leaders, leaders_week=leaders_week,
            description=_home_description(league, front, latest_ctx,
                                          weeks_played_league, week),

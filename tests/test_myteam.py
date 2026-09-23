@@ -146,18 +146,27 @@ def test_the_card_carries_the_team_briefing_not_a_stub(built):
     assert body.count("<dt>") >= 3
 
 
-def test_personalisation_does_not_displace_the_league_wide_hierarchy(built):
-    """The lead story stays first. This supplements editorial judgment; it
-    does not build an algorithmic bubble."""
+def test_personalisation_does_not_displace_the_commissioner(built):
+    """His words come first. This supplements editorial judgment; it does
+    not build an algorithmic bubble.
+
+    What guards that is the HERO, not the briefing. The briefing is the
+    one module in this product that is explicitly not his voice -- its own
+    docstring says it never imitates the Commissioner -- so it sitting
+    below a reader's own team is the ordering the principle wants. The
+    thing that must never be displaced is the issue itself."""
     home = _home(built)
-    lead = home.find('class="card lead"')
+    hero = home.find('class="hero"')
     mine = home.find('class="module myteam"')
-    assert 0 < lead < mine
+    board = home.find('class="module board"')
+    assert 0 < hero < board < mine
+    # and the machine briefing stays below both
+    assert mine < home.find('class="module brief"')
 
 
 def test_every_team_is_still_reachable_without_choosing(built):
     home = _home(built)
-    strip = re.search(r'<p class="teamstrip">.*?</p>', home, re.S).group(0)
+    strip = re.search(r'<p class="teamstrip pick">.*?</p>', home, re.S).group(0)
     assert len(re.findall(r"<a ", strip)) == 12
 
 

@@ -39,11 +39,24 @@ def test_the_draft_page_takes_the_wide_treatment(site_env):
 
 
 def test_prose_pages_keep_the_reading_measure(site_env):
-    """Widening the draft must not widen everything."""
+    """Widening a page must never widen its prose.
+
+    This used to assert that index.html was not `.wide` at all, which was
+    a proxy for the thing that matters. The front page now IS wide,
+    because the board and the standings pair are data and want the room --
+    and its Lowdown excerpt promptly ran the full 1309px box at about 136
+    characters a line, which is the opposite of promoting it.
+
+    So the invariant is stated directly instead: a page may be wide, and
+    every prose block on it is still capped. `.measure` is the mechanism
+    draft.html has used for exactly this all along."""
     db, tmp = site_env
     _publish_minimal(db, tmp, TEST_DISCO, "week-01", "# The Lowdown\n\nWords.\n")
     _build(db, tmp)
-    for rel in ("index.html", "standings/index.html", f"{SEASON}/week-01/index.html"):
+    home = (tmp / "dist" / "disco" / "index.html").read_text(encoding="utf-8")
+    lede = re.search(r'<div class="lede[^"]*"', home)
+    assert lede and "measure" in lede.group(0), lede and lede.group(0)
+    for rel in ("standings/index.html", f"{SEASON}/week-01/index.html"):
         html = (tmp / "dist" / "disco" / rel).read_text(encoding="utf-8")
         # Not "carries no class": `wrapcells` is also opted into through
         # `main_attrs` and changes only `white-space` below 640px. The
@@ -52,6 +65,7 @@ def test_prose_pages_keep_the_reading_measure(site_env):
         assert main and "wide" not in main.group(0), (rel, main and main.group(0))
     css = _css(tmp)
     assert re.search(r"main\s*\{[^}]*max-width:\s*52rem", css)
+    assert re.search(r"\.hero \.lede\.measure\s*\{[^}]*max-width:\s*52rem", css)
 
 
 def test_long_prose_inside_the_wide_page_is_capped(site_env):

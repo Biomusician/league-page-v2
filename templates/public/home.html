@@ -1,8 +1,12 @@
 {% extends "public/base.html" %}
 {% block title %}{{ league.display_name }} — {{ season }}{% endblock %}
+{% block main_attrs %} class="wide"{% endblock %}
 
 {% block content %}
 
+{#  The state line is the frame every number below is read through: which
+    week is finished, which is under way, and how old the data is. It was
+    styled as a footnote. #}
 <p class="freshbar">{{ front.freshness }}</p>
 
 {% if latest %}
@@ -15,24 +19,183 @@
   <p class="kicker meta">{% if latest.headline %}{{ latest.issue_label }} · {% endif %}
     {%- if latest.published_at %}{{ latest.published_at[:10] }}{% endif %}
     {%- if latest.preview %} · <strong>UNPUBLISHED COMMISSIONER PREVIEW</strong>{% endif %}</p>
-  <h1 class="headline" id="lede-hero">{{ latest.headline or latest.issue_label }}</h1>
+  {#  When the Lowdown carries no headline of its own, the h1 is the issue
+      LABEL -- and "Week 02" set at 2.1rem was the biggest text on the page
+      and the least informative thing on it. The label still has to be the
+      h1, because a page has exactly one, so it renders at kicker scale and
+      his own opening paragraph carries the weight instead. #}
+  <h1 class="headline{% if not latest.headline %} labelonly{% endif %}" id="lede-hero"
+    >{{ latest.headline or latest.issue_label }}</h1>
   {% if latest.revisions %}<p class="meta">Updated {{ latest.revisions[-1].at }} · {{ latest.revisions[-1].note }}</p>{% endif %}
   {% if latest.lowdown_excerpt_html %}
-  <div class="lede prose">{{ latest.lowdown_excerpt_html | safe }}</div>
+  <div class="lede prose measure{% if not latest.headline %} carries{% endif %}">{{ latest.lowdown_excerpt_html | safe }}</div>
   {% endif %}
   <a class="cta" href="{{ lroot }}{{ latest.href }}">Read the issue →</a>
 </section>
 {% else %}
 <section class="hero">
   <h1 class="headline">No issue published yet</h1>
-  <p>The {{ season }} season's first issue is in production. The briefing
-  below, the draft board and the archive are live in the meantime.</p>
+  {#  It used to promise "the briefing below", which MIN_ITEMS suppresses
+      on a quiet week, and the draft board, which left the page body when
+      "Go deeper" did. The tail below carries real links; this says only
+      what is actually there. #}
+  <p>The {{ season }} season's first issue is in production. Everything the
+  synced data supports is live in the meantime, linked at the foot of this
+  page.</p>
 </section>
 {% endif %}
 
+{#  THE BOARD — every game, not one of them.
+    The build has always computed all six and the front page used cards[0].
+    A score renders only when the week is COMPLETE; otherwise records, so a
+    team that has not kicked off is never given a 0 against a real number. #}
+{% if cards %}
+<section class="module board" aria-labelledby="board-h">
+  <h2 class="section-label" id="board-h">Week {{ week }} on the board</h2>
+  {#  One link per game, wrapping the whole card. Two links to the same
+      place gave a screen reader twelve entries for six games and a
+      keyboard twelve tab stops for six destinations, and on a phone the
+      second one was hidden, so the records line was not tappable at all.
+      Not an <ol>: the order is editorial prominence, not rank. #}
+  <ul class="games">
+    {% for c in cards %}
+    <li>
+      <a class="game{% if c.prominence == 'FEATURE' %} feature{% endif %}"
+         href="{{ lroot }}matchups/index.html#{{ c.anchor }}">
+        <span class="names">{{ c.names }}</span>
+        {#  Records are as they stood GOING INTO this week, which is right
+            for a preview and misleading beside a final score -- one of the
+            two is out of date the moment the game ends. Once there is a
+            score, the score is the line. #}
+        <span class="line">{% if c.final %}<b>{{ c.score }}</b>{% else %}{{ c.records }}{% endif %}</span>
+        {% if c.tags %}<span class="tags">{% for t in c.tags %}<span class="tag">{{ t }}</span>{% endfor %}</span>{% endif %}
+        <span class="more">{% if c.preview_html %}His preview{% else %}Scout view{% endif %} →</span>
+      </a>
+    </li>
+    {% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+{% if myteam %}
+<section class="module myteam" id="myteam" aria-labelledby="myteam-h">
+  <h2 class="section-label" id="myteam-h">Your week</h2>
+
+  {#  Nothing chosen yet. This is the whole enrolment flow: pick a name.
+      No account, no email, nothing leaves the browser. The picker used to
+      be a 126px <details> three screens down; it is a row of real links to
+      the team pages, so with JavaScript off it is working navigation. #}
+  {#  Twelve names at full size is ~500px of a phone screen spent on a
+      control a reader uses once, sitting above the standings forever for
+      anyone who never picks. It opens on demand instead -- <details>
+      needs no JavaScript, and the names inside are real links to the team
+      pages, so with JS off this is working navigation either way. #}
+  <div data-myteam-empty>
+    <details class="pickbox">
+      <summary>Which team is yours? <span class="meta">(saved in this browser only)</span></summary>
+      <p class="teamstrip pick">
+        {% for t in myteam %}<a href="{{ lroot }}team/{{ t.slug }}/index.html"
+          data-pick-team="{{ t.slug }}">{{ t.name }}</a>{% endfor %}
+      </p>
+      <p class="meta">No account, no email, nothing leaves the browser, and
+        skipping this changes nothing about the rest of the site.</p>
+    </details>
+  </div>
+
+  {% for t in myteam %}
+  <div class="card" data-team="{{ t.slug }}" data-team-name="{{ t.name }}" hidden>
+    <p style="margin:.1rem 0"><strong>{{ t.name }}</strong></p>
+    {% if t.storyline %}<p class="detail">{{ t.storyline }}</p>{% endif %}
+    <dl>
+      {% if t.next %}<div><dt>Next</dt><dd>
+        {%- if t.next.opponent and t.next.opponent.slug %}vs <a href="{{ lroot }}team/{{ t.next.opponent.slug }}/index.html">{{ t.next.opponent.name }}</a>
+        {%- else %}{{ t.next.names }}{% endif %}
+        <span class="meta">{{ t.next.note }} ·
+          <a href="{{ lroot }}matchups/index.html#{{ t.next.anchor }}">on the board &rarr;</a></span></dd></div>{% endif %}
+      {% if t.position %}<div><dt>Where they stand</dt><dd>{{ t.position }}</dd></div>{% endif %}
+      {#  The one fact Sleeper does not push to their phone: what the record
+          would be against the whole league, which is the difference between
+          a good team with a bad schedule and a lucky one. #}
+      {% if t.all_play %}<div><dt>Against everybody</dt><dd>{{ t.all_play }}</dd></div>{% endif %}
+      {% if t.playoff %}<div><dt>Playoff outlook</dt><dd>{{ t.playoff }}</dd></div>{% endif %}
+      {% if t.strength %}<div><dt>Strength</dt><dd>{{ t.strength }}</dd></div>{% endif %}
+      {% if t.weakness %}<div><dt>Concern</dt><dd>{{ t.weakness }}</dd></div>{% endif %}
+      {% if t.key_move %}<div><dt>Recent move</dt><dd>{{ t.key_move }}</dd></div>{% endif %}
+      {% if t.stake %}<div><dt>What Sunday is worth</dt><dd>{{ t.stake.if_win }} with a win,
+        {{ t.stake.if_lose }} with a loss</dd></div>{% endif %}
+    </dl>
+    {% if t.receipt %}
+    <p class="detail"><span class="tag">{{ t.receipt.status }}</span>
+      {% if t.receipt.verbatim %}“{{ t.receipt.quote }}”{% else %}{{ t.receipt.quote }}{% endif %}
+      <span class="meta">{{ t.receipt.status_note }}</span></p>
+    {% endif %}
+    <p><a class="more" href="{{ lroot }}team/{{ t.slug }}/index.html">Your team page →</a></p>
+  </div>
+  {% endfor %}
+
+  <p data-myteam-set hidden><button class="forget" type="button" data-forget-team>Not
+    <span data-myteam-name></span>? Change or forget your team</button></p>
+</section>
+{% endif %}
+
+{#  Numbers and the table read as one row on a wide screen and stack on a
+    phone: both answer "what happened", at different resolutions. #}
+<div class="pair">
+{% if leaders %}
+<section class="module leaders" aria-labelledby="leaders-h">
+  <h2 class="section-label" id="leaders-h">Week {{ leaders_week }} in numbers</h2>
+  <ol class="leaderboard">
+    {% for r in leaders %}
+    <li>
+      <span class="lead-label">{{ r.label }}</span>
+      <span class="lead-value">{{ r.value }}</span>
+      <span class="lead-team">{% if r.slug %}<a href="{{ lroot }}team/{{ r.slug }}/index.html">{{ r.team }}</a>{% else %}{{ r.team }}{% endif %}</span>
+      <span class="meta">{{ r.detail }}</span>
+    </li>
+    {% endfor %}
+  </ol>
+</section>
+{% endif %}
+
+{% if front.show_standings %}
+<section class="module">
+  <h2 class="section-label">Standings</h2>
+  <div class="tablewrap" tabindex="0" role="region" aria-label="{{ league.display_name }} standings">
+  <table>
+    <caption class="meta" style="text-align:left">Top of the table after week {{ front.weeks_played }}</caption>
+    <tr><th scope="col">#</th><th scope="col">Team</th><th scope="col">W</th><th scope="col">L</th><th scope="col">PF</th></tr>
+    {% for t in standings[:5] %}
+    <tr><td>{{ loop.index }}</td><td class="wrap"><a href="{{ lroot }}team/{{ t.slug }}/index.html">{{ t.name }}</a></td><td>{{ t.wins }}</td><td>{{ t.losses }}</td><td>{{ t.pf }}</td></tr>
+    {% endfor %}
+  </table>
+  </div>
+  <p><a href="{{ lroot }}standings/index.html">Full standings →</a></p>
+</section>
+{% elif front.rooms %}
+<section class="module">
+  <h2 class="section-label">Strongest rooms</h2>
+  {#  Why there is no table yet. It was computed, asserted by a test and
+      rendered nowhere, so the reader got the substitute with no account
+      of what it was substituting for. #}
+  {% if front.standings_note %}<p class="meta">{{ front.standings_note }}</p>{% endif %}
+  <p class="meta">Who owns each skill position before a snap is played, ranked
+    against this league's own lineup demand.</p>
+  <div class="rooms">
+    {% for r in front.rooms %}
+    <div class="card">
+      <span class="pos">{{ r.pos }} · #1 of {{ r.n }}</span>
+      <div><a href="{{ lroot }}team/{{ r.slug }}/index.html">{{ r.name }}</a></div>
+    </div>
+    {% endfor %}
+  </div>
+  <p><a href="{{ lroot }}teams/index.html">Compare every roster →</a></p>
+</section>
+{% endif %}
+</div>
+
 {% if front.briefing %}
 <section class="module brief" aria-labelledby="brief-h">
-  <h2 class="section-label" id="brief-h">This week in 30 seconds</h2>
+  <h2 class="section-label" id="brief-h">Also this week</h2>
   {% set lead = front.lead %}
   <div class="card lead">
     <span class="label">{{ lead.label }}</span>
@@ -57,144 +220,25 @@
 </section>
 {% endif %}
 
-{% if leaders %}
-<section class="module leaders" aria-labelledby="leaders-h">
-  <h2 class="section-label" id="leaders-h">Week {{ leaders_week }} in numbers</h2>
-  <ol class="leaderboard">
-    {% for r in leaders %}
-    <li>
-      <span class="lead-label">{{ r.label }}</span>
-      <span class="lead-value">{{ r.value }}</span>
-      <span class="lead-team">{% if r.slug %}<a href="{{ lroot }}team/{{ r.slug }}/index.html">{{ r.team }}</a>{% else %}{{ r.team }}{% endif %}</span>
-      <span class="meta">{{ r.detail }}</span>
-    </li>
-    {% endfor %}
-  </ol>
-</section>
-{% endif %}
-
-{% if myteam %}
-<section class="module myteam" id="myteam" aria-labelledby="myteam-h">
-  <h2 class="section-label" id="myteam-h">Your week</h2>
-
-  {#  Nothing chosen yet. This is the whole enrolment flow: pick a name.
-      No account, no email, nothing leaves the browser. #}
-  <div data-myteam-empty>
-    <details id="myteam-choose">
-      <summary>Which team is yours? <span class="meta">(saved in this browser only)</span></summary>
-      <ul class="pick">
-        {% for t in myteam %}
-        <li><button type="button" data-pick-team="{{ t.slug }}">{{ t.name }}</button></li>
-        {% endfor %}
-      </ul>
-      <p class="meta">Stored in this browser with no account and no tracking.
-      You can clear it here at any time, and skipping this changes nothing
-      about the rest of the site.</p>
-    </details>
-  </div>
-
-  {% for t in myteam %}
-  <div class="card" data-team="{{ t.slug }}" data-team-name="{{ t.name }}" hidden>
-    <p style="margin:.1rem 0"><strong>{{ t.name }}</strong></p>
-    {% if t.storyline %}<p class="detail">{{ t.storyline }}</p>{% endif %}
-    <dl>
-      {% if t.next %}<div><dt>Next</dt><dd>
-        {%- if t.next.opponent and t.next.opponent.slug %}vs <a href="{{ lroot }}team/{{ t.next.opponent.slug }}/index.html">{{ t.next.opponent.name }}</a>
-        {%- else %}{{ t.next.names }}{% endif %}
-        <span class="meta">{{ t.next.note }} ·
-          <a href="{{ lroot }}matchups/index.html#{{ t.next.anchor }}">on the board &rarr;</a></span></dd></div>{% endif %}
-      {% if t.position %}<div><dt>Where they stand</dt><dd>{{ t.position }}</dd></div>{% endif %}
-      {% if t.playoff %}<div><dt>Playoff outlook</dt><dd>{{ t.playoff }}</dd></div>{% endif %}
-      {% if t.strength %}<div><dt>Strength</dt><dd>{{ t.strength }}</dd></div>{% endif %}
-      {% if t.weakness %}<div><dt>Concern</dt><dd>{{ t.weakness }}</dd></div>{% endif %}
-      {% if t.key_move %}<div><dt>Recent move</dt><dd>{{ t.key_move }}</dd></div>{% endif %}
-      {% if t.stake %}<div><dt>What Sunday is worth</dt><dd>{{ t.stake.if_win }} with a win,
-        {{ t.stake.if_lose }} with a loss</dd></div>{% endif %}
-    </dl>
-    {% if t.receipt %}
-    <p class="detail"><span class="tag">{{ t.receipt.status }}</span>
-      {% if t.receipt.verbatim %}“{{ t.receipt.quote }}”{% else %}{{ t.receipt.quote }}{% endif %}
-      <span class="meta">{{ t.receipt.status_note }}</span></p>
-    {% endif %}
-    <p><a class="more" href="{{ lroot }}team/{{ t.slug }}/index.html">Your team page →</a></p>
-  </div>
-  {% endfor %}
-
-  <p data-myteam-set hidden><button class="forget" type="button" data-forget-team>Not
-    <span data-myteam-name></span>? Change or forget your team</button></p>
-</section>
-{% endif %}
-
-{% if front.teams %}
-<section class="module" aria-labelledby="yourteam-h">
-  <h2 class="section-label" id="yourteam-h">Every team</h2>
-  <p class="meta">Every team's own briefing: where they stand, what changed,
-    what the room is short of, and the last time the newsletter mentioned them.</p>
-  <p class="teamstrip">
-    {% for t in front.teams %}<a href="{{ lroot }}team/{{ t.slug }}/index.html">{{ t.name }}</a>{% endfor %}
+{#  What was six link lists duplicating the nav directly above them. #}
+<section class="module tail">
+  {% if latest and latest.section_titles %}
+  <p class="deeper"><span class="meta">In this issue:</span>
+    {% for s in latest.section_titles %}<a href="{{ lroot }}{{ latest.href }}#{{ s.anchor }}">{{ s.title }}</a>{% endfor %}
   </p>
-</section>
-{% endif %}
-
-{% if front.show_standings %}
-<section class="module">
-  <h2 class="section-label">Standings</h2>
-  <div class="tablewrap" tabindex="0" role="region" aria-label="{{ league.display_name }} standings">
-  <table>
-    <caption class="meta" style="text-align:left">Top of the table after week {{ front.weeks_played }}</caption>
-    <tr><th scope="col">#</th><th scope="col">Team</th><th scope="col">W</th><th scope="col">L</th><th scope="col">PF</th></tr>
-    {% for t in standings[:5] %}
-    <tr><td>{{ loop.index }}</td><td class="wrap">{{ t.name }}</td><td>{{ t.wins }}</td><td>{{ t.losses }}</td><td>{{ t.pf }}</td></tr>
-    {% endfor %}
-  </table>
-  </div>
-  <p><a href="{{ lroot }}standings/index.html">Full standings →</a></p>
-</section>
-{% elif front.rooms %}
-<section class="module">
-  <h2 class="section-label">Strongest rooms</h2>
-  <p class="meta">Who owns each skill position before a snap is played, ranked
-    against this league's own lineup demand.</p>
-  <div class="rooms">
-    {% for r in front.rooms %}
-    <div class="card">
-      <span class="pos">{{ r.pos }} · #1 of {{ r.n }}</span>
-      <div><a href="{{ lroot }}team/{{ r.slug }}/index.html">{{ r.name }}</a></div>
-    </div>
-    {% endfor %}
-  </div>
-  <p><a href="{{ lroot }}teams/index.html">Compare every roster →</a></p>
-</section>
-{% endif %}
-
-{% if latest and latest.section_titles %}
-<section class="module">
-  <h2 class="section-label">In this issue</h2>
-  <ul>
-    {% for s in latest.section_titles %}
-    <li><a href="{{ lroot }}{{ latest.href }}#{{ s.anchor }}">{{ s.title }}</a></li>
-    {% endfor %}
-  </ul>
-</section>
-{% endif %}
-
-<section class="module">
-  <h2 class="section-label">Go deeper</h2>
-  <p class="deeper">
-    <a href="{{ lroot }}matchups/index.html">Common Tactical Picture</a>
+  {% endif %}
+  {#  Skipping the newest one: it is the hero, four inches up. #}
+  {#  Peer and Near-Peer left the page body when "Go deeper" went, and
+      the rankings are too much of this paper's identity to be nav-only. #}
+  <p class="deeper"><span class="meta">The data pages:</span>
     <a href="{{ lroot }}power/index.html">Peer and Near-Peer</a>
-    <a href="{{ lroot }}transactions/index.html">Force Flow</a>
+    <a href="{{ lroot }}matchups/index.html">Common Tactical Picture</a>
+    <a href="{{ lroot }}standings/index.html">Standings</a>
     <a href="{{ lroot }}draft/index.html">Draft board</a>
-    <a href="{{ lroot }}teams/index.html">Teams</a>
-    <a href="{{ lroot }}black-box/index.html">Black Box</a>
   </p>
-</section>
-
-<section class="module">
-  <h2 class="section-label">Archive</h2>
-  <ul>
-    {% for p in published[:6] %}<li><a href="{{ lroot }}{{ p.href }}">{{ p.season }} · {{ p.issue_label }}</a></li>{% endfor %}
-  </ul>
-  <p><a href="{{ lroot }}archive/index.html">Complete archive →</a></p>
+  <p class="deeper"><span class="meta">Going back:</span>
+    {% for p in published[1:4] %}<a href="{{ lroot }}{{ p.href }}">{{ p.season }} · {{ p.issue_label }}</a>{% endfor %}
+    <a href="{{ lroot }}archive/index.html">Every issue since 2019 →</a>
+  </p>
 </section>
 {% endblock %}

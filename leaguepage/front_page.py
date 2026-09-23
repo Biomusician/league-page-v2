@@ -39,7 +39,7 @@ STATE_LABELS = {
 
 # How many stories the front page will carry. Below the floor the briefing
 # is suppressed entirely rather than shown half-empty.
-MAX_ITEMS = 5
+MAX_ITEMS = 3
 MIN_ITEMS = 2
 OPENING_WEEKS = 3          # before this the table means very little
 PLAYOFF_RACE_WINDOW = 4    # weeks before the playoffs when leverage leads
@@ -87,28 +87,6 @@ def _item(kind, label, headline, detail, href, *, weight, tags=(), cta=None):
     return {"kind": kind, "label": label, "headline": headline, "detail": detail,
             "href": href, "weight": weight, "tags": list(tags),
             "cta": cta or "More"}
-
-
-def _game_of_the_week(ctx) -> list[dict]:
-    cards = ctx.get("cards") or []
-    if not cards:
-        return []
-    top = cards[0]
-    state = ctx["state"]
-    if state == PRESEASON:
-        detail = "Week 1 opener — the first read on both rosters."
-    elif top.get("score") and top.get("final"):
-        detail = f"Final: {top['score']}."
-    elif top.get("score"):
-        detail = f"In progress: {top['score']}."
-    else:
-        detail = f"{top['records']} going in."
-    return [_item(
-        "game", "Game of the Week", top["names"], detail,
-        f"matchups/index.html#{top['anchor']}",
-        weight=88 if state != PRESEASON else 84,
-        tags=top.get("tags") or [],
-        cta="Common Tactical Picture")]
 
 
 def _biggest_move(ctx) -> list[dict]:
@@ -254,7 +232,7 @@ def _receipt(ctx) -> list[dict]:
         weight=r.get("weight", 78), tags=[r["status"]], cta=r.get("cta", "The issue"))]
 
 
-BUILDERS = (_playoff_leverage, _game_of_the_week, _biggest_move,
+BUILDERS = (_playoff_leverage, _biggest_move,
             _standings_movement, _receipt, _consensus_defiance,
             _team_to_watch, _form_stories)
 
@@ -308,8 +286,11 @@ def build(ctx: dict) -> dict:
         "state_label": STATE_LABELS[state],
         "freshness": freshness_line(state, weeks_played, week, ctx.get("last_sync"),
                                     ctx.get("in_progress_week")),
+        # The briefing and its lead stand or fall together. Returning a
+        # lead while suppressing the briefing left the page's own social
+        # description quoting a story the page had decided not to run.
         "briefing": items if len(items) >= MIN_ITEMS else [],
-        "lead": items[0] if items else None,
+        "lead": items[0] if len(items) >= MIN_ITEMS else None,
         "secondary": items[1:] if len(items) >= MIN_ITEMS else [],
         "show_standings": show_standings,
         "standings_note": (None if show_standings else

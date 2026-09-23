@@ -155,5 +155,7 @@ def test_the_module_reaches_the_front_page(tmp_path, monkeypatch):
     home = (tmp_path / "dist" / "disco" / "index.html").read_text(encoding="utf-8")
     assert "Week 5 in numbers" in home
     assert "Highest score" in home
-    # and it does not push the editorial lead off the top
-    assert home.find('class="card lead"') < home.find('class="module leaders"')
+    # and it does not push the issue off the top. The comparison used to
+    # be against the briefing's lead card; the briefing is machine copy
+    # and now sits below this, so the thing being protected is the hero.
+    assert 0 < home.find('class="hero"') < home.find('class="module leaders"')

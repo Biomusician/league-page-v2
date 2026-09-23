@@ -49,24 +49,12 @@
     return all.indexOf(slug) >= 0 ? slug : null;
   }
 
-  /* Once a reader has told us which team is theirs, their team is the most
-   * relevant thing on the page and it was sitting at 46% of the scroll
-   * depth -- below the league-wide summary, below the standings. Move it
-   * up to just under the lede.
-   *
-   * Only once chosen. A first-time reader gets the newspaper in the order
-   * the Commissioner wrote it, not a team-picker above the news. */
-  function promote() {
-    var card = document.getElementById("myteam");
-    var main = card && card.closest("main");
-    if (!card || !main) return;
-    var first = main.querySelector("section.module:not(.myteam)");
-    if (first && first !== card.nextElementSibling) main.insertBefore(card, first);
-  }
-
+  /* The band used to live near the bottom of the source and get moved up
+   * here after load, which meant the page visibly reflowed under the
+   * reader every time. It is now written in position by the build, so
+   * this only has to reveal the right card. */
   function apply(slug) {
     var chosen = known(slug);
-    if (chosen) promote();
     each("[data-team]", function (el) { el.hidden = el.getAttribute("data-team") !== chosen; });
     each("[data-myteam-empty]", function (el) { el.hidden = !!chosen; });
     each("[data-myteam-set]", function (el) { el.hidden = !chosen; });
@@ -88,19 +76,24 @@
   document.addEventListener("click", function (ev) {
     var pick = ev.target.closest("[data-pick-team]");
     if (pick) {
+      // A modified click means "open this team page", which is what the
+      // href says. Only a plain click means "this one is mine".
+      if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey || ev.button) return;
       ev.preventDefault();
       write(pick.getAttribute("data-pick-team"));
       apply(read());
-      var card = document.getElementById("myteam");
-      if (card) card.scrollIntoView({ block: "nearest" });
+      // The element that was just activated is inside the block this
+      // hides, so focus fell to <body> and the next Tab restarted at the
+      // top of the document with nothing announced. Move it to the card
+      // that replaced it.
+      var card = document.querySelector('[data-team]:not([hidden])');
+      if (card) { card.setAttribute("tabindex", "-1"); card.focus(); }
       return;
     }
     if (ev.target.closest("[data-forget-team]")) {
       ev.preventDefault();
       write(null);
       apply(null);
-      var chooser = document.getElementById("myteam-choose");
-      if (chooser) chooser.open = true;
     }
   });
 
