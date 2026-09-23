@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import re
 
+from fixtures import real_pages
 from test_site_build import _build, site_env  # noqa: F401  (fixture import)
 
 H_RE = re.compile(r"<h([1-6])[ >]")
@@ -43,7 +44,7 @@ def _built(site_env):
     db, tmp = site_env
     _build(db, tmp)
     dist = tmp / "dist"
-    return dist, sorted(dist.rglob("*.html"))
+    return dist, real_pages(dist)
 
 
 def test_every_page_has_exactly_one_h1(site_env):

@@ -16,6 +16,8 @@ from leaguepage.config import SITE_URL, get_league
 from leaguepage.site_build import build_site
 from leaguepage.storage import Storage
 
+from fixtures import real_pages
+
 from season import populate_season
 
 DISCO = get_league("disco")
@@ -59,7 +61,7 @@ def _main(path):
 def test_no_page_is_a_dead_end(built):
     """An item without somewhere to go is a fact, not a story, and a page
     without somewhere to go is where the reader closes the tab."""
-    dead = [str(p.relative_to(built)) for p in sorted(built.rglob("*.html"))
+    dead = [str(p.relative_to(built)) for p in real_pages(built)
             if p.name != "index.html" or p.parent != built
             if not re.search(r"<a\s[^>]*href=", _main(p))]
     assert dead == [], dead
@@ -75,7 +77,7 @@ def test_team_names_link_to_team_pages_on_the_data_routes(built):
 
 
 def test_every_page_carries_a_description_and_a_canonical(built):
-    for page in sorted(built.rglob("*.html")):
+    for page in real_pages(built):
         body = page.read_text(encoding="utf-8")
         rel = page.relative_to(built)
         assert '<meta name="description"' in body, rel
@@ -88,7 +90,7 @@ def test_descriptions_are_specific_to_the_page(built):
     """A preview card that says the same thing on every page is the bare
     URL with extra steps."""
     seen = {}
-    for page in sorted(built.rglob("*.html")):
+    for page in real_pages(built):
         body = page.read_text(encoding="utf-8")
         m = re.search(r'<meta name="description" content="([^"]*)"', body)
         assert m, page
@@ -122,12 +124,27 @@ def test_preseason_publishes_no_standings_order(tmp_path, monkeypatch):
 
 
 def test_archive_issues_link_to_their_neighbours(built):
-    a = _main(built / "disco" / "archive" / "a1" / "index.html")
-    b = _main(built / "disco" / "archive" / "a2" / "index.html")
-    assert "a2/index.html" in a, "no link forward from the first issue"
-    assert "a1/index.html" in b, "no link back from the second issue"
+    issues = sorted((built / "disco" / "archive" / "issue").iterdir())
+    assert len(issues) >= 2, issues
+    a, b = (_main(d / "index.html") for d in issues[:2])
+    assert f"{issues[1].name}/index.html" in a, "no link forward from the first issue"
+    assert f"{issues[0].name}/index.html" in b, "no link back from the second issue"
     for main in (a, b):
         assert "All issues" in main
+
+
+def test_the_old_archive_address_still_reaches_its_issue(built):
+    """Those links are in a group chat. The ids moved; the links must not."""
+    stubs = sorted((built / "disco" / "archive").glob("a*/index.html"))
+    assert stubs, "no forwarding address was written"
+    for stub in stubs:
+        body = stub.read_text(encoding="utf-8")
+        m = re.search(r'url=(\.\./issue/[a-z0-9-]+/)', body)
+        assert m, body[:200]
+        assert (stub.parent / m.group(1)).resolve().joinpath("index.html").exists()
+        # A stub carries no archive prose, which is what keeps it outside
+        # the verbatim exemption in the privacy audit.
+        assert "noindex" in body
 
 
 def test_sortable_headers_keep_their_column_semantics():

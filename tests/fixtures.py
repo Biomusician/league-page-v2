@@ -209,3 +209,14 @@ def approve(storage, *, league_slug: str, season: str, issue_key: str,
                                       module_key, kinds.get(module_key, "section"),
                                       week, base_dir=base_dir),
         **extra)
+
+
+def real_pages(dist) -> list:
+    """Every built page a reader can land on and read.
+
+    The archive's old /archive/a<id>/ addresses are kept as redirect stubs,
+    because those links are in a group chat and the ids moved. A stub is a
+    forwarding address, not a page: it has no nav, no h1 and no description,
+    and the "every page must..." contracts are about pages."""
+    return [p for p in sorted(dist.rglob("*.html"))
+            if 'http-equiv="refresh"' not in p.read_text(encoding="utf-8")]

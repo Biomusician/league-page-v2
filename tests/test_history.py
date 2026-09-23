@@ -113,13 +113,14 @@ def test_an_archive_callback_quotes_prose_and_links_to_the_issue(env):
     items = history.matchup_history(
         env, LEAGUE, "2026", 2, _matchup(),
         {"callbacks": [{"issue_id": issue["issue_id"], "title": "Disco 13",
+                        "source_path": "archive/disco/13.md",
                         "season": "2021", "week": 13, "matched_term": "Team 1",
                         "strength": "strong", "date_unreliable": False,
                         "snippet": TABLE}]},
         NAMES)
     assert len(items) == 1
     assert items[0]["kind"] == "From the archive"
-    assert items[0]["href"] == f"archive/a{issue['issue_id']}/index.html"
+    assert items[0]["href"] == "archive/issue/disco-13/index.html"
     assert "Disco 13" in items[0]["source"] and "2021" in items[0]["source"]
     assert "Round 14" not in items[0]["text"]      # the FTS snippet was rejected
 
@@ -129,6 +130,7 @@ def test_a_private_handle_never_leaves_the_archive(env):
     items = history.matchup_history(
         env, LEAGUE, "2026", 2, _matchup(),
         {"callbacks": [{"issue_id": issue["issue_id"], "title": "Disco 13",
+                        "source_path": "archive/disco/13.md",
                         "season": "2021", "week": 13, "matched_term": "Team 1",
                         "strength": "strong", "date_unreliable": False,
                         "snippet": ""}]},
@@ -141,6 +143,7 @@ def test_undated_archive_issues_are_not_quoted(env):
     items = history.matchup_history(
         env, LEAGUE, "2026", 2, _matchup(),
         {"callbacks": [{"issue_id": issue["issue_id"], "title": "Disco 13",
+                        "source_path": "archive/disco/13.md",
                         "season": "2021", "week": 13, "matched_term": "Team 1",
                         "strength": "strong", "date_unreliable": True,
                         "snippet": PROSE}]},
@@ -154,6 +157,7 @@ def test_history_is_capped_at_two_items(env):
     items = history.matchup_history(
         env, LEAGUE, "2026", 2, m,
         {"callbacks": [{"issue_id": issue["issue_id"], "title": "Disco 13",
+                        "source_path": "archive/disco/13.md",
                         "season": "2021", "week": 13, "matched_term": "Team 1",
                         "strength": "strong", "date_unreliable": False,
                         "snippet": PROSE}]},
@@ -167,6 +171,7 @@ def test_a_callback_used_recently_steps_aside(env):
     issue = env.list_archive_issues("disco")[0]
     m = _matchup(meetings=[{"week": 1, "points": {1: 110.2, 2: 99.0}, "winner": 1}])
     memory = {"callbacks": [{"issue_id": issue["issue_id"], "title": "Disco 13",
+                        "source_path": "archive/disco/13.md",
                              "season": "2021", "week": 13, "matched_term": "Team 1",
                              "strength": "strong", "date_unreliable": False,
                              "snippet": PROSE}]}

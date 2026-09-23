@@ -193,8 +193,11 @@ def test_historical_archive_issue_renders_verbatim_without_metadata(site_env):
     # The index groups by season and labels each issue by its week; the
     # filed title only shows when it says something the label does not.
     assert "2021" in archive and "Week 4" in archive
-    assert re.search(r'href="[^"]*archive/a\d+/index\.html"', archive)
-    issue_pages = list((tmp / "dist" / "disco" / "archive").rglob("a*/index.html"))
+    # Keyed on the source path, not the autoincrement issue_id: the id is
+    # reassigned whenever the index is rebuilt, which moved 45 of the 55
+    # live archive links to a different newsletter.
+    assert re.search(r'href="[^"]*archive/issue/[a-z0-9-]+/index\.html"', archive)
+    issue_pages = list((tmp / "dist" / "disco" / "archive" / "issue").rglob("*/index.html"))
     assert issue_pages
     page = issue_pages[0].read_text(encoding="utf-8")
     assert "Imported Historical Issue" in page

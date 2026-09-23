@@ -97,7 +97,10 @@ def test_every_row_names_the_issue_it_came_from(tmp_path):
         _issue(s, issue_id_hint=1, season="2021", week=3, body=LEDGER)
         rows = season_ledger(s, DISCO)
     for r in rows:
-        assert r["issue_id"] and r["href"] == f"archive/a{r['issue_id']}/index.html"
+        # Keyed on the source path, not the autoincrement id: the id moves
+        # when the index is rebuilt and the shared link stops resolving.
+        assert r["issue_id"]
+        assert r["href"] == "archive/issue/disco-2021-week-03/index.html"
 
 
 def test_a_ledger_carried_forward_reports_a_season_with_no_issue(tmp_path):

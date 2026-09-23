@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import re
 
+from leaguepage import archive
 from leaguepage.config import League
 from leaguepage.editorial import confirmed_aliases
 from leaguepage.privacy import handle_re
@@ -94,7 +95,7 @@ def season_ledger(storage: Storage, league: League) -> list[dict]:
             "last_place": loser,
             "issue_id": src["issue_id"],
             "issue_title": src.get("title") or "archive issue",
-            "href": f"archive/a{src['issue_id']}/index.html",
+            "href": archive.permalink_href(src.get("source_path") or ""),
         })
     return out
 

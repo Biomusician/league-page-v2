@@ -69,6 +69,7 @@ def retrieve_callbacks(
                                             evidence.archive_ref(h["issue_id"]))
                 hits.append({
                     "issue_id": h["issue_id"],
+                    "source_path": issue.get("source_path") or "",
                     "title": h["title"],
                     "source_league": h["league_slug"],
                     "season": h["season"],

@@ -17,7 +17,7 @@
       <th scope="row">{{ r.season }}</th>
       <td>{% if r.champion_slug %}<a href="{{ lroot }}team/{{ r.champion_slug }}/index.html">{{ r.champion }}</a>{% else %}{{ r.champion }}{% endif %}</td>
       <td>{% if r.last_place_slug %}<a href="{{ lroot }}team/{{ r.last_place_slug }}/index.html">{{ r.last_place }}</a>{% else %}{{ r.last_place }}{% endif %}</td>
-      <td class="wrap"><a href="{{ lroot }}archive/a{{ r.issue_id }}/index.html">{{ r.issue_title }}</a></td>
+      <td class="wrap"><a href="{{ lroot }}{{ r.href }}">{{ r.issue_title }}</a></td>
     </tr>
     {% endfor %}
   </table>
@@ -89,7 +89,7 @@
   {% for season_label, items in group.seasons %}
   <h3>{{ season_label }}</h3>
   <ul>
-    {% for it in items %}<li><a href="{{ lroot }}archive/a{{ it.issue_id }}/index.html">{{ it.label }}</a>{% if it.title_differs %}
+    {% for it in items %}<li><a href="{{ lroot }}{{ it.permalink }}">{{ it.label }}</a>{% if it.title_differs %}
       <span class="meta">filed as &ldquo;{{ it.title }}&rdquo;</span>{% endif %}</li>{% endfor %}
   </ul>
   {% endfor %}

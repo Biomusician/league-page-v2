@@ -769,7 +769,7 @@ class Storage:
     def search_archive(self, query: str, limit: int = 20) -> list[dict]:
         """Full-text search across imported newsletters. Returns snippets."""
         rows = self._conn.execute(
-            "SELECT a.issue_id, a.league_slug, a.season, a.week, a.title, "
+            "SELECT a.issue_id, a.league_slug, a.season, a.week, a.title, a.source_path, "
             "snippet(archive_fts, 1, '[', ']', ' … ', 20) AS snippet "
             "FROM archive_fts JOIN archive_issues a ON a.issue_id = archive_fts.rowid "
             "WHERE archive_fts MATCH ? ORDER BY rank LIMIT ?",

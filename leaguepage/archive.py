@@ -32,6 +32,31 @@ from leaguepage.storage import Storage
 _FRONTMATTER_RE = re.compile(r"\A---\s*\n(.*?)\n---\s*\n", re.DOTALL)
 _SEASON_RE = re.compile(r"\b(20\d\d)\b")
 _WEEK_RE = re.compile(r"week[\s_-]*(\d{1,2})", re.IGNORECASE)
+_NOT_SLUG_RE = re.compile(r"[^a-z0-9]+")
+
+
+def permalink(source_path: str) -> str:
+    """The published URL segment for one archived issue.
+
+    These pages used to live at archive/a<issue_id>/, where issue_id is a
+    SQLite autoincrement. `data/` is gitignored and a resync is cheap, so
+    the ids get reassigned on any rebuild: re-importing today moves 45 of
+    the 55 issues, which means a link somebody shared in the group chat
+    opens a different newsletter. The repo-relative path is the identity
+    the importer already keys on, it is in git, and it makes a readable
+    URL, so it is what the URL is built from.
+
+    The pages sit under archive/issue/ because the privacy audit exempts
+    imported newsletters from the handle scan -- they are republished
+    verbatim -- and that exemption has to name a path segment it cannot
+    match by accident. It used to test for "/archive/a".
+    """
+    stem = source_path.replace("\\", "/").removeprefix("archive/").removesuffix(".md")
+    return _NOT_SLUG_RE.sub("-", stem.lower()).strip("-")
+
+
+def permalink_href(source_path: str) -> str:
+    return f"archive/issue/{permalink(source_path)}/index.html"
 
 
 def parse_frontmatter(text: str) -> tuple[dict[str, str], str]:
