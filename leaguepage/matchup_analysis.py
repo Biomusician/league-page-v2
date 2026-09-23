@@ -210,21 +210,29 @@ def derived_records(storage: Storage, league_id: str,
     for week in played:
         rows = [r for r in storage.get_matchups(league_id, week)
                 if r.get("matchup_id") is not None]
-        if median and rows:
-            # Sleeper's own week-1 Disco median, 136.49, is the mean of the
-            # 6th and 7th of twelve scores, and crediting it reproduces all
-            # twelve of its records exactly. The rosters it takes the median
-            # over are the ones with a game that week, which is the same set
-            # the pairs come from.
-            line = statistics.median(float(r.get("points") or 0) for r in rows)
-            for r in rows:
-                rec = out.setdefault(r["roster_id"], dict(blank))
-                pts = float(r.get("points") or 0)
-                key = "wins" if pts > line else "losses" if pts < line else "ties"
-                rec[key] += 1
         by_mid: dict[int, list[dict]] = defaultdict(list)
         for r in rows:
             by_mid[r["matchup_id"]].append(r)
+        if median:
+            # The median is over the rosters that played a game, and only
+            # those rosters get a result from it -- the same rule the pairs
+            # follow, so an unpaired roster's record still does not move.
+            # Sleeper's own week-1 Disco line, 136.49, is the mean of the
+            # 6th and 7th of twelve scores, and crediting it reproduces all
+            # twelve of its records exactly. Whether Sleeper would also give
+            # an unpaired roster a median game is not something this data
+            # can answer: both leagues pair every roster every week.
+            played_rows = [r for pair in by_mid.values() if len(pair) == 2
+                           for r in pair]
+            if played_rows:
+                line = statistics.median(float(r.get("points") or 0)
+                                         for r in played_rows)
+                for r in played_rows:
+                    rec = out.setdefault(r["roster_id"], dict(blank))
+                    pts = float(r.get("points") or 0)
+                    key = ("wins" if pts > line
+                           else "losses" if pts < line else "ties")
+                    rec[key] += 1
         for pair in by_mid.values():
             if len(pair) == 1:
                 rec = out.setdefault(pair[0]["roster_id"], dict(blank))

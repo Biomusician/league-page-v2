@@ -305,3 +305,27 @@ def test_credit_median_game_does_nothing_to_a_league_without_one():
     assert wins == {1: 5, 2: 5}
     credit_median_game(wins, {}, True)          # a week nobody played
     assert wins == {1: 5, 2: 5}
+
+
+def test_an_unpaired_roster_gets_no_median_result_either(storage):
+    """A roster Sleeper returns without an opponent has real points and no
+    result, and the median follows the same rule the pairs do. It is also
+    kept out of the line itself, so a bye week cannot drag the median the
+    other eight teams are measured against."""
+    populate_league(storage, teams=4, rounds=3, picks="complete", median_game=True)
+    rows = [
+        {"roster_id": 1, "matchup_id": 1, "points": 120.0, "starters": [], "players_points": {}},
+        {"roster_id": 2, "matchup_id": 1, "points": 80.0, "starters": [], "players_points": {}},
+        # roster 3 has a matchup_id nobody else shares: a game with no opponent
+        {"roster_id": 3, "matchup_id": 9, "points": 500.0, "starters": [], "players_points": {}},
+    ]
+    storage.save_matchups(TEST_LEAGUE.league_id, 1, rows)
+    got = derived_records(storage, TEST_LEAGUE.league_id, 1)
+
+    assert got[3] == {"wins": 0, "losses": 0, "ties": 0, "fpts": 500.0, "pa": 0.0}
+    # the line is 100.0, the median of the pair alone -- not 120.0, which is
+    # what a 500-point unpaired roster would have made it
+    assert (got[1]["wins"], got[1]["losses"]) == (2, 0)
+    assert (got[2]["wins"], got[2]["losses"]) == (0, 2)
+    # roster 4 never appears in the week at all
+    assert got[4] == {"wins": 0, "losses": 0, "ties": 0, "fpts": 0.0, "pa": 0.0}
