@@ -126,3 +126,34 @@ def test_prominence_distribution_scales_with_league_size(storage):
     assert levels.count("FEATURE") == 1
     assert levels.count("MAJOR") == 2
     assert len(levels) == 6  # 12-team league: six matchups, no crash
+
+
+OTHER_LEAGUE_COALITIONS = {
+    "identities": {}, "coalitions": [
+        {"key": "fra-uk", "name": "FRA/UK", "members": ["FRA", "UK"], "tags": ["Rafale"],
+         "roster_mapping": {"league": "someotherleague", "roster_id": 1,
+                            "status": "confirmed"}},
+        {"key": "jpn-swe", "name": "JPN/SWE", "members": ["JPN", "SWE"], "tags": ["Gripen"],
+         "roster_mapping": {"league": "someotherleague", "roster_id": 2,
+                            "status": "confirmed"}},
+    ],
+    "relationships": [
+        {"between": ["fra-uk", "jpn-swe"], "type": "Coalition Rivalry", "status": "confirmed"},
+    ],
+}
+
+
+def test_a_rivalry_belongs_to_the_league_it_was_confirmed_in(storage):
+    """A roster id is just a number until a league is attached to it. The
+    one confirmed relationship in editorial/ is between two Surfeit rosters,
+    8 and 7 -- and Disco pairs its own rosters 7 and 8 in weeks 2 and 13, so
+    the Disco week-2 Command Brief told the author those two managers were
+    in a confirmed rivalry and scored the game MAJOR on the strength of it.
+    """
+    a = _week(storage)
+    m = next(x for x in a["matchups"] if x["teams"][0]["roster_id"] == 1)  # 1 vs 2
+    sv = story_value(m, coalitions=OTHER_LEAGUE_COALITIONS)
+    labels = [c["label"] for c in sv["components"]]
+    assert not any("rivalry" in l for l in labels), labels
+    assert not any("coalition" in l for l in labels), labels
+    assert "Rivalry" not in classify(m, competitive_importance(m, a), sv, a)

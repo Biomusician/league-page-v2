@@ -117,11 +117,20 @@ def story_value(
                 comps.append({"label": f"confirmed coalition team in matchup: {c['name']}",
                               "points": weights["coalition"],
                               "evidence": [f"editorial:coalition:{c['key']}"]})
+        # Same league guard as the membership loop above. Without it a
+        # roster id is just a number: both sides of the one confirmed
+        # relationship in the file are Surfeit rosters 8 and 7, and Disco
+        # pairs its own rosters 7 and 8 in weeks 2 and 13 -- so the week-2
+        # Command Brief told the author that Goff'n with the Boys and
+        # Boutte QBs were in a confirmed rivalry, and scored the game MAJOR
+        # on the strength of it. An invented feud between two real people
+        # is the worst thing this paper can print.
+        mapped = {c["key"]: c["roster_mapping"].get("roster_id")
+                  for c in confirmed_coalition_mappings(coalitions)
+                  if c["roster_mapping"].get("league") == matchup["league"]}
         for rel in coalitions.get("relationships", []):
             if rel.get("status") != "confirmed":
                 continue
-            mapped = {c["key"]: c["roster_mapping"].get("roster_id")
-                      for c in confirmed_coalition_mappings(coalitions)}
             sides = [mapped.get(k) for k in rel.get("between", [])]
             if all(s in roster_ids for s in sides if s is not None) and len([s for s in sides if s]) == 2:
                 comps.append({"label": f"confirmed rivalry: {' vs '.join(rel['between'])} ({rel['type']})",
