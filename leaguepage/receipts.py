@@ -59,7 +59,53 @@ _SPECIAL_TEAMS_CLAIM_RE = re.compile(
 _ST_MARKET_RE = re.compile(r"premium|reach|early|tax", re.I)
 _POS_CANON = {"quarterback": "QB", "running back": "RB",
               "wide receiver": "WR", "tight end": "TE"}
-_SENTENCE_RE = re.compile(r"[^.!?]*[.!?]")
+# A terminator inside a quotation or a bracket does not end the sentence.
+# The rule used to be [^.!?]*[.!?], which stops at the first one it sees
+# wherever it sits, so a quoted exclamation or a parenthetical aside cut the
+# sentence in half and the half shipped as a verbatim quote: a Surfeit team
+# page published "...and Mike Evans (year 13!" as what the issue said about
+# that team. 178 of 3,795 sentences across the published issues and the 55
+# archive files came out unbalanced that way.
+_TERMINATORS = ".!?"
+_OPEN_BRACKETS = "(["
+_CLOSE_BRACKETS = ")]"
+# A run this long with a bracket or quote still open is a typo in the source
+# -- "(24.7))", an opening "(50/50" that never closes -- not a long aside.
+# Break at the next terminator rather than swallowing the rest of the issue.
+_MAX_SUSPENDED = 400
+
+
+def _split_sentences(flat: str) -> list[str]:
+    """Sentences, splitting only on terminators at depth zero and unquoted.
+
+    Like the expression it replaces, a run must END in a terminator: an
+    unpunctuated tail is a fragment, and this module only ever quotes.
+    """
+    out: list[str] = []
+    start = depth = curly = 0
+    in_straight = False
+    for i, ch in enumerate(flat):
+        if ch in _OPEN_BRACKETS:
+            depth += 1
+        elif ch in _CLOSE_BRACKETS:
+            depth = max(0, depth - 1)
+        elif ch == '"':
+            in_straight = not in_straight
+        elif ch == "“":
+            curly += 1
+        elif ch == "”":
+            curly = max(0, curly - 1)
+        elif ch in _TERMINATORS:
+            if not (depth or curly or in_straight):
+                out.append(flat[start:i + 1])
+                start = i + 1
+            elif i - start > _MAX_SUSPENDED:
+                out.append(flat[start:i + 1])
+                start = i + 1
+                # The state we were tracking is provably wrong; drop it.
+                depth = curly = 0
+                in_straight = False
+    return out
 
 
 _TABLE_ROW_RE = re.compile(r"^\s*\|.*$|^.*\|.*\|.*$", re.M)
@@ -166,7 +212,7 @@ def _sentences(text: str) -> list[str]:
     body = _MD_LINK_RE.sub(r"\1", body)
     body = _MD_MARK_RE.sub("", body)
     flat = re.sub(r"\s+", " ", body)
-    found = _SENTENCE_RE.findall(_protect_abbreviations(flat))
+    found = _split_sentences(_protect_abbreviations(flat))
     out = [s.replace(_DOT, ".").strip() for s in found]
     return [s for s in out if len(s) > 30]
 

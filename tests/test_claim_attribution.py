@@ -58,3 +58,44 @@ def test_the_sentence_subject_outranks_the_heading_it_sits_under():
                                               "George Kittle": "TE"})
     assert claims, "the sentence carries a claim word and two players"
     assert {c["roster_id"] for c in claims} == {11}
+
+
+# ------------------------------------- a terminator inside a quote is not an end
+
+def test_an_exclamation_inside_a_quote_does_not_end_the_sentence():
+    """A Surfeit team page published "...and Mike Evans (year 13!" as a
+    verbatim quote. Measured across the published issues and the 55 archive
+    files, the old expression left 178 of 3,795 sentences unbalanced."""
+    from leaguepage.receipts import _sentences
+
+    got = _sentences(
+        'Borat showed up with a beautiful full-term baby: Christian '
+        'McCaffrey in year 13! That is the whole plan.')
+    assert got[0].endswith("year 13!"), got
+    got = _sentences(
+        'He is starting a kicker (who is on a bye, incredibly!) against '
+        'the best defence in the league. That will not go well for him '
+        'at all this weekend.')
+    assert len(got) == 2, got
+    assert got[0].count("(") == got[0].count(")"), got[0]
+
+
+def test_a_bracket_that_never_closes_does_not_swallow_the_issue():
+    """"(50/50" appears in the real corpus with no closing bracket. The
+    splitter has to give up rather than return the rest of the file."""
+    from leaguepage.receipts import _sentences
+
+    text = "He took the (50/50 shot. " + ("Another ordinary sentence here. " * 30)
+    got = _sentences(text)
+    assert len(got) > 1, "the unbalanced bracket suspended everything"
+    assert all(len(s) < 500 for s in got)
+
+
+def test_an_unpunctuated_tail_is_still_not_a_sentence():
+    from leaguepage.receipts import _sentences
+
+    # `_sentences` also drops anything under 30 characters, so both of
+    # these are comfortably long enough to be judged on punctuation alone.
+    got = _sentences("This first one ends properly and is long enough. "
+                     "This second one just trails off with no terminator")
+    assert got == ["This first one ends properly and is long enough."]
