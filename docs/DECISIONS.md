@@ -2615,3 +2615,151 @@ door back in the page body after "Go deeper" was deleted; the preseason
 explanation for why there is no table is rendered rather than computed into a
 void with a green test guarding it; and a finished game shows its score
 instead of the score beside the records the teams carried into it.
+
+## 2026-09-23 — Disco plays a median game, and the phase-1 records fix was half a fix
+
+The previous tranche replaced Sleeper's `settings.wins/losses` with a record
+derived from the matchup rows, on the evidence that the counter runs ahead of
+the scores. That evidence was real and the conclusion was wrong for one of
+the two leagues.
+
+Disco carries `league_average_match = 1`. Every week each team plays its
+head-to-head opponent **and** the league median, so one completed week
+produces two results. Sleeper computes the median internally and folds it
+into the roster counter; it appears nowhere in the matchup payload, so a
+function that pairs matchup rows and counts them sees half of each week.
+"2-0 after one week" was not a stale counter. It was a stale counter
+carrying a result the product did not know existed, and counting only the
+pairs replaced a number that was early with a number that was wrong -- on
+all twelve rows of the public Disco standings, with two teams in the wrong
+order.
+
+The arithmetic is checkable and was checked: the median of week 1's twelve
+Disco scores is 136.49, and head-to-head plus median reproduces Sleeper's
+record for all twelve rosters. The Surfeit is the control that makes the
+claim falsifiable rather than merely consistent -- it has the setting off,
+and two of its rosters have median results that contradict their record.
+Both leagues now match Sleeper's own standings roster for roster.
+
+Three things follow from this and are recorded because the reasoning matters
+more than the change.
+
+**The rule is "one record function, correct for this league's format, used
+everywhere."** Deriving from the games is the means; the league's own format
+is the thing being derived to. The format is read from the
+synced `/league` payload at runtime, which is what this repo already says to
+do and what nobody had done for this setting. `derived_records` is now that
+function and every season-to-date reader calls it: the standings, the team
+pages, the snapshots, the change inbox, the takes evidence, the reality
+check and both playoff simulations. `team_record` survives as the raw
+accessor for the one thing it is actually for -- what Sleeper is displaying
+right now -- and has no callers left in the analysis path.
+
+**A simulation has to play the game the league plays.** Both playoff models
+seeded from the real record and then added one win per remaining week. On
+Disco that starts a team on a history of two results a week and projects a
+future of one: a fourteen-week season simulated fifteen results where the
+league plays twenty-eight, and the half it dropped is the half decided
+purely on scoring. Neither model was live yet -- the outlook opens at three
+played weeks -- so this was caught before it published anything.
+
+**The suite was green and could not have caught any of it.** Every fixture
+league had the setting off, so the derived record and Sleeper's counter
+agreed by construction, and one test stated the false premise in its own
+docstring. The fixtures now build median leagues, and the decisive new test
+pins the derived record against Sleeper's own counter, which is the only
+external oracle available: if the derivation is right the two agree exactly,
+and if the setting is ever read wrongly again they stop agreeing.
+
+Separately, and independent of the median: `derived_records` returned an
+empty dict when no week had finished, and both callers read
+`prior.get(rid) or team_record(r)`. The `or` fired for every roster on a
+week-1 preview and fell through to the live counter, so the preview
+announced the result of the game it was previewing -- on both leagues, and
+into the authoring packet, where a wrong number arrives dressed as evidence.
+It now returns every roster at 0-0 and there is nothing for `or` to catch.
+
+## 2026-09-23 — A rivalry belongs to the league it was confirmed in
+
+`matchup_interest` built its coalition-to-roster map with no league filter,
+while the membership loop eight lines above it did check league. A roster id
+is just a number without one. The only confirmed relationship in
+`editorial/` is between two Surfeit rosters, 8 and 7; Disco pairs its own
+rosters 7 and 8 in weeks 2 and 13, so the Disco week-2 Command Brief told
+the author that Goff'n with the Boys and Boutte QBs were in a confirmed
+rivalry and scored the game MAJOR on the strength of it. It reached the
+brief and the authoring packet and did not reach published prose.
+
+In a league of squadron mates an invented feud between two real people is
+the worst thing this paper can print, and the guard that prevents it already
+existed in the same function.
+
+## 2026-09-23 — The archive keeps the line breaks he typed
+
+Imported issues are not rendered as Markdown. The build splits a body on
+blank lines and the template emits one paragraph per block, so every single
+newline inside a block was dropped: 2,114 of them across the 55 issues, with
+32 blocks over 2,000 characters. The worst, the 2021 Disco week 1 preview,
+shipped as one 15,886-character paragraph with 72 breaks inside it.
+
+Those breaks were not decoration. The 73 source lines in that block are
+section headers and team names -- "The Draft in Review", "QB Nursing Home
+(Juanton)", "Team Heroes: Davante Adams and DeAndre Hopkins" -- all run
+together mid-sentence. The fix is the rule the stylesheet already applies to
+a ranking note, on the corpus this repo calls its editorial memory.
+
+## 2026-09-23 — Data sources: implement none, and write down why
+
+Recon covered FantasyPros, nflverse, Sleeper's undocumented endpoints,
+weather, odds, and news/injury feeds. One cleared the bar on the facts and
+none cleared it on need, so nothing was added. The measurements are here so
+the next session spends an hour rather than three days.
+
+**nflverse is the one that works, and it has no consumer yet.** CC-BY-4.0
+(attribution only), 401 stars, not archived. `roster_weekly_2026.csv` lives
+under the `weekly_rosters` release tag -- not `rosters`, which is where the
+recon looked and got a 404. It is 2.5 MB, fetched in 0.41s, carries weeks 1
+through 3 already, and 1,915 of its rows carry a `sleeper_id`. Joined
+against this product's own rosters: **232 of 232 rostered skill players
+matched on `sleeper_id` alone**, every one of them carrying both `gsis_id`
+and `pfr_id`. No name matching, no fuzzy resolver, stdlib `csv`, no new
+dependency. The join problem everyone expects to be the hard part is not a
+problem at all.
+
+What stops it is that nothing in the product reads it today. The features
+that would -- red-zone usage, a bench autopsy that says why the benched man
+went off -- are not built, and importing a source for a consumer that does
+not exist is the speculative generality this repo forbids. The one present
+need it would serve is real but small: `refdata/nfl/schedule_2026.json`
+currently arrives by hand-carry from another application's cache on this one
+machine, which is a provenance weakness in a git-tracked source-data file.
+What that earns on its own is a note: the importer, whenever it is built,
+should absorb the schedule.
+
+**FantasyPros needs a spending decision, so it is Jonathan's.** The official
+v2 API is real and self-serve, key-gated (a probe returned 403), and serves
+both of this product's formats directly -- half-PPR and superflex, weekly and
+rest-of-season. The free tier is explicitly non-production and a published
+weekly newsletter is production, so the honest tier is the $8.99/mo annual
+HOF subscription. Two licence clauses bind a publisher: no product that
+competes with FantasyPros, and FantasyPros must be credited when publishing
+work based on the data. There is also a free official MCP server, which
+returns sentences rather than snapshots and therefore cannot satisfy this
+product's provenance rule on its own.
+
+The finding that matters more than the API: the public site is already
+publishing FantasyPros-credited weekly numbers that exist in no file under
+`refdata/`,
+where the only two snapshots are preseason draft boards now well past this
+repo's own 21-day stale threshold. Those claims are unreproducible today,
+which is a provenance problem the product has whether or not a key is ever
+bought.
+
+**Declined outright.** Weather clears a strict relevance bar about a quarter
+of one game per week, and nine seasons of archive use weather only as
+metaphor -- a module nobody would read is a decision, not a deferred
+feature. Odds have now been declined three times; the licence permits the
+use and the audience is the barrier, so the question is closed rather than
+left open a fourth time. Sleeper's undocumented stats endpoint is a real
+alternative to nflverse for snap share and loses on licence clarity and join
+quality.
