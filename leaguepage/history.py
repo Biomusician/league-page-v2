@@ -26,6 +26,7 @@ from __future__ import annotations
 import json
 import re
 
+from leaguepage import archive
 from leaguepage.config import League
 from leaguepage.privacy import handle_re
 from leaguepage.storage import Storage
@@ -42,7 +43,11 @@ _WS_RE = re.compile(r"\s+")
 # hits any of them is a table fragment, not a callback.
 _LISTING_RE = re.compile(
     r"Round \d+:|Winner:|Loser:|\bINJ:|BYE/|\bNSTR\b|\bx\d\)|\d+/\d+\)|"
-    r"\bWR\d|\bRB\d|\bQB\d|\bTE\d", re.I)
+    r"\bWR\d|\bRB\d|\bQB\d|\bTE\d|"
+    # "A.J. Brown, WR (Juan - VHS Cowboys) - New England vs. Pittsburgh" --
+    # an injury-table row. It passes every other test in this function,
+    # and it shipped as the quote on a team page.
+    r",\s*(?:QB|RB|WR|TE|K|DEF|DST)\s*\(", re.I)
 _FUNCTION_WORDS = {"the", "a", "an", "and", "but", "that", "this", "is", "was",
                    "are", "were", "to", "of", "for", "with", "his", "her",
                    "their", "he", "she", "they", "it", "in", "on", "has",
@@ -183,6 +188,8 @@ def matchup_history(storage: Storage, league: League, season: str, week: int,
     for cb in callbacks:
         if cb.get("date_unreliable"):
             continue        # an undated callback cannot carry "back in 2019"
+        if not cb.get("source_path"):
+            continue        # no path, no permalink, and no link is no callback
         quote = archive_quote(storage, cb["issue_id"],
                               [cb.get("matched_term"), name_a, name_b])
         if quote is None:
@@ -206,7 +213,7 @@ def matchup_history(storage: Storage, league: League, season: str, week: int,
             "text": f"“{quote}”",
             "source": f"{cb.get('title') or 'archive issue'}"
                       + (f" · {when}" if when else ""),
-            "href": f"archive/a{cb['issue_id']}/index.html",
+            "href": archive.permalink_href(cb.get("source_path") or ""),
             # a line naming both sides is a rivalry note; one side is colour
             "weight": (78 if cb.get("strength") == "strong" else 60) + 12 * both,
         })

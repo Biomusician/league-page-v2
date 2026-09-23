@@ -232,6 +232,7 @@ def league_mentions(snaps: list[dict], team_name: str, rid: int,
     pulls the sentence, and carries the issue and section it came from."""
     import re
 
+    from leaguepage.history import reads_as_prose
     from leaguepage.pubqa import QAContext, _team_blocks
     from leaguepage.receipts import _distinctive_tokens, _sentences
 
@@ -249,6 +250,8 @@ def league_mentions(snaps: list[dict], team_name: str, rid: int,
         # be about this team rather than mentioning it in passing
         if len(sentence.split()) < 8 or "|" in sentence:
             return False
+        if not reads_as_prose(sentence):
+            return False    # an injury row is not a thing he said about you
         return not any(re.search(rf"\b{re.escape(t)}\b", sentence, re.I)
                        for t in theirs)
 
@@ -278,10 +281,24 @@ def league_mentions(snaps: list[dict], team_name: str, rid: int,
             for _heading, body, block_rid in _team_blocks(text, ctx):
                 if block_rid != rid:
                     continue
-                for sentence in _sentences(body):
-                    if len(sentence.split()) >= 8 and "|" not in sentence:
-                        add(sentence, snap, section)
-                        break
+                # Prefer a sentence that actually names them. The first
+                # usable one is often the block's throat-clearing: Corn-Fed
+                # Fatties' page led with "Here is the number worth your
+                # attention before anything else", which is about nobody.
+                usable_here = [s for s in _sentences(body)
+                               if len(s.split()) >= 8 and "|" not in s
+                               and reads_as_prose(s)]
+                named = ([s for s in usable_here if pattern.search(s)]
+                         if pattern else [])
+                # Failing that, anything that does not name somebody else.
+                # A matchup block is about two teams, and its opening
+                # sentence is often about the opponent: Secret Asian Man's
+                # page quoted "The Dude is first off the league's best Week
+                # 1 score", which is what the issue said about The Dude.
+                neutral = [s for s in usable_here if usable(s)]
+                pick = named or neutral
+                if pick:
+                    add(pick[0], snap, section)
             if pattern:
                 for sentence in _sentences(text):
                     if pattern.search(sentence) and usable(sentence):
