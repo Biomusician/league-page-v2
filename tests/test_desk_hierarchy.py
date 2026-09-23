@@ -203,26 +203,46 @@ def test_there_is_no_delete_button_for_a_custom_section(env):
 
 # ------------------------------------------------------------ responsive
 
+# Every Desk template that carries its own <style>. This used to be a
+# hand-written list of five, and inbox.html was not on it -- which is
+# exactly where a 2.4rem (38px) override sat, on the controls of the most
+# clicked card in the product, while the test below passed. A list you
+# maintain by hand does not guard a rule like this one.
+def _styled_templates():
+    return sorted(p for p in pathlib.Path("templates/desk").glob("*.html")
+                  if "<style" in p.read_text(encoding="utf-8"))
+
+
 def _css():
-    # `_components.html` is where the shared card rules live now. They were
-    # inside `editor.html`, which is why every other surface that renders
-    # the same partials rendered them unstyled.
-    return (pathlib.Path("templates/desk/base.html").read_text(encoding="utf-8")
-            + pathlib.Path("templates/desk/_components.html").read_text(encoding="utf-8")
-            + pathlib.Path("templates/desk/editor.html").read_text(encoding="utf-8")
-            + pathlib.Path("templates/desk/_takes_panel.html").read_text(encoding="utf-8")
-            + pathlib.Path("templates/desk/_qa_panel.html").read_text(encoding="utf-8"))
+    return "\n".join(p.read_text(encoding="utf-8") for p in _styled_templates())
+
+
+# The only controls allowed under 44px, each one argued where it lives.
+# The Issue Room's header buttons are deliberately compressed on a phone so
+# that the three mode tabs beside them -- which are the phone's whole
+# navigation -- can have the finger instead; the reasoning is in
+# issue_room.html above the rule. Adding anything here should be an
+# argument, not a convenience.
+FINGER_EXEMPT = [
+    "issue_room.html: min-height:2.1rem",   # desktop size; base.html zeroes its own rule above 56rem
+    "issue_room.html: min-height:2rem",     # phone, deliberate, see issue_room.html:140-142
+]
 
 
 def test_no_control_is_sized_below_a_finger():
     """44px. Three panels had their own smaller min-heights, which beat the
     base rule on specificity and left 42px targets on a phone."""
-    css = _css()
-    for m in re.finditer(r"min-height:\s*([\d.]+)rem", css):
-        val = float(m.group(1))
-        # 0 is the deliberate wide-screen reset; anything else that sizes a
-        # control has to clear 44px.
-        assert val == 0 or val >= 2.75, f"{m.group(0)} is under 44px"
+    small = []
+    for path in _styled_templates():
+        for m in re.finditer(r"min-height:\s*([\d.]+)rem", path.read_text(encoding="utf-8")):
+            # 0 is the deliberate wide-screen reset; anything else that
+            # sizes a control has to clear 44px.
+            if float(m.group(1)) not in (0.0,) and float(m.group(1)) < 2.75:
+                small.append(f"{path.name}: {m.group(0)}")
+    extra = sorted(set(small) - set(FINGER_EXEMPT))
+    gone = sorted(set(FINGER_EXEMPT) - set(small))
+    assert not extra, f"under 44px and not on the exemption list: {extra}"
+    assert not gone, f"exemption for a rule that no longer exists: {gone}"
 
 
 def test_the_writing_box_does_not_zoom_on_ios():

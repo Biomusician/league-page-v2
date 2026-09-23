@@ -566,3 +566,49 @@ def test_inbox_renders_for_a_league_with_no_data_at_all(desk):
     client, league, _ = desk
     r = client.get("/commissioner/inbox")
     assert r.status_code == 200
+
+
+# ------------------------------------- landing back where the decision was made
+
+def test_a_decision_returns_to_the_row_it_was_made_on(desk):
+    """The worst measured number in the Desk was 179,262px of scroll-back
+    per Surfeit triage: the handler redirected to the board with no
+    fragment, so every one of 54 weekly decisions landed at the top of a
+    nine-screen page. The Draft Review's identical handler has always
+    redirected to an anchor."""
+    client, league, _ = desk
+    r = client.post(f"/commissioner/{league.slug}/{SEASON}/inbox/decide",
+                    data={"item_id": "change:upset:1:5", "decision": "save",
+                          "issue_key": "week-02", "route": "", "note": ""},
+                    follow_redirects=False)
+    assert r.status_code == 303
+    assert r.headers["location"].endswith(
+        f"#{ci.anchor_for(league.slug, 'change:upset:1:5')}"), r.headers["location"]
+
+
+def test_every_row_carries_the_anchor_the_redirect_will_use(desk):
+    client, league, db = desk
+    body = client.get(f"/commissioner/inbox?league={league.slug}").text
+    with Storage(db) as s:
+        items = ci.build_inbox(s, league, SEASON)["items"]
+    assert items
+    for it in items:
+        assert f'id="{it["anchor"]}"' in body, it["item_id"]
+
+
+def test_an_item_id_that_is_not_url_safe_still_gets_an_anchor():
+    """Twelve of the 54 live ids carry spaces and parentheses, which are
+    illegal in an HTML id and do not survive a URL fragment."""
+    import re
+
+    got = ci.anchor_for("disco", "txn:Week 1: Drew Lock (waiver)")
+    assert got == "disco-txn-week-1-drew-lock-waiver"
+    assert re.fullmatch(r"[a-z0-9-]+", got)
+    assert ci.anchor_for("disco", "!!!") == "disco-x"
+
+
+def test_the_same_item_in_two_leagues_gets_two_anchors():
+    """`change:upset:1:5` exists in both leagues and the unfiltered board
+    renders both, so an unscoped id would be emitted twice."""
+    assert (ci.anchor_for("disco", "change:upset:1:5")
+            != ci.anchor_for("surfeit", "change:upset:1:5"))

@@ -25,6 +25,8 @@ Everything here is private. Nothing in this module reaches `dist/`.
 """
 from __future__ import annotations
 
+import re
+
 from leaguepage.config import League
 from leaguepage.matchup_analysis import faab_cost
 from leaguepage.storage import Storage
@@ -59,6 +61,23 @@ ROUTE_CHOICES = [
     ("false-assumptions", "False Assumptions"), ("custom", "Custom section"),
 ]
 SURFEIT_ONLY_ROUTES = {"false-assumptions"}
+
+
+def anchor_for(league_slug: str, item_id: str) -> str:
+    """A fragment-safe, league-scoped id for one inbox row.
+
+    `item_id` is a storage key, not a URL part. Twelve of the fifty-four
+    live rows carry spaces and parentheses -- "txn:Week 1: Drew Lock
+    (waiver)" -- which are not legal in an HTML id and do not survive an
+    unencoded fragment. And two ids exist in BOTH leagues
+    ("change:upset:1:5"), so the unfiltered board would emit each of them
+    twice; the slug carries the league for that reason.
+    """
+    tail = _NOT_ID_RE.sub("-", item_id.lower()).strip("-") or "x"
+    return f"{league_slug}-{tail}"
+
+
+_NOT_ID_RE = re.compile(r"[^a-z0-9]+")
 
 CATEGORY_SECTIONS = {
     "result": ["lowdown", "ctp"],
@@ -547,6 +566,7 @@ def build_inbox(storage: Storage, league: League, season: str,
         it["route"] = d.get("route")
         it["note"] = d.get("note")
         it["why"] = significance.explain(it)
+        it["anchor"] = anchor_for(league.slug, it["item_id"])
         it["matters"] = it.get("matters") or _matters(it)
         held = saved.get(it["item_id"])
         it["saved_week"] = held

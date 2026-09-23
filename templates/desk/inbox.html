@@ -20,8 +20,10 @@
   .why li { margin:.1rem 0; }
   .why li.penalty { color:#8a4a3a; }
   .actions { display:flex; gap:.45rem; flex-wrap:wrap; margin-top:.55rem; align-items:center; }
-  .actions button { min-height:2.4rem; padding:.4rem .9rem; }
-  .actions select, .actions input { min-height:2.4rem; }
+  /* The redirect after a decision lands on this row; without a margin it
+     sits flush against the top of the viewport. */
+  .item { scroll-margin-top:1rem; }
+  .actions button { padding:.4rem .9rem; }
   .cat { font-size:.72rem; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); }
   /* why a reader would care, as opposed to why the ranker ranked it */
   .matters { font-size:.86rem; margin:.25rem 0 .1rem; }
@@ -32,7 +34,11 @@
   @media (max-width: 40rem) {
     main { padding:1rem .7rem 3rem; }
     header.masthead { padding:.7rem 1rem; }
-    .actions button, .actions select, .actions input { flex:1 1 8rem; }
+    /* base.html gives buttons 44px below 56rem and stops there; a select
+       and a text input are the other two things a thumb has to hit on
+       this card, and they were 31px and 29px. */
+    .actions button, .actions select, .actions input { flex:1 1 8rem;
+                                                       min-height:2.75rem; }
     .item { padding:.7rem .65rem; }
   }
 </style>
@@ -61,7 +67,7 @@
 {% endif %}
 
 {% for it in b["items"] %}
-<div class="item {% if it.significance.band == 'Lead story' %}lead{% elif it.significance.band == 'Strong' %}strong{% endif %} {% if it.decision %}decided{% endif %}">
+<div id="{{ it.anchor }}" class="item {% if it.significance.band == 'Lead story' %}lead{% elif it.significance.band == 'Strong' %}strong{% endif %} {% if it.decision %}decided{% endif %}">
   <div>
     <span class="score">{{ it.significance.score }}</span>
     <b>{{ it.headline }}</b>

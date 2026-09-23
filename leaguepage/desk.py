@@ -616,7 +616,15 @@ def create_app(db_path: Path | str = DB_PATH) -> FastAPI:
                 league=league_slug, season=season, workflow=issue_key,
                 candidate_id=item_id, decision=decision,
                 route=route.strip() or None, note=note.strip() or None)
-        return RedirectResponse(f"/commissioner/inbox?league={league_slug}", status_code=303)
+        # Land back on the row just decided, not at the top of a nine-screen
+        # board. The Draft Review's identical handler has always redirected
+        # to an anchor (see decide_story below) and has 22 decisions in it;
+        # this one has 8, all from week 1, with 54 items waiting.
+        from leaguepage.change_inbox import anchor_for
+
+        return RedirectResponse(
+            f"/commissioner/inbox?league={league_slug}"
+            f"#{anchor_for(league_slug, item_id)}", status_code=303)
 
     @app.post("/commissioner/{league_slug}/{season}/inbox/reviewed")
     def inbox_reviewed(request: Request, league_slug: str, season: str):
