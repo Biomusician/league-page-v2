@@ -178,7 +178,7 @@ def test_a_tie_is_a_tie(storage):
     populate_matchups(storage, week=1, teams=10,
                       scores={rid: 100.0 for rid in range(1, 11)})
     got = derived_records(storage, TEST_LEAGUE.league_id, 1)
-    assert got[1] == {"wins": 0, "losses": 0, "ties": 1, "fpts": 100.0}
+    assert got[1] == {"wins": 0, "losses": 0, "ties": 1, "fpts": 100.0, "pa": 100.0}
 
 
 def test_no_completed_week_means_no_record(storage):

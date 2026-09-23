@@ -74,13 +74,14 @@ _HTML_TAG_RE = re.compile(r"<[^>]{1,80}>")
 # sees as a badge, never a sentence anybody wrote, so it is removed whole.
 _PROV_BLOCK_RE = re.compile(r'<p class="prov"[^>]*>.*?</p>', re.S)
 _HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.S)
-# A power-rankings row: "**10. Love Sutton Brocks (EMCO)** · was 1 · 0-2 ·
-# 110.28 The hardest call on the board." The middle fields are a table in
-# prose clothing, and a quote that opens with them reads as a stat dump.
-# The Commissioner's note is what follows; it is what gets kept.
-_RANK_ROW_PREFIX_RE = re.compile(
-    r"^\*\*\d+\.[^*\n]*\*\*(?:\s*·\s*[^·\n]{1,20}(?=\s*·))*"
-    r"\s*·\s*[\d.]+\s+", re.M)
+# A power-rankings row. The two leagues write them differently:
+#   **10. Love Sutton Brocks (EMCO)** · was 1 · 0-2 · 110.28 The hardest...
+#   1. **MJS HURT Locker (MJ)** · Peer Competition — Best score in the...
+# Either way the head of the line is a table in prose clothing, and a quote
+# that opens with it reads as a stat dump. The note is whatever follows.
+_RANK_ROW_HEAD_RE = re.compile(r"^\s*(?:\d+\.\s*)?\*\*[^*\n]+\*\*\s*(?=[·—])")
+_RANK_LEAD_NUM_RE = re.compile(r"^[\d.]+\s+(?=[A-Z(“])")
+_RANK_FIELD_MAX = 26            # anything longer is prose, not a field
 _MD_LINK_RE = re.compile(r"\[([^\]]*)\]\([^)]*\)")
 
 # Words a team name can contain that no sentence uses to mean that team.
@@ -110,6 +111,28 @@ _ABBREV_RE = re.compile(
 _DOT = "\x00"
 
 
+def _strip_rank_row_prefix(text: str) -> str:
+    """Drop the metadata run at the head of each power-rankings row."""
+    out = []
+    for line in text.splitlines():
+        m = _RANK_ROW_HEAD_RE.match(line)
+        if not m:
+            out.append(line)
+            continue
+        rest = line[m.end():]
+        while rest[:1] in ("·", "—"):
+            rest = rest[1:].lstrip()
+            cut = min((i for i in (rest.find("·"), rest.find("—"))
+                       if i >= 0), default=-1)
+            if cut < 0 or cut > _RANK_FIELD_MAX:
+                break
+            rest = rest[cut:]
+        # Disco puts the score and the note in one field, so a leading
+        # number goes with the rest of the furniture.
+        out.append(_RANK_LEAD_NUM_RE.sub("", rest))
+    return "\n".join(out)
+
+
 def _protect_abbreviations(text: str) -> str:
     """Hide the periods that are part of a word, so the splitter skips them."""
     def hide(m: re.Match) -> str:
@@ -136,7 +159,7 @@ def _sentences(text: str) -> list[str]:
     Code..." in quotation marks as what the issue said about that team."""
     body = _PROV_BLOCK_RE.sub(" ", text)
     body = _HTML_COMMENT_RE.sub(" ", body)
-    body = _RANK_ROW_PREFIX_RE.sub("", body)
+    body = _strip_rank_row_prefix(body)
     body = re.sub(r"^#{1,6}\s.*$", " ", body, flags=re.M)
     body = _TABLE_ROW_RE.sub(" ", body)
     body = _HTML_TAG_RE.sub(" ", body)
@@ -182,11 +205,25 @@ def _names_one_team(heading: str, name_tokens: dict[int, set[str]]) -> bool:
 
     A per-team block heading does. A matchup heading names two, and a claim
     under it belongs to whichever team the sentence is about, not to
-    whichever name the heading resolver liked better."""
+    whichever name the heading resolver liked better.
+
+    "Names" has to mean most of the name rather than one word out of it. A
+    section heading reading "Tier 1 - With Evidence from Week 1" shares
+    exactly one token with "Goff'n with the Boys (Sealed)", and on that
+    basis every claim in the tier was filed against them."""
     from leaguepage.pubqa import _norm_tokens
 
     toks = _norm_tokens(heading)
-    return sum(1 for team in name_tokens.values() if toks & team) == 1
+    return sum(1 for team in name_tokens.values()
+               if _substantially_names(toks, team)) == 1
+
+
+def _substantially_names(heading_tokens: set[str], team: set[str]) -> bool:
+    """Most of a team's name, and never on a stop word alone."""
+    hit = {t for t in heading_tokens & team if t not in _STOP_TOKENS}
+    if not hit:
+        return False
+    return len(hit) >= max(min(2, len(team)), (len(team) + 1) // 2)
 
 
 def _surname_index(player_positions: dict[str, str]) -> dict[str, str]:

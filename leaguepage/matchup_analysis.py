@@ -100,8 +100,12 @@ def weekly_scores(storage: Storage, league_id: str, through_week: int, *,
     all-play, form, points for and against, the standings table, the team
     briefings and the front page's own sense of how far the season has
     got. A half-played week in here is a wrong number on every one of
-    them, so it stays out until the week is over. `include_in_progress`
-    exists for the one caller that wants to SAY a week is under way.
+    them, so it stays out until the week is over.
+
+    Nothing in the product passes `include_in_progress`; the front page
+    says "Week 2 in progress" from `week_states` instead. It is here so a
+    caller that wants the provisional numbers has to ask for them by name
+    rather than by forgetting to filter.
     """
     out: dict[int, list[tuple[int, float]]] = defaultdict(list)
     states = week_states(storage, league_id, through_week)
@@ -123,21 +127,28 @@ def weekly_scores(storage: Storage, league_id: str, through_week: int, *,
 
 def derived_records(storage: Storage, league_id: str,
                     through_week: int) -> dict[int, dict]:
-    """roster_id -> {wins, losses, ties, fpts} over COMPLETED weeks only.
+    """roster_id -> {wins, losses, ties, fpts, pa} over COMPLETED weeks only.
 
     `team_record` reads Sleeper's own counters, and Sleeper advances wins
     and losses on its own schedule. Measured on Disco this week: five
     rosters carry 2-0 while `settings.fpts` still holds week 1 alone, so
     the front page printed "The Dude Abides 2-0 · 169.2" under a caption
-    reading "after week 1" -- one table, two different weeks, and a 2-0
-    beside a team that has not scored a point in the second of them.
+    reading "after week 1" -- one table, two different weeks.
 
-    This derives the record from the same games the points come from, so
-    every column on a table agrees with its own caption."""
+    Points against are here rather than in the caller because they have to
+    come from the same games as everything else. They did not: the
+    standings shipped The Dude Abides at 1-0, 169.2 PF and 150.9 PA under
+    a caption reading "through week 1", against an opponent who had scored
+    126.2 in it. The rest was a week nobody had finished playing.
+
+    A roster Sleeper returns unpaired scored what it scored -- the points
+    are real even though there is no result -- so its points count and its
+    record does not move.
+    """
     scores = weekly_scores(storage, league_id, through_week)
     played = sorted({wk for rows in scores.values() for wk, _ in rows})
-    out: dict[int, dict] = {rid: {"wins": 0, "losses": 0, "ties": 0, "fpts": 0.0}
-                            for rid in scores}
+    blank = {"wins": 0, "losses": 0, "ties": 0, "fpts": 0.0, "pa": 0.0}
+    out: dict[int, dict] = {rid: dict(blank) for rid in scores}
     for week in played:
         rows = [r for r in storage.get_matchups(league_id, week)
                 if r.get("matchup_id") is not None]
@@ -145,18 +156,23 @@ def derived_records(storage: Storage, league_id: str,
         for r in rows:
             by_mid[r["matchup_id"]].append(r)
         for pair in by_mid.values():
+            if len(pair) == 1:
+                rec = out.setdefault(pair[0]["roster_id"], dict(blank))
+                rec["fpts"] += float(pair[0].get("points") or 0)
+                continue
             if len(pair) != 2:
                 continue
             a, b = pair
             pa, pb = float(a.get("points") or 0), float(b.get("points") or 0)
             for me, mine, theirs in ((a, pa, pb), (b, pb, pa)):
-                rec = out.setdefault(me["roster_id"],
-                                     {"wins": 0, "losses": 0, "ties": 0, "fpts": 0.0})
+                rec = out.setdefault(me["roster_id"], dict(blank))
                 rec["fpts"] += mine
+                rec["pa"] += theirs
                 key = "wins" if mine > theirs else "losses" if mine < theirs else "ties"
                 rec[key] += 1
     for rec in out.values():
         rec["fpts"] = round(rec["fpts"], 2)
+        rec["pa"] = round(rec["pa"], 2)
     return out
 
 

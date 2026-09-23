@@ -508,7 +508,13 @@ def record_snapshot(storage: Storage, league: League, season: str, week: int,
     weeks_played = max((len(v) for v in scores.values()), default=0)
     profile = positional_profile(storage, league, adp=adp, weeks_played=weeks_played)
     rosters = storage.get_rosters(league.league_id)
-    wins = {r["roster_id"]: team_record(r) for r in rosters}
+    # Derived, not Sleeper's counters. A snapshot ordered one way while the
+    # published table is ordered another is a delta waiting to report
+    # movement that never happened: measured at week 1, the two orders
+    # already disagreed about two Disco rosters.
+    wins = derived_records(storage, league.league_id, max(week, 0))
+    for r in rosters:
+        wins.setdefault(r["roster_id"], team_record(r))
     standing_order = sorted(wins, key=lambda rid: (-wins[rid]["wins"],
                                                    -wins[rid]["fpts"]))
     outlook = playoff_outlook(storage, league, max(week, 0))

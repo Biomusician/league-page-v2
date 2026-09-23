@@ -133,11 +133,28 @@ def test_archive_issues_link_to_their_neighbours(built):
         assert "All issues" in main
 
 
-def test_the_old_archive_address_still_reaches_its_issue(built):
-    """Those links are in a group chat. The ids moved; the links must not."""
-    stubs = sorted((built / "disco" / "archive").glob("a*/index.html"))
-    assert stubs, "no forwarding address was written"
-    for stub in stubs:
+def test_the_frozen_redirect_map_still_points_at_real_newsletters():
+    """Those links are in a group chat. The ids moved; the links must not.
+
+    The map is a git-tracked file rather than a query, because the ids that
+    actually went out live in a database that is gitignored and hands out
+    different ones on every re-import -- so generating the forwarding
+    addresses from it would break them on the first rebuild. That makes
+    this a test of real repository data, not of a fixture."""
+    from leaguepage.archive import ARCHIVE_DIR, legacy_redirects, permalink
+
+    on_disk = {permalink(p.relative_to(ARCHIVE_DIR.parent).as_posix())
+               for p in ARCHIVE_DIR.rglob("*.md")}
+    redirects = legacy_redirects()
+    assert len(redirects) == len(on_disk), (len(redirects), len(on_disk))
+    missing = sorted(set(redirects.values()) - on_disk)
+    assert not missing, missing
+
+
+def test_a_forwarding_address_resolves_and_carries_no_prose(built):
+    """Vacuous on a synthetic archive, which is correct: a stub is only
+    written for an id that was really published."""
+    for stub in sorted((built / "disco" / "archive").glob("a*/index.html")):
         body = stub.read_text(encoding="utf-8")
         m = re.search(r'url=(\.\./issue/[a-z0-9-]+/)', body)
         assert m, body[:200]

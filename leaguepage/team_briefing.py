@@ -234,7 +234,8 @@ def league_mentions(snaps: list[dict], team_name: str, rid: int,
 
     from leaguepage.history import reads_as_prose
     from leaguepage.pubqa import QAContext, _team_blocks
-    from leaguepage.receipts import _distinctive_tokens, _sentences
+    from leaguepage.receipts import (_distinctive_tokens, _names_one_team,
+                                     _sentences)
 
     all_distinctive = _distinctive_tokens(name_tokens)
     mine = {tok for tok, r in all_distinctive.items() if r == rid}
@@ -279,7 +280,12 @@ def league_mentions(snaps: list[dict], team_name: str, rid: int,
             # A per-team block is about this team even when no sentence in it
             # repeats the name — the heading already said so.
             for _heading, body, block_rid in _team_blocks(text, ctx):
-                if block_rid != rid:
+                # A matchup heading names two teams and `_team_blocks`
+                # resolves it to one of them, so Secret Asian Man's page
+                # quoted "Trevor Lawrence led the roster with 26.1 and St.
+                # Brown added 23.7" -- both of them The Dude's players --
+                # as what the issue said about Secret Asian Man.
+                if block_rid != rid or not _names_one_team(_heading, name_tokens):
                     continue
                 # Prefer a sentence that actually names them. The first
                 # usable one is often the block's throat-clearing: Corn-Fed

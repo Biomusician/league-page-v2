@@ -59,6 +59,25 @@ def permalink_href(source_path: str) -> str:
     return f"archive/issue/{permalink(source_path)}/index.html"
 
 
+def legacy_redirects(archive_dir: Path = ARCHIVE_DIR) -> dict[str, str]:
+    """old issue_id -> new slug, frozen in git.
+
+    The whole argument for changing these URLs is that the ids came from a
+    database that is gitignored and hands out different ones on every
+    re-import. Generating the forwarding addresses from that same database
+    would mean the first re-import silently writes a different set of
+    stubs and the links that actually went out stop resolving. So the map
+    is a file, taken once from the database whose numbers were published.
+    """
+    path = archive_dir / "legacy_urls.json"
+    if not path.exists():
+        return {}
+    try:
+        return json.loads(path.read_text(encoding="utf-8")).get("redirects", {})
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+
 def parse_frontmatter(text: str) -> tuple[dict[str, str], str]:
     """Return ({key: value}, body). Empty dict if no frontmatter block."""
     m = _FRONTMATTER_RE.match(text)
@@ -120,6 +139,17 @@ def index_file(storage: Storage, path: Path, provenance: dict[str, dict] | None 
 def index_archive(storage: Storage, archive_dir: Path = ARCHIVE_DIR) -> list[dict]:
     provenance = load_provenance(archive_dir)
     indexed = []
+    # Two files whose names differ only in punctuation ("Week 4.md" and
+    # "week-4.md") slugify to the same public URL, and the build would
+    # write one issue over the other with nothing to show for it.
+    seen: dict[str, str] = {}
     for path in sorted(archive_dir.rglob("*.md")):
+        rel = path.relative_to(REPO_ROOT).as_posix()
+        slug = permalink(rel)
+        if slug in seen:
+            raise ValueError(
+                f"{rel} and {seen[slug]} both publish as archive/issue/{slug}/. "
+                "Rename one; two newsletters cannot share an address.")
+        seen[slug] = rel
         indexed.append(index_file(storage, path, provenance))
     return indexed
