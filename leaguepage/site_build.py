@@ -12,7 +12,7 @@ URL scheme (clean, bookmarkable, static-host friendly):
     /{league}/matchups/    Common Tactical Picture (current week)
     /{league}/standings/ /power/ /teams/ /transactions/ /draft/ /black-box/ /archive/
     /{league}/team/{slug}/
-    /{league}/archive/a{id}/                     imported historical issue
+    /{league}/archive/issue/{slug}/             imported historical issue
     /{league}/{season}/{issue_key}/              issue permalinks
 """
 from __future__ import annotations
@@ -21,6 +21,7 @@ import json
 import re
 import shutil
 from collections import defaultdict
+from html import escape as html_escape
 from pathlib import Path
 
 from jinja2 import Environment, FileSystemLoader
@@ -30,11 +31,12 @@ from leaguepage.config import (DIST_DIR, LEAGUES, PUBLISHED_DIR, SITE_URL, STATI
                                TEMPLATES_DIR, League)
 from leaguepage.privacy import (ALWAYS_FORBIDDEN, MIN_HANDLE_LEN, PRIVATE_PATTERNS,
                                 handle_re, published_matcher)
-from leaguepage import prose, provenance
+from leaguepage import archive as _archive, prose, provenance
 from leaguepage.draft_value import SKILL_POSITIONS
 from leaguepage.editorial import load_coalitions
-from leaguepage.matchup_analysis import (all_play, analyze_week, season_efficiency,
-                                         team_record, weekly_scores)
+from leaguepage.matchup_analysis import (COMPLETE, IN_PROGRESS, all_play, analyze_week,
+                                         derived_records, season_efficiency,
+                                         team_record, week_states, weekly_scores)
 from leaguepage.matchup_packet import compute_week, matchup_status, week_dir
 from leaguepage.publish import BLOCKED_MARKERS, strip_editorial_comments
 from leaguepage.force_flow_history import (PERSISTENT_TAB_MODULES, move_unit,
@@ -222,6 +224,20 @@ def _write(out_dir: Path, rel: str, html: str, pages: list[str]) -> None:
     pages.append(rel)
 
 
+def _redirect_html(href: str) -> str:
+    """A static redirect: no server config, works on any host.
+
+    It carries no archive prose, not even the issue title, so the stub
+    stays outside the verbatim exemption the real page relies on."""
+    safe = html_escape(href, quote=True)
+    return (f'<!doctype html><html lang="en"><head><meta charset="utf-8">'
+            f'<meta http-equiv="refresh" content="0; url={safe}">'
+            f'<link rel="canonical" href="{safe}"><meta name="robots" content="noindex">'
+            f'<title>This issue moved</title></head><body>'
+            f'<p>This issue moved. <a href="{safe}">Open it here</a>.</p>'
+            f'</body></html>\n')
+
+
 def _load_snapshots(league: League, published_dir: Path) -> list[dict]:
     """One entry per issue, rendering the LATEST revision of it.
 
@@ -375,16 +391,23 @@ def _standings_rows(storage: Storage, league: League, names: dict[int, dict],
             if len(pair) == 2 and any((p.get("points") or 0) > 0 for p in pair):
                 pa[pair[0]["roster_id"]] += float(pair[1].get("points") or 0)
                 pa[pair[1]["roster_id"]] += float(pair[0].get("points") or 0)
+    # Records and points from the games that have finished, so the table
+    # agrees with its own caption. Sleeper's own counters advance on a
+    # different schedule; see derived_records.
+    derived = derived_records(storage, league.league_id, MAX_SCAN_WEEK)
+
+    def _rec(r: dict) -> dict:
+        return derived.get(r["roster_id"]) or team_record(r)
+
     fpts_rank = {r["roster_id"]: i + 1 for i, r in enumerate(
-        sorted(rosters, key=lambda r: -team_record(r)["fpts"]))}
+        sorted(rosters, key=lambda r: -_rec(r)["fpts"]))}
     slots = lineup_slots(storage.get_league(league.league_id) or {})
     season_eff = (season_efficiency(storage, slots, league.league_id, MAX_SCAN_WEEK)
                   if weeks_played else {})
     rows_out = []
-    for r in sorted(rosters, key=lambda r: (-(r.get("settings") or {}).get("wins", 0),
-                                            -team_record(r)["fpts"])):
+    for r in sorted(rosters, key=lambda r: (-_rec(r)["wins"], -_rec(r)["fpts"])):
         rid = r["roster_id"]
-        rec = team_record(r)
+        rec = _rec(r)
         apd = ap.get(rid)
         at = a_teams.get(rid, {})
         eff = season_eff.get(rid)
@@ -472,6 +495,12 @@ def build_league(
     league_data = storage.get_league(league.league_id) or {}
     season = str(league_data.get("season") or "")
     week = int(storage.get_meta("current_week") or 1)
+    # Sunday afternoon, half the league has played and the rest have not.
+    # Every number below has to know that, or the site calls a 39.82 to
+    # 0.00 fragment a final score and the standings crown a leader on it.
+    states = week_states(storage, league.league_id, MAX_SCAN_WEEK)
+    live_week = next((wk for wk in sorted(states) if states[wk] == IN_PROGRESS), None)
+    week_is_final = states.get(week) == COMPLETE
     names = resolve_public_names(storage, league)
     for rid, v in names.items():
         if v["name"] is None:
@@ -588,7 +617,8 @@ def build_league(
                     slugs.get(t["roster_id"], f"roster-{t['roster_id']}")
                     for t in (a, b)),
                 "names": names_line, "records": rec,
-                "score": score, "tags": sm["tags"],
+                "score": score, "final": bool(score) and week_is_final,
+                "tags": sm["tags"],
                 "prominence": (sm["state"] or {}).get("prominence_override") or sm["recommended_prominence"],
                 "preview_html": _render_md(text) if approved else None,
             })
@@ -945,9 +975,14 @@ def build_league(
     # one; the alternative is an account, and this product does not want one.
     myteam_cards: list[dict] = []
     team_cards = []
+    # The same derived record the standings table uses, so a team page
+    # cannot say 2-0 while the table it links to says 1-0.
+    _by_rid = {s["roster_id"]: s for s in standings}
     for r in storage.get_rosters(league.league_id):
         rid = r["roster_id"]
-        rec = team_record(r)
+        _row = _by_rid.get(rid)
+        rec = ({"wins": _row["wins"], "losses": _row["losses"],
+                "ties": 0, "fpts": _row["pf"]} if _row else team_record(r))
         nm = names[rid]["name"] or f"Roster {rid}"
         st = next((i + 1 for i, s in enumerate(standings) if s["roster_id"] == rid), None)
         team_cards.append({"slug": slugs[rid], "name": nm,
@@ -1040,7 +1075,8 @@ def build_league(
                            # so the note saying it too read "week 1 on the
                            # board, on the board".
                            "note": (", ".join(c["tags"]) if c["tags"] else
-                                    ("final" if c["score"] else f"week {week}"))}
+                                    ("final" if c["final"] else
+                                     "in progress" if c["score"] else f"week {week}"))}
                           for c in cards if nm in c["names"].split(" vs ")), None)
         briefing = build_briefing(
             # Preseason standings position is an arbitrary tiebreak among 0-0
@@ -1306,6 +1342,7 @@ def build_league(
         for rows_ in by_season.values():
             for it in rows_:
                 it["label"] = _archive_label(it)
+                it["permalink"] = _archive.permalink_href(it["source_path"])
                 # Only a title claiming a DIFFERENT year is worth showing.
                 # A title with no year in it ("Disco 12") disagrees with
                 # nothing, and printing it as a discrepancy is noise.
@@ -1329,15 +1366,23 @@ def build_league(
                 if not (0 <= j < len(_all)):
                     return None
                 return {"title": _all[j]["title"],
-                        "href": f"archive/a{_all[j]['issue_id']}/index.html"}
+                        "href": _archive.permalink_href(_all[j]["source_path"])}
 
-            render(f"archive/a{it['issue_id']}/index.html", "public/archive_issue.html", 3,
+            render(_archive.permalink_href(it["source_path"]),
+                   "public/archive_issue.html", 3,
                    description=(f"{it['title']} \u2014 from the {origin} archive."),
                    og_type="article",
                    item={"title": it["title"], "season": it["season"], "week": it["week"],
                          "origin": origin, "paragraphs": paragraphs},
                    prev_issue=_sib(-1), next_issue=_sib(1),
                    current_nav="Archive")
+            # archive/a<id>/ was the address until the ids turned out to be
+            # assignment order. Those links are in a group chat, so the old
+            # path stays as a stub pointing at the new one. Written from
+            # THIS database, which is the one whose numbers went out.
+            _write(out_dir, f"{league.slug}/archive/a{it['issue_id']}/index.html",
+                   _redirect_html(
+                       f"../issue/{_archive.permalink(it['source_path'])}/"), pages)
     # Six seasons of titles Sleeper cannot reach, read out of the mastheads
     # that recorded them at the time. Names resolve to team pages only where
     # a CONFIRMED alias says who they are.
@@ -1413,6 +1458,7 @@ def build_league(
     front = front_page.build({
         "week": week,
         "weeks_played": weeks_played_league,
+        "in_progress_week": live_week,
         "playoff_week_start": (league_data.get("settings") or {}).get("playoff_week_start"),
         "author_roster_id": league.author_roster_id,
         "last_sync": storage.get_meta("last_sync_at"),
@@ -1634,7 +1680,7 @@ def audit_output(out_dir: Path, *, extra_forbidden: list[str] | None = None,
         # scanned as prose, and a stylesheet is where `border:3px double`
         # lives. Names are looked for where a reader reads them. Credential
         # shapes above still scan every audited file including this one.
-        if "/archive/a" not in f"/{rel}" and path.suffix.lower() != ".css":
+        if "/archive/issue/" not in f"/{rel}" and path.suffix.lower() != ".css":
             # Names are looked for in what a reader can read. A stylesheet
             # keyword is not a person: matching case-insensitively made
             # `border:3px double` a hit for a manager whose alias is

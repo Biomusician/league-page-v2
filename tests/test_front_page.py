@@ -35,9 +35,11 @@ def ctx(**over):
     return base
 
 
-def card(anchor="a-vs-b", names="A vs B", tags=(), prominence="FEATURE", score=None):
+def card(anchor="a-vs-b", names="A vs B", tags=(), prominence="FEATURE", score=None,
+         final=True):
     return {"anchor": anchor, "names": names, "records": "0-0 vs 0-0",
-            "score": score, "tags": list(tags), "prominence": prominence,
+            "score": score, "final": bool(score) and final,
+            "tags": list(tags), "prominence": prominence,
             "preview_html": None}
 
 
@@ -67,9 +69,17 @@ def test_season_state(played, week, expected):
 
 def test_freshness_tells_a_visitor_what_the_site_knows():
     assert "no games played" in fp.freshness_line(fp.PRESEASON, 0, 1, None)
-    assert fp.freshness_line(fp.MIDSEASON, 4, 5, None) == "Updated after Week 4"
+    assert fp.freshness_line(fp.MIDSEASON, 4, 5, None) == "Complete through Week 4"
     assert "synced 2026-08-30" in fp.freshness_line(fp.MIDSEASON, 4, 5,
                                                     "2026-08-30T23:01:08-04:00")
+
+
+def test_freshness_names_a_week_that_is_still_being_played():
+    """Sunday afternoon the numbers are a week behind on purpose, and the
+    line says so rather than letting a reader think the site went quiet."""
+    line = fp.freshness_line(fp.MIDSEASON, 4, 5, None, in_progress_week=5)
+    assert line == "Complete through Week 4 · Week 5 in progress"
+    assert "in progress" not in fp.freshness_line(fp.MIDSEASON, 4, 5, None)
 
 
 # ------------------------------------------------------------- preseason
@@ -114,7 +124,7 @@ def test_standings_appear_once_games_exist():
     front = fp.build(ctx(weeks_played=4, week=5))
     assert front["show_standings"] is True
     assert front["rooms"] == []
-    assert front["freshness"] == "Updated after Week 4 · synced 2026-08-30"
+    assert front["freshness"] == "Complete through Week 4 · synced 2026-08-30"
 
 
 def test_midseason_promotes_results_over_draft_material():
@@ -180,3 +190,15 @@ def test_item_count_is_capped():
                  "status_note": "why", "href": "2026/draft/index.html"}))
     assert len(front["briefing"]) == fp.MAX_ITEMS
     assert len(set(kinds(front))) == len(kinds(front)), "one item per kind"
+
+
+def test_a_score_from_a_week_still_being_played_is_not_called_final():
+    """Surfeit really did publish "Final: 0 - 59.82" on a Sunday."""
+    live = fp.build(ctx(weeks_played=1, week=2,
+                        cards=[card(score="0 – 59.82", final=False)]))
+    game = next(i for i in live["briefing"] if i["kind"] == "game")
+    assert game["detail"] == "In progress: 0 – 59.82."
+
+    done = fp.build(ctx(weeks_played=2, week=2, cards=[card(score="120.4 – 98.1")]))
+    game = next(i for i in done["briefing"] if i["kind"] == "game")
+    assert game["detail"] == "Final: 120.4 – 98.1."

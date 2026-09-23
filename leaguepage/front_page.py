@@ -64,14 +64,20 @@ def season_state(weeks_played: int, week: int, playoff_week_start: int | None) -
 
 
 def freshness_line(state: str, weeks_played: int, week: int,
-                   last_sync: str | None) -> str:
-    """One line telling a visitor whether the site knows what they know."""
+                   last_sync: str | None, in_progress_week: int | None = None) -> str:
+    """One line telling a visitor whether the site knows what they know.
+
+    A week under way is named as under way. The alternative is what this
+    site did before: drop the half-played week out of every number and
+    leave the reader to wonder why the paper had gone quiet a week.
+    """
     synced = f" · synced {last_sync[:10]}" if last_sync else ""
+    live = f" · Week {in_progress_week} in progress" if in_progress_week else ""
     if state == PRESEASON:
-        return f"Preseason · no games played yet{synced}"
+        return f"Preseason · no games played yet{live}{synced}"
     if state == POSTSEASON:
-        return f"Postseason · through week {weeks_played}{synced}"
-    return f"Updated after Week {weeks_played}{synced}"
+        return f"Postseason · through week {weeks_played}{live}{synced}"
+    return f"Complete through Week {weeks_played}{live}{synced}"
 
 
 # --------------------------------------------------------------- items
@@ -91,8 +97,10 @@ def _game_of_the_week(ctx) -> list[dict]:
     state = ctx["state"]
     if state == PRESEASON:
         detail = "Week 1 opener — the first read on both rosters."
-    elif top.get("score"):
+    elif top.get("score") and top.get("final"):
         detail = f"Final: {top['score']}."
+    elif top.get("score"):
+        detail = f"In progress: {top['score']}."
     else:
         detail = f"{top['records']} going in."
     return [_item(
@@ -298,7 +306,8 @@ def build(ctx: dict) -> dict:
     return {
         "state": state,
         "state_label": STATE_LABELS[state],
-        "freshness": freshness_line(state, weeks_played, week, ctx.get("last_sync")),
+        "freshness": freshness_line(state, weeks_played, week, ctx.get("last_sync"),
+                                    ctx.get("in_progress_week")),
         "briefing": items if len(items) >= MIN_ITEMS else [],
         "lead": items[0] if items else None,
         "secondary": items[1:] if len(items) >= MIN_ITEMS else [],

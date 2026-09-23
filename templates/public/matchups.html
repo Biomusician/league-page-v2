@@ -18,8 +18,10 @@ It says what is at stake, not who wins.</p>
 {% for c in cards %}
 <section class="card {{ 'feature' if c.prominence == 'FEATURE' else '' }}" id="{{ c.anchor }}">
   <h2 class="matchup-title{{ ' feature' if c.prominence == 'FEATURE' else '' }}">{{ team_list(c.names, team_links, " vs ") }}</h2>
-  {% if c.score or not c.records.startswith("0-0 vs 0-0") %}
-  <p class="meta">{{ c.records }}{% if c.score %} · {{ c.score }}{% endif %}</p>
+  {# A score only when the week is over. A half-played week printed
+     "20.2 - 0" beside a team that had not kicked off. #}
+  {% if c.final or not c.records.startswith("0-0 vs 0-0") %}
+  <p class="meta">{{ c.records }}{% if c.final %} · {{ c.score }}{% endif %}</p>
   {% endif %}
   <div>{% for t in c.tags %}<span class="tag">{{ t }}</span>{% endfor %}
        {#  Only the featured game takes the loud treatment. Applied to all of

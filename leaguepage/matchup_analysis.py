@@ -36,20 +36,79 @@ def team_record(roster: dict) -> dict:
             "ties": s.get("ties", 0), "fpts": round(fpts, 2)}
 
 
-def _standings(rosters: list[dict]) -> dict[int, int]:
-    """roster_id -> standings position (1-based): wins desc, then fpts desc."""
-    ranked = sorted(
-        rosters,
-        key=lambda r: (-(r.get("settings") or {}).get("wins", 0), -team_record(r)["fpts"]),
-    )
+def _standings(rosters: list[dict],
+               records: dict[int, dict] | None = None) -> dict[int, int]:
+    """roster_id -> standings position (1-based): wins desc, then fpts desc.
+
+    `records` are the derived ones where a caller has them. Without them
+    this falls back to Sleeper's counters, which run ahead of the scores."""
+    def rec(r):
+        return (records or {}).get(r["roster_id"]) or team_record(r)
+
+    ranked = sorted(rosters, key=lambda r: (-rec(r)["wins"], -rec(r)["fpts"]))
     return {r["roster_id"]: i + 1 for i, r in enumerate(ranked)}
 
 
-def weekly_scores(storage: Storage, league_id: str, through_week: int) -> dict[int, list[tuple[int, float]]]:
-    """roster_id -> [(week, points)] for completed weeks (points > 0 for
-    anyone that week, so an unplayed/preseason week contributes nothing)."""
+UNPLAYED = "unplayed"
+IN_PROGRESS = "in_progress"
+COMPLETE = "complete"
+
+
+def week_state(rows: list[dict]) -> str:
+    """Has this week finished, started, or not begun?
+
+    Sleeper's matchup payload carries no status, so the scores answer it: a
+    roster whose games have not kicked off sits at exactly 0.00, and one
+    that has played essentially never does. A week where every paired
+    roster has scored is over; a week where some have is Thursday night or
+    Sunday afternoon, and it is not a result yet.
+
+    This distinction was missing, and everything downstream inherited the
+    absence: a Thursday-night partial counted as a finished week, so the
+    front page called a 39.82 to 0.00 fragment a Final, the leaders table
+    crowned the only team that had played, and the standings advanced.
+    """
+    paired = [r for r in rows if r.get("matchup_id") is not None]
+    if not paired:
+        return UNPLAYED
+    scored = sum(1 for r in paired if (r.get("points") or 0) > 0)
+    if not scored:
+        return UNPLAYED
+    return COMPLETE if scored == len(paired) else IN_PROGRESS
+
+
+def week_states(storage: Storage, league_id: str, through_week: int) -> dict[int, str]:
+    """week -> state, for every week up to `through_week`.
+
+    A week that still looks in progress while a LATER week has scores is
+    over: the only way week 3 exists is that week 2 finished. That rescues
+    the rare real 0.00 (a roster that started nobody) from freezing the
+    season at the week before it.
+    """
+    states = {wk: week_state(storage.get_matchups(league_id, wk))
+              for wk in range(1, through_week + 1)}
+    latest_scored = max((wk for wk, st in states.items() if st != UNPLAYED), default=0)
+    return {wk: (COMPLETE if st == IN_PROGRESS and wk < latest_scored else st)
+            for wk, st in states.items()}
+
+
+def weekly_scores(storage: Storage, league_id: str, through_week: int, *,
+                  include_in_progress: bool = False) -> dict[int, list[tuple[int, float]]]:
+    """roster_id -> [(week, points)] for COMPLETED weeks only.
+
+    Every season-to-date number in this product reads this: records,
+    all-play, form, points for and against, the standings table, the team
+    briefings and the front page's own sense of how far the season has
+    got. A half-played week in here is a wrong number on every one of
+    them, so it stays out until the week is over. `include_in_progress`
+    exists for the one caller that wants to SAY a week is under way.
+    """
     out: dict[int, list[tuple[int, float]]] = defaultdict(list)
+    states = week_states(storage, league_id, through_week)
     for week in range(1, through_week + 1):
+        state = states.get(week, UNPLAYED)
+        if state == UNPLAYED or (state == IN_PROGRESS and not include_in_progress):
+            continue
         # A row with no matchup_id is not a game. analyze_week and the
         # points-against tally both drop those already; this did not, so a
         # week Sleeper returned unpaired showed up in the standings, the
@@ -57,10 +116,47 @@ def weekly_scores(storage: Storage, league_id: str, through_week: int) -> dict[i
         # as empty.
         rows = [r for r in storage.get_matchups(league_id, week)
                 if r.get("matchup_id") is not None]
-        if not rows or not any((r.get("points") or 0) > 0 for r in rows):
-            continue
         for r in rows:
             out[r["roster_id"]].append((week, float(r.get("points") or 0)))
+    return out
+
+
+def derived_records(storage: Storage, league_id: str,
+                    through_week: int) -> dict[int, dict]:
+    """roster_id -> {wins, losses, ties, fpts} over COMPLETED weeks only.
+
+    `team_record` reads Sleeper's own counters, and Sleeper advances wins
+    and losses on its own schedule. Measured on Disco this week: five
+    rosters carry 2-0 while `settings.fpts` still holds week 1 alone, so
+    the front page printed "The Dude Abides 2-0 · 169.2" under a caption
+    reading "after week 1" -- one table, two different weeks, and a 2-0
+    beside a team that has not scored a point in the second of them.
+
+    This derives the record from the same games the points come from, so
+    every column on a table agrees with its own caption."""
+    scores = weekly_scores(storage, league_id, through_week)
+    played = sorted({wk for rows in scores.values() for wk, _ in rows})
+    out: dict[int, dict] = {rid: {"wins": 0, "losses": 0, "ties": 0, "fpts": 0.0}
+                            for rid in scores}
+    for week in played:
+        rows = [r for r in storage.get_matchups(league_id, week)
+                if r.get("matchup_id") is not None]
+        by_mid: dict[int, list[dict]] = defaultdict(list)
+        for r in rows:
+            by_mid[r["matchup_id"]].append(r)
+        for pair in by_mid.values():
+            if len(pair) != 2:
+                continue
+            a, b = pair
+            pa, pb = float(a.get("points") or 0), float(b.get("points") or 0)
+            for me, mine, theirs in ((a, pa, pb), (b, pb, pa)):
+                rec = out.setdefault(me["roster_id"],
+                                     {"wins": 0, "losses": 0, "ties": 0, "fpts": 0.0})
+                rec["fpts"] += mine
+                key = "wins" if mine > theirs else "losses" if mine < theirs else "ties"
+                rec[key] += 1
+    for rec in out.values():
+        rec["fpts"] = round(rec["fpts"], 2)
     return out
 
 
@@ -305,14 +401,20 @@ def analyze_week(
     rosters = storage.get_rosters(league.league_id)
     users = {u["user_id"]: u for u in storage.get_league_users(league.league_id)}
     roster_positions = league_data.get("roster_positions") or []
-    standings = _standings(rosters)
+    # Records and points as they stood GOING INTO this week, from the
+    # games that finished. Sleeper's counters already carry the week being
+    # previewed, so the preview header read "2-0 vs 1-1" for a game that
+    # had not been played.
+    prior = derived_records(storage, league.league_id, week - 1)
+    standings = _standings(rosters, prior)
     scores = weekly_scores(storage, league.league_id, week - 1)
     ap = all_play(scores)
 
-    # points-for rank from roster settings
     fpts_rank = {
         r["roster_id"]: i + 1
-        for i, r in enumerate(sorted(rosters, key=lambda r: -team_record(r)["fpts"]))
+        for i, r in enumerate(sorted(
+            rosters,
+            key=lambda r: -(prior.get(r["roster_id"]) or team_record(r))["fpts"]))
     }
 
     # Human-facing labels resolve through the public-name precedence
@@ -339,7 +441,7 @@ def analyze_week(
         identity["display_name"] = ((public.get(r["roster_id"]) or {}).get("name")
                                     or identity["team_name"]
                                     or f"Roster {r['roster_id']}")
-        rec = team_record(r)
+        rec = prior.get(r["roster_id"]) or team_record(r)
         history = scores.get(r["roster_id"], [])
         results = []
         for wk, pts in history:

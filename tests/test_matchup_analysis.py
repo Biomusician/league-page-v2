@@ -1,6 +1,8 @@
 from __future__ import annotations
 
-from leaguepage.matchup_analysis import analyze_week, optimal_points
+from leaguepage.matchup_analysis import (COMPLETE, IN_PROGRESS, UNPLAYED, analyze_week,
+                                         derived_records,
+                                         optimal_points, week_states, weekly_scores)
 
 from fixtures import TEST_LEAGUE, populate_league, populate_matchups, set_records
 
@@ -92,3 +94,95 @@ def test_every_matchup_has_evidence(storage):
     for m in a["matchups"]:
         assert m["evidence"]
         assert all(e.startswith(prefixes) for e in m["evidence"])
+
+
+# ------------------------------------------------- a week that is half played
+
+def _full(teams=10, base=100.0):
+    return {rid: base + rid for rid in range(1, teams + 1)}
+
+
+def test_a_thursday_night_score_is_not_a_finished_week(storage):
+    """Six of twelve teams on 0.00 is Sunday morning, not a final table.
+
+    The old predicate counted a week as played the moment ANY roster had
+    points, so the front page called a 39.82 to 0.00 fragment a final
+    score and the standings crowned a leader on half a slate."""
+    populate_league(storage, teams=10, rounds=3, picks="complete")
+    populate_matchups(storage, week=1, teams=10, scores=_full())
+    populate_matchups(storage, week=2, teams=10, scores={1: 39.82, 2: 14.2})
+    states = week_states(storage, TEST_LEAGUE.league_id, 3)
+    assert states[1] == COMPLETE
+    assert states[2] == IN_PROGRESS
+    assert states[3] == UNPLAYED
+    scores = weekly_scores(storage, TEST_LEAGUE.league_id, 3)
+    assert max(len(v) for v in scores.values()) == 1, "week 2 is not in the record"
+
+
+def test_the_half_played_week_is_available_when_asked_for(storage):
+    populate_league(storage, teams=10, rounds=3, picks="complete")
+    populate_matchups(storage, week=1, teams=10, scores=_full())
+    populate_matchups(storage, week=2, teams=10, scores={1: 39.82, 2: 14.2})
+    scores = weekly_scores(storage, TEST_LEAGUE.league_id, 3, include_in_progress=True)
+    assert max(len(v) for v in scores.values()) == 2
+
+
+def test_a_week_everybody_played_is_complete(storage):
+    populate_league(storage, teams=10, rounds=3, picks="complete")
+    populate_matchups(storage, week=1, teams=10, scores=_full())
+    populate_matchups(storage, week=2, teams=10, scores=_full(base=90.0))
+    states = week_states(storage, TEST_LEAGUE.league_id, 2)
+    assert states == {1: COMPLETE, 2: COMPLETE}
+
+
+def test_a_stalled_early_week_is_closed_by_a_later_one(storage):
+    """A team on a bye, or a week Sleeper never finished writing, must not
+    leave the site permanently reporting an in-progress week 1 in December."""
+    populate_league(storage, teams=10, rounds=3, picks="complete")
+    populate_matchups(storage, week=1, teams=10, scores={1: 101.0, 2: 98.0})
+    populate_matchups(storage, week=2, teams=10, scores=_full())
+    states = week_states(storage, TEST_LEAGUE.league_id, 2)
+    assert states[1] == COMPLETE, "an older half-week is over, whatever it looks like"
+    assert states[2] == COMPLETE
+
+
+def test_a_week_nobody_has_played_is_unplayed(storage):
+    populate_league(storage, teams=10, rounds=3, picks="complete")
+    populate_matchups(storage, week=1, teams=10)
+    assert week_states(storage, TEST_LEAGUE.league_id, 1) == {1: UNPLAYED}
+
+
+# ------------------------------------- the table agrees with its own caption
+
+def test_the_record_comes_from_the_games_not_from_sleepers_counter(storage):
+    """Sleeper advances wins on its own schedule. Live on Disco this week:
+    five rosters carried 2-0 while settings.fpts still held week 1 alone, so
+    the front page printed "The Dude Abides 2-0 · 169.2" under a caption
+    reading "after week 1"."""
+    populate_league(storage, teams=10, rounds=3, picks="complete")
+    populate_matchups(storage, week=1, teams=10, scores=_full())
+    populate_matchups(storage, week=2, teams=10, scores={1: 39.82, 2: 14.2})
+    # Sleeper says everybody is 2-0; only week 1 has actually finished.
+    set_records(storage, records={rid: (2, 0, 999.0) for rid in range(1, 11)})
+
+    got = derived_records(storage, TEST_LEAGUE.league_id, 3)
+    played = sum(r["wins"] + r["losses"] + r["ties"] for r in got.values())
+    assert played == 10, "one game each, from the one week that finished"
+    assert all(r["wins"] + r["losses"] <= 1 for r in got.values())
+    # points agree with the same week
+    assert got[1]["fpts"] == 101.0
+
+
+def test_a_tie_is_a_tie(storage):
+    populate_league(storage, teams=10, rounds=3, picks="complete")
+    populate_matchups(storage, week=1, teams=10,
+                      scores={rid: 100.0 for rid in range(1, 11)})
+    got = derived_records(storage, TEST_LEAGUE.league_id, 1)
+    assert got[1] == {"wins": 0, "losses": 0, "ties": 1, "fpts": 100.0}
+
+
+def test_no_completed_week_means_no_record(storage):
+    populate_league(storage, teams=10, rounds=3, picks="complete")
+    populate_matchups(storage, week=1, teams=10, scores={1: 39.82, 2: 14.2})
+    set_records(storage, records={rid: (1, 0, 999.0) for rid in range(1, 11)})
+    assert derived_records(storage, TEST_LEAGUE.league_id, 2) == {}

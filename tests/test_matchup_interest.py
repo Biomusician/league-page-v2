@@ -5,7 +5,7 @@ from leaguepage.matchup_interest import (
     classify, competitive_importance, recommend_prominence, story_value,
 )
 
-from fixtures import TEST_LEAGUE, populate_league, populate_matchups, set_records
+from fixtures import TEST_LEAGUE, populate_league, populate_matchups
 
 CONFIRMED_COALITIONS = {
     "identities": {},
@@ -29,22 +29,38 @@ INFERRED_COALITIONS = {
 }
 
 
-def _week(storage, records=None, teams=10):
+def _early_pairs(teams: int) -> list[tuple[int, int]]:
+    """1 v the second-last, 2 v the last, the rest in order."""
+    rest = [r for r in range(3, teams + 1) if r not in (teams - 1, teams)]
+    return ([(1, teams - 1), (2, teams)]
+            + [(rest[i], rest[i + 1]) for i in range(0, len(rest) - 1, 2)])
+
+
+def _week(storage, scores=None, teams=10):
+    """Three played weeks, then the week under preview.
+
+    Records come from the games, not from Sleeper's counters, so a test
+    that wants an unbeaten team has to let that team win: `set_records`
+    writes the counters and the counters are no longer what anything
+    reads."""
     populate_league(storage, teams=teams, rounds=3, picks="complete")
     populate_matchups(storage, week=4, teams=teams)
-    # mark 3 played weeks so records/standings are meaningful
     for wk in range(1, 4):
-        populate_matchups(storage, week=wk, teams=teams,
-                          scores={rid: 100.0 + rid for rid in range(1, teams + 1)})
-    if records:
-        set_records(storage, records=records)
+        populate_matchups(
+            storage, week=wk, teams=teams,
+            # 1 and 2 play the bottom two in the weeks BEFORE the one
+            # under preview, so both arrive unbeaten and meet each other in
+            # it. Everybody else pairs off among themselves.
+            pairs=_early_pairs(teams),
+            scores=scores or {rid: 100.0 + rid for rid in range(1, teams + 1)})
     return analyze_week(storage, TEST_LEAGUE, 4)
 
 
 def test_top_table_and_basement_components(storage):
-    records = {rid: (3, 0, 400) if rid in (1, 2) else ((0, 3, 200) if rid in (9, 10) else (1, 2, 300))
-               for rid in range(1, 11)}
-    a = _week(storage, records=records)
+    # 1 and 2 win every week; 9 and 10 lose every week.
+    scores = {rid: (200.0 if rid in (1, 2) else 50.0 if rid in (9, 10)
+                    else 100.0 + rid) for rid in range(1, 11)}
+    a = _week(storage, scores=scores)
     # matchup (1,2) = top table; (9,10) = basement
     m_top = next(m for m in a["matchups"] if m["teams"][0]["roster_id"] == 1)
     m_bot = next(m for m in a["matchups"] if m["teams"][0]["roster_id"] == 9)
