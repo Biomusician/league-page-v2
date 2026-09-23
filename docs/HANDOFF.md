@@ -1,6 +1,6 @@
 # HANDOFF
 
-Updated 2026-09-20 (see the first sections below). Earlier state, 2026-09-10: Both manual steps are done: Auth is consolidated
+Updated 2026-09-23 (see the first sections below). Earlier state, 2026-09-10: Both manual steps are done: Auth is consolidated
 onto the canonical project and 0008 is applied. The verification tranche
 that follows them is complete and found one silent data-destroying bug in
 the hosted configuration. **READY FOR JONATHAN'S APPROVAL. Nothing is cut
@@ -10,6 +10,79 @@ docs/DEPLOY.md (deploy playbook), **docs/ROADMAP.md (ranked future
 work)**, POST_MVP.md (backlog).
 
 This file is IMPLEMENTATION STATE. Future features belong in ROADMAP.md.
+
+## Records are format-aware now; the Disco standings were wrong (2026-09-23)
+
+Decisions in docs/DECISIONS.md (2026-09-23, four entries). Commits
+`3d527c7`, `23449bc`, `bca9314`, `de4728b`, `8aab288`, and `70426ac`
+(sentence splitter) / `557f17c` (inbox anchor) from earlier in the tranche.
+
+**Disco plays a median game.** `league_average_match = 1`, so each week is
+two results: the head-to-head and the league median. The phase-1 change that
+derived records from the matchup rows saw only the pairs, and published 1-0
+where the league had 2-0, on all twelve rows, with two teams in the wrong
+order. `derived_records` now reads the setting out of the synced `/league`
+payload. Both leagues match Sleeper's own standings roster for roster and in
+order; a test pins the derived record against Sleeper's counter, which is
+the only external oracle available.
+
+- `matchup_analysis.median_game(league_data)` -> bool, and
+  `credit_median_game(wins, week_scores, median)` for the simulations.
+- **One record function.** Every season-to-date reader calls
+  `derived_records`: standings, team pages, snapshots, change inbox, takes
+  evidence, reality check, both playoff models. `team_record` is the raw
+  Sleeper-counter accessor and has **no callers left in the analysis path** —
+  if you find yourself adding one, that is the smell this tranche removed.
+- `derived_records` now **zero-fills every roster**, so `x or team_record(r)`
+  can never fire. That fallback made week-1 previews announce the result of
+  the game they were previewing, on both leagues, into the authoring packet.
+- Both playoff simulations now play the median when the league has one.
+  Neither was live (the outlook opens at three played weeks).
+- `tests/fixtures.py` and `tests/season.py` take `median_game=True`. Every
+  fixture league had it off, which is why a green suite proved nothing here.
+
+**A rivalry belongs to the league it was confirmed in.** `matchup_interest`
+mapped coalitions to roster ids with no league filter. The one confirmed
+relationship is between Surfeit rosters 8 and 7; Disco pairs its own 7 and 8
+in weeks 2 and 13, so `editorial/2026/disco/week-02/COMMAND_BRIEF.md:50` and
+that matchup's `analytics.json` both assert a rivalry between Goff'n with the
+Boys and Boutte QBs, and scored the game MAJOR on it. It did not reach
+published prose. **Those two generated files still carry the line** —
+regenerating the week-2 brief is Jonathan's call, not something this tranche
+touched.
+
+**The archive keeps its line breaks.** 2,114 single newlines were being
+dropped across the 55 issues; the worst issue shipped as one 15,886-char
+paragraph with 72 breaks inside it, which were section headers and team
+names. CSS only; the corpus is untouched.
+
+### Open, with the evidence gathered and no code written
+
+- **The public board shows none of the previews he wrote.** All 11 week-2
+  matchup previews are already published — 8,356 chars of `ctp` on Disco,
+  6,281 on Surfeit — while every card renders the computed Scout View. The
+  board gates on `matchup_state.status`, which publishing never advances:
+  Disco week 2 is `packet_ready`, stamped nine seconds before the issue
+  published, and **Surfeit week 2 has no rows at all**. Re-gating on the
+  published issue is a public-facing design decision, so it is his.
+- **Slug churn orphans state rows.** Surfeit week 1 holds 7 rows for 5
+  matchups: `roster-6-vs-swifty-mahomey` and `wild-seekats-vs-roster-10` were
+  stranded when rosters 6 and 10 got public names. The key the board's gate
+  depends on changes when a team is named.
+- **Two rankings of the same week disagree.** The Command Brief's #1 story
+  sits at Change Inbox rank 3 on Disco and rank **12** on Surfeit. The
+  Brief's ranking is the one that reaches `lowdown/PREP.md`, so it is the one
+  a Claude authoring session actually reads.
+- **The inbox baseline is stale.** `sync_snapshots.reviewed_at` is NULL on
+  every row, so the week-2 queue diffs against 2026-09-04. Surfeit's
+  highest-scoring item of the week, at the ceiling of 100, is
+  `change:upset:1:1` — a week-1 game whose issue published five days ago.
+- **Data sources: nothing added, deliberately.** nflverse clears every
+  technical bar (CC-BY-4.0; **232 of 232** rostered skill players join on
+  `sleeper_id` alone, both `gsis_id` and `pfr_id` present; 2.5 MB in 0.41s;
+  stdlib `csv`) and has no consumer in the product today. The file is under
+  the `weekly_rosters` release tag. FantasyPros needs a paid subscription, so
+  it is his decision. Weather and odds are closed rather than deferred again.
 
 ## Ownership attribution and outside evidence (2026-09-20)
 
