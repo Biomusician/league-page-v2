@@ -168,6 +168,7 @@ def populate_season(
     seed: int = 7,
     rounds: int = 3,
     picks: str = "complete",
+    median_game: bool = False,
 ) -> dict:
     """League, draft, full schedule, results for `weeks_played` weeks.
 
@@ -177,7 +178,8 @@ def populate_season(
     """
     draft = populate_league(storage, league, teams=teams, rounds=rounds,
                             picks=picks, season=season,
-                            playoff_week_start=playoff_week_start)
+                            playoff_week_start=playoff_week_start,
+                            median_game=median_game)
 
     rosters = storage.get_rosters(league.league_id)
     for r in rosters:

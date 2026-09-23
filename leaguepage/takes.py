@@ -476,7 +476,7 @@ def evaluate_take(take: dict, ctx: dict) -> dict:
 def evaluation_context(storage: Storage, league: League, season: str,
                        week: int) -> dict:
     """Everything the hooks compare against, computed once per league."""
-    from leaguepage.matchup_analysis import all_play, team_record, weekly_scores
+    from leaguepage.matchup_analysis import all_play, derived_records, weekly_scores
     from leaguepage.model_views import model_board
     from leaguepage.team_analytics import (
         playoff_outlook, positional_profile, get_snapshot,
@@ -508,7 +508,7 @@ def evaluation_context(storage: Storage, league: League, season: str,
                 continue
 
     rosters = storage.get_rosters(league.league_id)
-    records = {r["roster_id"]: team_record(r) for r in rosters}
+    records = derived_records(storage, league.league_id, week)
     roster_of_player, starts, points = {}, {}, {}
     player_positions: dict[str, str] = {}
     for r in rosters:

@@ -36,7 +36,7 @@ from leaguepage.draft_value import SKILL_POSITIONS
 from leaguepage.editorial import load_coalitions
 from leaguepage.matchup_analysis import (COMPLETE, IN_PROGRESS, all_play, analyze_week,
                                          derived_records, season_efficiency,
-                                         team_record, week_states, weekly_scores)
+                                         week_states, weekly_scores)
 from leaguepage.matchup_packet import compute_week, matchup_status, week_dir
 from leaguepage.publish import BLOCKED_MARKERS, strip_editorial_comments
 from leaguepage.force_flow_history import (PERSISTENT_TAB_MODULES, move_unit,
@@ -387,7 +387,7 @@ def _standings_rows(storage: Storage, league: League, names: dict[int, dict],
     derived = derived_records(storage, league.league_id, MAX_SCAN_WEEK)
 
     def _rec(r: dict) -> dict:
-        return derived.get(r["roster_id"]) or team_record(r)
+        return derived[r["roster_id"]]
 
     fpts_rank = {r["roster_id"]: i + 1 for i, r in enumerate(
         sorted(rosters, key=lambda r: -_rec(r)["fpts"]))}
@@ -979,9 +979,9 @@ def build_league(
     _by_rid = {s["roster_id"]: s for s in standings}
     for r in storage.get_rosters(league.league_id):
         rid = r["roster_id"]
-        _row = _by_rid.get(rid)
-        rec = ({"wins": _row["wins"], "losses": _row["losses"],
-                "ties": 0, "fpts": _row["pf"]} if _row else team_record(r))
+        _row = _by_rid[rid]
+        rec = {"wins": _row["wins"], "losses": _row["losses"],
+               "ties": 0, "fpts": _row["pf"]}
         nm = names[rid]["name"] or f"Roster {rid}"
         st = next((i + 1 for i, s in enumerate(standings) if s["roster_id"] == rid), None)
         team_cards.append({"slug": slugs[rid], "name": nm,

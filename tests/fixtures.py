@@ -32,7 +32,11 @@ def player_name(i: int) -> str:
 
 
 def league_payload(league: League, teams: int, season: str = "2026", status: str = "in_season",
-                   playoff_week_start: int = 15, playoff_teams: int = 6) -> dict:
+                   playoff_week_start: int = 15, playoff_teams: int = 6,
+                   median_game: bool = False) -> dict:
+    # `median_game` is Sleeper's league_average_match. Every fixture league
+    # left it off, so derived records and Sleeper's counters agreed by
+    # construction and the whole suite was blind to a format Disco plays.
     return {
         "league_id": league.league_id,
         "name": league.display_name.title(),
@@ -42,7 +46,8 @@ def league_payload(league: League, teams: int, season: str = "2026", status: str
         "roster_positions": ["QB", "RB", "RB", "WR", "WR", "TE", "FLEX", "BN", "BN", "BN"],
         "scoring_settings": {"rec": 0.5, "pass_td": 4.0},
         "settings": {"playoff_week_start": playoff_week_start,
-                     "playoff_teams": playoff_teams},
+                     "playoff_teams": playoff_teams,
+                     "league_average_match": 1 if median_game else 0},
     }
 
 
@@ -56,11 +61,13 @@ def populate_league(
     co_managed_roster: int | None = None,
     season: str = "2026",
     playoff_week_start: int = 15,
+    median_game: bool = False,
 ) -> dict:
     """Create league + users + rosters + one draft (snake). Returns draft dict."""
     storage.save_league(league.league_id,
                         league_payload(league, teams, season,
-                                       playoff_week_start=playoff_week_start))
+                                       playoff_week_start=playoff_week_start,
+                                       median_game=median_game))
     users = []
     rosters = []
     for i in range(1, teams + 1):

@@ -111,7 +111,7 @@ def capture_state(storage: Storage, league: League, season: str, week: int,
 
     `profile` and `outlook` are accepted so a caller that already computed
     them (the sync job does) pays for them once."""
-    from leaguepage.matchup_analysis import all_play, team_record, weekly_scores
+    from leaguepage.matchup_analysis import all_play, derived_records, weekly_scores
     from leaguepage.team_analytics import playoff_outlook, positional_profile, scoring_streaks
 
     scores = weekly_scores(storage, league.league_id, max(week, 1))
@@ -120,7 +120,11 @@ def capture_state(storage: Storage, league: League, season: str, week: int,
     outlook = outlook if outlook is not None else playoff_outlook(storage, league, max(week, 1))
 
     rosters = storage.get_rosters(league.league_id)
-    recs = {r["roster_id"]: team_record(r) for r in rosters}
+    # The same records the standings table and the snapshot use. This read
+    # Sleeper's counter, so the order stored here and the order stored by
+    # team_analytics.record_snapshot for the same league-week disagreed
+    # about two Disco rosters, under the 2-slot floor that hid it.
+    recs = derived_records(storage, league.league_id, max(week, 1))
     order = sorted(recs, key=lambda rid: (-recs[rid]["wins"], -recs[rid]["fpts"]))
     ap = all_play(scores)
 

@@ -14,6 +14,7 @@ layer.
 """
 from __future__ import annotations
 
+import statistics
 from collections import defaultdict
 
 from leaguepage import evidence
@@ -36,14 +37,18 @@ def team_record(roster: dict) -> dict:
             "ties": s.get("ties", 0), "fpts": round(fpts, 2)}
 
 
-def _standings(rosters: list[dict],
-               records: dict[int, dict] | None = None) -> dict[int, int]:
+ZERO_RECORD = {"wins": 0, "losses": 0, "ties": 0, "fpts": 0.0, "pa": 0.0}
+
+
+def _standings(rosters: list[dict], records: dict[int, dict]) -> dict[int, int]:
     """roster_id -> standings position (1-based): wins desc, then fpts desc.
 
-    `records` are the derived ones where a caller has them. Without them
-    this falls back to Sleeper's counters, which run ahead of the scores."""
+    `records` covers every roster -- `derived_records` zero-fills -- so
+    there is nothing to fall back to. It used to fall back to Sleeper's
+    counters for a missing roster, which is how a week-1 preview came to
+    be ordered by the results of week 1."""
     def rec(r):
-        return (records or {}).get(r["roster_id"]) or team_record(r)
+        return records.get(r["roster_id"], ZERO_RECORD)
 
     ranked = sorted(rosters, key=lambda r: (-rec(r)["wins"], -rec(r)["fpts"]))
     return {r["roster_id"]: i + 1 for i, r in enumerate(ranked)}
@@ -125,6 +130,39 @@ def weekly_scores(storage: Storage, league_id: str, through_week: int, *,
     return out
 
 
+def median_game(league_data: dict) -> bool:
+    """Does this league play its weekly median as a second game?
+
+    Sleeper calls the setting `league_average_match` and computes the
+    result internally: it is folded into `settings.wins/losses` on the
+    roster and appears nowhere in the matchup payload, so a product that
+    pairs matchup rows and counts them sees only half of each week.
+
+    Disco has it on and The Surfeit does not, which is why reading one
+    league is not enough to see this.
+    """
+    return bool(((league_data or {}).get("settings") or {}).get("league_average_match"))
+
+
+def credit_median_game(wins: dict[int, int], week_scores: dict[int, float],
+                       median: bool) -> None:
+    """Add one simulated week's median result to a running win tally.
+
+    Both playoff simulations seed from the real record and then add one
+    win per remaining week. On Disco that starts a team on a history of
+    two results a week and projects a future of one, so a fourteen-week
+    season simulates fifteen results where the league plays twenty-eight
+    -- and it drops the half of the format that rewards scoring, which is
+    the half that separates the teams.
+    """
+    if not median or not week_scores:
+        return
+    line = statistics.median(week_scores.values())
+    for rid, pts in week_scores.items():
+        if pts > line:
+            wins[rid] = wins.get(rid, 0) + 1
+
+
 def derived_records(storage: Storage, league_id: str,
                     through_week: int) -> dict[int, dict]:
     """roster_id -> {wins, losses, ties, fpts, pa} over COMPLETED weeks only.
@@ -135,6 +173,15 @@ def derived_records(storage: Storage, league_id: str,
     the front page printed "The Dude Abides 2-0 · 169.2" under a caption
     reading "after week 1" -- one table, two different weeks.
 
+    That was half the story, and acting on half of it published a wrong
+    table. Disco also plays a median game, so after one week its records
+    really are 2-0 and 0-2: the counter was running one week ahead AND
+    carrying a result this function did not know existed. Counting only
+    the pairs replaced a number that was early with a number that was
+    wrong, on all twelve rows. The median is computed here, from the same
+    completed weeks as everything else, when the league's synced settings
+    say the league plays one.
+
     Points against are here rather than in the caller because they have to
     come from the same games as everything else. They did not: the
     standings shipped The Dude Abides at 1-0, 169.2 PF and 150.9 PA under
@@ -144,14 +191,37 @@ def derived_records(storage: Storage, league_id: str,
     A roster Sleeper returns unpaired scored what it scored -- the points
     are real even though there is no result -- so its points count and its
     record does not move.
+
+    Every roster in the league is present, at 0-0 before anything has been
+    played. The caller used to get an empty dict for week 0 and read the
+    missing roster as a reason to fall back to Sleeper's counter, so a
+    week-1 preview announced the result of the game it was previewing:
+    "The Dude Abides (2-0) vs. Goff'n with the Boys (0-2)", written before
+    either team had played.
     """
     scores = weekly_scores(storage, league_id, through_week)
     played = sorted({wk for rows in scores.values() for wk, _ in rows})
-    blank = {"wins": 0, "losses": 0, "ties": 0, "fpts": 0.0, "pa": 0.0}
-    out: dict[int, dict] = {rid: dict(blank) for rid in scores}
+    blank = dict(ZERO_RECORD)
+    out: dict[int, dict] = {r["roster_id"]: dict(blank)
+                            for r in storage.get_rosters(league_id)}
+    for rid in scores:
+        out.setdefault(rid, dict(blank))
+    median = median_game(storage.get_league(league_id) or {})
     for week in played:
         rows = [r for r in storage.get_matchups(league_id, week)
                 if r.get("matchup_id") is not None]
+        if median and rows:
+            # Sleeper's own week-1 Disco median, 136.49, is the mean of the
+            # 6th and 7th of twelve scores, and crediting it reproduces all
+            # twelve of its records exactly. The rosters it takes the median
+            # over are the ones with a game that week, which is the same set
+            # the pairs come from.
+            line = statistics.median(float(r.get("points") or 0) for r in rows)
+            for r in rows:
+                rec = out.setdefault(r["roster_id"], dict(blank))
+                pts = float(r.get("points") or 0)
+                key = "wins" if pts > line else "losses" if pts < line else "ties"
+                rec[key] += 1
         by_mid: dict[int, list[dict]] = defaultdict(list)
         for r in rows:
             by_mid[r["matchup_id"]].append(r)
@@ -430,7 +500,7 @@ def analyze_week(
         r["roster_id"]: i + 1
         for i, r in enumerate(sorted(
             rosters,
-            key=lambda r: -(prior.get(r["roster_id"]) or team_record(r))["fpts"]))
+            key=lambda r: -prior[r["roster_id"]]["fpts"]))
     }
 
     # Human-facing labels resolve through the public-name precedence
@@ -457,7 +527,7 @@ def analyze_week(
         identity["display_name"] = ((public.get(r["roster_id"]) or {}).get("name")
                                     or identity["team_name"]
                                     or f"Roster {r['roster_id']}")
-        rec = prior.get(r["roster_id"]) or team_record(r)
+        rec = prior[r["roster_id"]]
         history = scores.get(r["roster_id"], [])
         results = []
         for wk, pts in history:

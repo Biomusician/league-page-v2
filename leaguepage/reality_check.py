@@ -27,9 +27,9 @@ silently against a longer one.
 from __future__ import annotations
 
 from leaguepage.config import League
-from leaguepage.matchup_analysis import all_play
+from leaguepage.matchup_analysis import all_play, derived_records
 from leaguepage.storage import Storage
-from leaguepage.team_analytics import team_record, weekly_scores
+from leaguepage.team_analytics import weekly_scores
 
 # Below this the gap is noise: one bad Sunday moves it by a whole game.
 MIN_WEEKS = 4
@@ -64,11 +64,15 @@ def reality_check(storage: Storage, league: League, through_week: int,
         return None
 
     ap = all_play(scores)
+    # win_pct and earned_wins are both rates over the same game count, so
+    # the luck gap only means anything if that count is the league's own.
+    # On a median league every completed week is two results, not one.
+    records = derived_records(storage, league.league_id, weeks)
     league_weeks = max((r.get("weeks", 0) for r in ap.values()), default=0)
     rows = []
     for r in storage.get_rosters(league.league_id):
         rid = r["roster_id"]
-        rec, a = team_record(r), ap.get(rid)
+        rec, a = records.get(rid, {"wins": 0, "losses": 0, "ties": 0}), ap.get(rid)
         if not a or not a.get("games"):
             continue
         played = rec["wins"] + rec["losses"] + rec.get("ties", 0)

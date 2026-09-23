@@ -45,9 +45,9 @@ import statistics
 from leaguepage.adp import load_adp_for_league
 from leaguepage.config import League
 from leaguepage.draft_value import SKILL_POSITIONS
-from leaguepage.matchup_analysis import (FLEX_ELIGIBLE, all_play, derived_records,
-                                         faab_cost,
-                                         team_record, weekly_scores)
+from leaguepage.matchup_analysis import (FLEX_ELIGIBLE, all_play, credit_median_game,
+                                         derived_records, faab_cost, median_game,
+                                         weekly_scores)
 from leaguepage.storage import Storage
 
 CORE_POSITIONS = ("QB", "RB", "WR", "TE", "K", "DEF")
@@ -388,8 +388,8 @@ def playoff_outlook(storage: Storage, league: League, through_week: int,
         return {**base, "stage": "too_early",
                 "note": f"Playoff outlook opens after {IN_SEASON_MIN_WEEKS} played weeks."}
 
-    rosters = storage.get_rosters(league.league_id)
-    records = {r["roster_id"]: team_record(r) for r in rosters}
+    records = derived_records(storage, league.league_id, weeks_played)
+    median = median_game(storage.get_league(league.league_id) or {})
     means, sds = {}, {}
     for rid, rows in scores.items():
         vals = [s for _, s in rows]
@@ -425,6 +425,7 @@ def playoff_outlook(storage: Storage, league: League, through_week: int,
             if not pairs:                            # unpaired week: fall back
                 order = rng.sample(rids, len(rids))
                 pairs = list(zip(order[::2], order[1::2]))
+            drawn: dict[int, float] = {}
             for a, b in pairs:
                 if a not in means or b not in means:
                     continue
@@ -432,7 +433,9 @@ def playoff_outlook(storage: Storage, league: League, through_week: int,
                 sb = rng.gauss(means[b], sds[b])
                 pts[a] += sa
                 pts[b] += sb
+                drawn[a], drawn[b] = sa, sb
                 wins[a if sa >= sb else b] += 1
+            credit_median_game(wins, drawn, median)
         table = sorted(rids, key=lambda rid: (-wins[rid], -pts[rid]))
         for seed, rid in enumerate(table[:spots], 1):
             made[rid] += 1
@@ -507,14 +510,11 @@ def record_snapshot(storage: Storage, league: League, season: str, week: int,
     scores = weekly_scores(storage, league.league_id, max(week, 0))
     weeks_played = max((len(v) for v in scores.values()), default=0)
     profile = positional_profile(storage, league, adp=adp, weeks_played=weeks_played)
-    rosters = storage.get_rosters(league.league_id)
     # Derived, not Sleeper's counters. A snapshot ordered one way while the
     # published table is ordered another is a delta waiting to report
     # movement that never happened: measured at week 1, the two orders
     # already disagreed about two Disco rosters.
     wins = derived_records(storage, league.league_id, max(week, 0))
-    for r in rosters:
-        wins.setdefault(r["roster_id"], team_record(r))
     standing_order = sorted(wins, key=lambda rid: (-wins[rid]["wins"],
                                                    -wins[rid]["fpts"]))
     outlook = playoff_outlook(storage, league, max(week, 0))
@@ -765,7 +765,7 @@ def analytics_story_candidates(storage: Storage, league: League, season: str,
              [f"{st['length']} consecutive weeks {st['kind']}"],
              ["tracks" if "top" in st["kind"] else "fades"])
     ap = all_play(scores)
-    rosters = {r["roster_id"]: team_record(r) for r in storage.get_rosters(league.league_id)}
+    rosters = derived_records(storage, league.league_id, weeks_played)
     for rid, rec in rosters.items():
         a = ap.get(rid)
         if not a or weeks_played < 3:

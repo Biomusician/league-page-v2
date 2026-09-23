@@ -9,8 +9,8 @@ import pytest
 
 from leaguepage.config import get_league
 from leaguepage.draft_value import SKILL_POSITIONS
-from leaguepage.matchup_analysis import (all_play, faab_cost, optimal_points,
-                                         season_efficiency)
+from leaguepage.matchup_analysis import (all_play, derived_records, faab_cost,
+                                         optimal_points, season_efficiency)
 from leaguepage.matchup_interest import (LEVERAGE_MIN_WEEKS,
                                          competitive_importance)
 from leaguepage.storage import Storage
@@ -122,21 +122,33 @@ def test_playoff_model_says_so_when_the_schedule_is_missing(storage):
 
 
 def test_playoff_model_carries_points_already_scored(storage):
-    """The tiebreak read records[rid]["points_for"], but team_record returns
+    """The tiebreak read records[rid]["points_for"], but the record dict has
     "fpts" -- so every simulated season started every team at zero and the
-    last playoff spot was decided without the scoring that had happened."""
+    last playoff spot was decided without the scoring that had happened.
+
+    The scoring is perturbed in the games rather than in Sleeper's counter,
+    because the counter is no longer what the model reads: the seed comes
+    from the same completed weeks as everything else. Scoring 150 more in
+    each of six weeks raises both the seeded total and the projected mean,
+    and both of those moving is correct -- a team that really scored that
+    much really is more likely to make it.
+    """
     populate_season(storage, DISCO, teams=12, weeks_played=6,
                     current_week=6, season=SEASON)
     base = playoff_outlook(storage, DISCO, 6, sims=400)
+    seeded = derived_records(storage, DISCO.league_id, 6)
+    assert all(r["fpts"] > 0 for r in seeded.values()), "the seed is empty"
 
-    rosters = storage.get_rosters(DISCO.league_id)
-    worst = min(rosters, key=lambda r: (r["settings"]["wins"], r["settings"]["fpts"]))
-    worst["settings"] = {**worst["settings"], "fpts": worst["settings"]["fpts"] + 900}
-    storage.save_rosters(DISCO.league_id, rosters)
+    worst = min(seeded, key=lambda rid: (seeded[rid]["wins"], seeded[rid]["fpts"]))
+    for wk in range(1, 7):
+        rows = storage.get_matchups(DISCO.league_id, wk)
+        for row in rows:
+            if row["roster_id"] == worst:
+                row["points"] = float(row["points"]) + 150.0
+        storage.save_matchups(DISCO.league_id, wk, rows)
     bumped = playoff_outlook(storage, DISCO, 6, sims=400)
 
-    rid = worst["roster_id"]
-    assert bumped["teams"][rid]["odds"] > base["teams"][rid]["odds"], \
+    assert bumped["teams"][worst]["odds"] > base["teams"][worst]["odds"], \
         "900 points of scoring changed nothing, so points-for is not being read"
 
 
@@ -250,3 +262,39 @@ def test_leverage_waits_for_a_table_worth_reading():
 def test_leverage_ignores_a_matchup_nowhere_near_the_line():
     ci = competitive_importance(_matchup(11, 12), _ctx(12, 13))
     assert not any("leverage" in c["label"] for c in ci["components"])
+
+
+def test_the_playoff_model_plays_the_game_the_league_plays(storage):
+    """Both simulations seeded from a real record and then added one win per
+    remaining week. On a median league that starts a team on a history of
+    two results a week and projects a future of one: a fourteen-week season
+    simulated fifteen results where the league plays twenty-eight, and the
+    half it dropped is the half that rewards scoring, so the bands closed up
+    around teams the format actually separates."""
+    populate_season(storage, DISCO, teams=12, weeks_played=6, current_week=6,
+                    season=SEASON, median_game=True)
+    # 6 played weeks x 12 teams x 2 results = 144 already banked. The seed
+    # and the loop are checked separately so a failure says which half broke.
+    seeded = derived_records(storage, DISCO.league_id, 6)
+    assert sum(r["wins"] + r["losses"] + r["ties"] for r in seeded.values()) == 144
+
+    median = playoff_outlook(storage, DISCO, 6, sims=600)
+    assert median["remaining_weeks"] == 8
+
+    # The same season, same schedule, same scores, with the format switched
+    # off. Somebody's odds have to move: half of every remaining week is a
+    # different game. Measured with the loop disabled and the seed left
+    # alone, the biggest single-team move ran 0.12 to 0.17 across weeks 3
+    # through 10, so 0.05 is a floor well clear of simulation noise and well
+    # under the real effect. The league-wide spread is NOT the thing to
+    # assert -- it moves by hundredths and changes sign week to week.
+    payload = storage.get_league(DISCO.league_id)
+    payload["settings"] = {**payload["settings"], "league_average_match": 0}
+    storage.save_league(DISCO.league_id, payload)
+    plain = playoff_outlook(storage, DISCO, 6, sims=600)
+
+    moved = max(abs(median["teams"][rid]["odds"] - plain["teams"][rid]["odds"])
+                for rid in median["teams"])
+    assert moved >= 0.05, \
+        f"the format changed nobody's odds by more than {moved:.3f}, " \
+        "so the simulation is not playing the league's game"

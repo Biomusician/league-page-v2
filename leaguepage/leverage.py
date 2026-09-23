@@ -27,7 +27,8 @@ import random
 import statistics
 
 from leaguepage.config import League
-from leaguepage.matchup_analysis import team_record, weekly_scores
+from leaguepage.matchup_analysis import (credit_median_game, derived_records,
+                                         median_game, weekly_scores)
 from leaguepage.storage import Storage
 from leaguepage.team_analytics import FORM_WINDOW, remaining_schedule
 
@@ -66,11 +67,11 @@ def _inputs(storage: Storage, league: League, through_week: int) -> dict | None:
         sds[rid] = max(8.0, statistics.pstdev(vals)) if len(vals) > 1 else 20.0
         recent = vals[-FORM_WINDOW:]
         means[rid] = 0.75 * means[rid] + 0.25 * (sum(recent) / len(recent))
-    records = {r["roster_id"]: team_record(r)
-               for r in storage.get_rosters(league.league_id)}
+    records = derived_records(storage, league.league_id, weeks_played)
     return {"means": means, "sds": sds, "records": records,
             "schedule": schedule, "this_week": this_week,
             "playoff_start": playoff_start, "weeks_played": weeks_played,
+            "median_game": median_game(storage.get_league(league.league_id) or {}),
             "spots": int(settings.get("playoff_teams") or 6)}
 
 
@@ -95,17 +96,20 @@ def _simulate(ctx: dict, league_id: str, sims: int) -> list[tuple[dict, set]]:
             if not pairs:
                 order = rng.sample(rids, len(rids))
                 pairs = list(zip(order[::2], order[1::2]))
+            drawn: dict[int, float] = {}
             for a, b in pairs:
                 if a not in means or b not in means:
                     continue
                 sa, sb = rng.gauss(means[a], sds[a]), rng.gauss(means[b], sds[b])
                 pts[a] += sa
                 pts[b] += sb
+                drawn[a], drawn[b] = sa, sb
                 winner = a if sa >= sb else b
                 wins[winner] += 1
                 if wk == ctx["this_week"]:
                     winners[a] = winner
                     winners[b] = winner
+            credit_median_game(wins, drawn, ctx["median_game"])
         table = sorted(rids, key=lambda rid: (-wins[rid], -pts[rid]))
         out.append((winners, set(table[:ctx["spots"]])))
     return out
