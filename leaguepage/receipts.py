@@ -292,7 +292,8 @@ def _surname_index(player_positions: dict[str, str]) -> dict[str, str]:
 
 def extract_claims(snaps: list[dict], league_slug: str,
                    name_tokens: dict[int, set[str]],
-                   player_positions: dict[str, str]) -> list[dict]:
+                   player_positions: dict[str, str],
+                   *, tokens_for=None) -> list[dict]:
     """Testable assertions from published issues, with provenance attached.
 
     A sentence qualifies when it belongs to a team — either sitting under a
@@ -307,6 +308,11 @@ def extract_claims(snaps: list[dict], league_slug: str,
     ctx.public_names = {rid: "" for rid in name_tokens}
     distinctive = _distinctive_tokens(name_tokens)
     surnames = _surname_index(player_positions)
+    # `tokens_for(snap)` gives the names an issue's prose should be read
+    # with -- its own frozen names -- so a rename after it shipped does not
+    # move its claims to another roster's page. Without it every issue is
+    # read with today's names, which is what this did before.
+    global_tokens, global_distinctive = name_tokens, distinctive
 
     def _players_in(sentence: str) -> set[str]:
         found = {p for p in player_positions
@@ -324,6 +330,14 @@ def extract_claims(snaps: list[dict], league_slug: str,
     claims: list[dict] = []
     seen: set[str] = set()
     for snap in snaps:
+        name_tokens = tokens_for(snap) if tokens_for else global_tokens
+        if name_tokens is not global_tokens:
+            ctx.name_tokens = name_tokens
+            ctx.public_names = {rid: "" for rid in name_tokens}
+            distinctive = _distinctive_tokens(name_tokens)
+        else:
+            ctx.name_tokens, distinctive = global_tokens, global_distinctive
+            ctx.public_names = {rid: "" for rid in global_tokens}
         for section in snap.get("sections", []):
             text = section.get("content_md") or ""
             # A claim belongs to whichever team's heading block it sits in;
@@ -510,9 +524,16 @@ def live_receipts(storage: Storage, league: League, season: str, week: int,
         for rid, rank in profile["ranks"][pos].items():
             ranks.setdefault(rid, {})[pos] = rank
 
+    from leaguepage import matchup_identity
+
+    def _tokens_for(snap: dict) -> dict[int, set[str]]:
+        then = matchup_identity.snapshot_names(snap, names)
+        return ({rid: _norm_tokens(nm) for rid, nm in then.items()} if then
+                else {rid: _norm_tokens(nm) for rid, nm in public.items()})
+
     claims = extract_claims(snaps, league.slug,
                             {rid: _norm_tokens(nm) for rid, nm in public.items()},
-                            player_positions)
+                            player_positions, tokens_for=_tokens_for)
     graded = evaluate(claims, rosters=rosters, positional_ranks=ranks,
                       n_teams=profile["n"], weeks_played=weeks_played,
                       names=public)

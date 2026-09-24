@@ -61,15 +61,17 @@ def test_sleeper_name_resolution_and_precedence(db):
     assert sleeper_team_names(db, LG)[1] == "Team 1"
     db.set_public_team_name(LG.slug, 1, "Custom Name")
     r = resolve_public_names(db, LG)
-    assert r[1] == {"name": "Custom Name", "source": "commissioner"}   # override wins
-    assert r[2] == {"name": "Team 2", "source": "sleeper-team-name"}
+    assert (r[1]["name"], r[1]["source"]) == ("Custom Name", "commissioner")   # override wins
+    assert r[1]["confirmed_at"], "an override says when it was confirmed"
+    assert (r[2]["name"], r[2]["source"]) == ("Team 2", "sleeper-team-name")
+    assert r[2]["confirmed_at"] is None, "a Sleeper name carries no date"
 
 
 def test_neutral_placeholder_yields_to_sleeper_name(db):
     populate_league(db, LG, teams=4)
     db.set_public_team_name(LG.slug, 3, "Roster 3")   # neutral MVP placeholder
-    assert resolve_public_names(db, LG)[3] == {"name": "Team 3",
-                                               "source": "sleeper-team-name"}
+    r3 = resolve_public_names(db, LG)[3]
+    assert (r3["name"], r3["source"]) == ("Team 3", "sleeper-team-name")
 
 
 def test_handles_never_become_public_names(db):

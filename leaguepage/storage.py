@@ -212,6 +212,8 @@ CREATE TABLE IF NOT EXISTS award_decisions (
     award_key TEXT NOT NULL,
     decision TEXT NOT NULL,         -- awarded | rejected | manual
     winner TEXT,                    -- team slug (or free text for manual winners)
+    winner_roster_id INTEGER,       -- the roster `winner` named, fixed at decision time;
+                                    -- NULL for a player, free text, or a shared name
     note TEXT,
     decided_at TEXT NOT NULL,
     PRIMARY KEY (league_slug, season, workflow, award_key)
@@ -423,6 +425,7 @@ class Storage:
             self._conn.execute("ALTER TABLE matchup_state RENAME TO matchup_state_legacy")
             self._conn.executescript(MATCHUP_STATE_DDL)
         added = {
+            "award_decisions": ["winner_roster_id INTEGER"],
             "archive_issues": ["doc_created TEXT", "doc_modified TEXT",
                                "dating_confidence TEXT", "dating_note TEXT"],
             # Takes gained a lifecycle in the 2026-09-03 tranche. roster_id is
@@ -1018,6 +1021,17 @@ class Storage:
         ).fetchall()
         return {r["roster_id"]: r["public_name"] for r in rows}
 
+    def get_public_team_name_rows(self, league_slug: str) -> dict[int, dict]:
+        """roster_id -> {public_name, confirmed_at}. The upsert above
+        overwrites confirmed_at, so this is the one date the table knows:
+        when the CURRENT override was confirmed."""
+        rows = self._conn.execute(
+            "SELECT roster_id, public_name, confirmed_at FROM team_names "
+            "WHERE league_slug=?", (league_slug,),
+        ).fetchall()
+        return {r["roster_id"]: {"public_name": r["public_name"],
+                                 "confirmed_at": r["confirmed_at"]} for r in rows}
+
     # -- issue modules (Issue Builder) ---------------------------------
 
     def set_issue_module(
@@ -1244,17 +1258,22 @@ class Storage:
 
     def set_award_decision(
         self, *, league_slug: str, season: str, workflow: str, award_key: str,
-        decision: str, winner: str | None = None, note: str | None = None,
+        decision: str, winner: str | None = None, winner_roster_id: int | None = None,
+        note: str | None = None,
     ) -> None:
         if decision not in ("awarded", "rejected", "manual"):
             raise ValueError(f"Invalid award decision {decision!r}")
         with self._cursor() as cur:
             cur.execute(
-                "INSERT INTO award_decisions (league_slug, season, workflow, award_key, decision, winner, note, decided_at) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?) "
+                "INSERT INTO award_decisions (league_slug, season, workflow, award_key, decision, "
+                "winner, winner_roster_id, note, decided_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) "
                 "ON CONFLICT(league_slug, season, workflow, award_key) DO UPDATE SET "
-                "decision=excluded.decision, winner=excluded.winner, note=excluded.note, decided_at=excluded.decided_at",
-                (league_slug, season, workflow, award_key, decision, winner, note, utcnow_iso()),
+                "decision=excluded.decision, winner=excluded.winner, "
+                "winner_roster_id=excluded.winner_roster_id, note=excluded.note, "
+                "decided_at=excluded.decided_at",
+                (league_slug, season, workflow, award_key, decision, winner,
+                 winner_roster_id, note, utcnow_iso()),
             )
 
     def get_award_decisions(self, league_slug: str, season: str, workflow: str) -> dict[str, dict]:

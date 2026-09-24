@@ -1574,7 +1574,7 @@ def register_editor(app, storage, templates) -> None:  # noqa: C901 - route regi
     def _take_context(league, season: str) -> dict:
         """Everything take inference needs, computed once per request."""
         from leaguepage.pubqa import _norm_tokens
-        from leaguepage.site_build import _team_slugs
+        from leaguepage.team_names import public_slugs as _team_slugs
 
         with storage() as s:
             names = resolve_public_names(s, league)

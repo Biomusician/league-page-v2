@@ -668,6 +668,28 @@ def create_app(db_path: Path | str = DB_PATH) -> FastAPI:
             f"/commissioner/{league_slug}/{season}/draft-review#stories", status_code=303
         )
 
+    def _winner_roster_id(league_slug: str, winner: str | None) -> int | None:
+        """The roster a typed winner names, fixed now, while the name he
+        typed and the names in force are the same names: a rename later
+        cannot move the award. A player, free text, or a name two teams
+        share names no roster, and the text stands on its own."""
+        winner = (winner or "").strip()
+        if not winner:
+            return None
+        from leaguepage import matchup_identity
+        from leaguepage.team_names import public_slugs, resolve_public_names
+
+        league = get_league(league_slug)
+        with storage() as s:
+            names = resolve_public_names(s, league)
+            slugs = public_slugs(s, league, names)
+        plain = {rid: v["name"] for rid, v in names.items() if v.get("name")}
+        rid = matchup_identity.resolve_side(winner, plain)
+        if rid is not None:
+            return rid
+        by_slug = [r for r, sl in slugs.items() if sl == winner.lower()]
+        return by_slug[0] if len(by_slug) == 1 else None
+
     @app.post("/commissioner/{league_slug}/{season}/draft-review/award")
     def decide_award(
         request: Request, league_slug: str, season: str,
@@ -678,7 +700,9 @@ def create_app(db_path: Path | str = DB_PATH) -> FastAPI:
             act.state.set_award_decision(
                 league=league_slug, season=season, workflow="draft",
                 award_key=award_key, decision=decision,
-                winner=winner.strip() or None, note=note.strip() or None)
+                winner=winner.strip() or None,
+                winner_roster_id=_winner_roster_id(league_slug, winner),
+                note=note.strip() or None)
         return RedirectResponse(
             f"/commissioner/{league_slug}/{season}/draft-review#awards", status_code=303
         )
@@ -1139,7 +1163,9 @@ def create_app(db_path: Path | str = DB_PATH) -> FastAPI:
             act.state.set_award_decision(
                 league=league_slug, season=season, workflow=issue_key,
                 award_key=award_key, decision=decision,
-                winner=winner.strip() or None, note=note.strip() or None)
+                winner=winner.strip() or None,
+                winner_roster_id=_winner_roster_id(league_slug, winner),
+                note=note.strip() or None)
         return RedirectResponse(
             f"/commissioner/{league_slug}/{season}/issue/{issue_key}/awards", status_code=303)
 

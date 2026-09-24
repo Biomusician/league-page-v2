@@ -58,7 +58,7 @@ TABLES: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "story_decisions": (("league_slug", "season", "workflow", "candidate_id"),
                         ("decision", "note", "route")),
     "award_decisions": (("league_slug", "season", "workflow", "award_key"),
-                        ("decision", "winner", "note")),
+                        ("decision", "winner", "winner_roster_id", "note")),
     "power_rankings": (("league_slug", "season", "label", "roster_id"),
                        ("rank", "tier", "note")),
     "team_names": (("league_slug", "roster_id"), ("public_name",)),

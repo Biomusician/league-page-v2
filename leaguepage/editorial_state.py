@@ -108,6 +108,7 @@ class EditorialState(Protocol):
     def set_award_decision(self, *, league: str, season: str, workflow: str,
                            award_key: str, decision: str,
                            winner: str | None = None,
+                           winner_roster_id: int | None = None,
                            note: str | None = None) -> None: ...
 
     # -- research ------------------------------------------------------
@@ -330,10 +331,12 @@ class SqliteEditorialState:
     def set_award_decision(self, *, league: str, season: str, workflow: str,
                            award_key: str, decision: str,
                            winner: str | None = None,
+                           winner_roster_id: int | None = None,
                            note: str | None = None) -> None:
         self._s.set_award_decision(
             league_slug=league, season=season, workflow=workflow,
-            award_key=award_key, decision=decision, winner=winner, note=note)
+            award_key=award_key, decision=decision, winner=winner,
+            winner_roster_id=winner_roster_id, note=note)
 
     # -- research ------------------------------------------------------
 
@@ -690,17 +693,20 @@ class PostgresEditorialState:
     def set_award_decision(self, *, league: str, season: str, workflow: str,
                            award_key: str, decision: str,
                            winner: str | None = None,
+                           winner_roster_id: int | None = None,
                            note: str | None = None) -> None:
         if decision not in AWARD_DECISIONS:
             raise ValueError(f"Invalid award decision {decision!r}")
         self._cur.execute(
             "insert into award_decisions (league_slug, season, workflow, "
-            "award_key, decision, winner, note, decided_at) "
-            "values (%s,%s,%s,%s,%s,%s,%s, now()) "
+            "award_key, decision, winner, winner_roster_id, note, decided_at) "
+            "values (%s,%s,%s,%s,%s,%s,%s,%s, now()) "
             "on conflict (league_slug, season, workflow, award_key) "
             "do update set decision=excluded.decision, "
-            "winner=excluded.winner, note=excluded.note, decided_at=now()",
-            (league, season, workflow, award_key, decision, winner, note))
+            "winner=excluded.winner, winner_roster_id=excluded.winner_roster_id, "
+            "note=excluded.note, decided_at=now()",
+            (league, season, workflow, award_key, decision, winner,
+             winner_roster_id, note))
 
     # -- research ------------------------------------------------------
 

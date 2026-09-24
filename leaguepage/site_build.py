@@ -240,20 +240,24 @@ def _redirect_html(href: str) -> str:
 
 
 def _published_previews(league: League, season: str, week: int,
-                        names: dict, published_dir: Path) -> tuple[dict, list[str]]:
-    """(matchup key -> published preview, headings that could not be placed).
+                        names: dict, published_dir: Path) -> tuple[dict, list[str], bool]:
+    """(matchup key -> published preview, headings that could not be
+    placed, whether legacy name matching was used).
 
     Reads the LATEST revision, so a correction reaches the board the same
     way it reaches the issue page. Nothing is written back and nothing in
-    the snapshot is altered: this only reads what shipped.
+    the snapshot is altered: this only reads what shipped. `names` is the
+    resolved dict with `confirmed_at`, so a legacy issue is matched only
+    against names that could have been in its headings.
     """
     issue_key = f"week-{week:02d}"
     family = publish.snapshot_family(published_dir, league.slug, season, issue_key)
     if not family:
-        return {}, []
+        return {}, [], False
     snap = json.loads(family[-1].read_text(encoding="utf-8"))
     plain = {rid: (v.get("name") or f"Roster {rid}") for rid, v in (names or {}).items()}
-    return matchup_identity.previews_from_snapshot(snap, week, plain)
+    return matchup_identity.previews_from_snapshot(snap, week, plain,
+                                                   names_meta=names or {})
 
 
 def _load_snapshots(league: League, published_dir: Path) -> list[dict]:
@@ -335,9 +339,12 @@ def preview_snapshot(storage: Storage, league: League, season: str, issue_key: s
          }
         for s in assembled["sections"] if s["kind"] != "auto" and s.get("content_md")
     ]
+    from leaguepage.team_names import frozen_teams
+
     return {"league": league.slug, "season": season, "issue_key": issue_key,
             "issue_label": issue_key.replace("week-", "Week ").replace("draft", "Draft Issue"),
             "published_at": None, "sections": sections,
+            "teams": frozen_teams(storage, league),
             "href": f"{season}/{issue_key}/index.html",
             "warnings": assembled["warnings"], "theme": assembled.get("theme")}
 
@@ -445,17 +452,11 @@ def _standings_rows(storage: Storage, league: League, names: dict[int, dict],
 
 
 def _team_slugs(storage: Storage, league: League, names: dict[int, dict]) -> dict[int, str]:
-    from leaguepage.draft_analysis import slugify
+    """The team-page slugs. One definition, in team_names, shared with the
+    publish freeze so a snapshot's `teams[].slug` is the slug the site uses."""
+    from leaguepage.team_names import public_slugs
 
-    used, out = set(), {}
-    for r in storage.get_rosters(league.league_id):
-        rid = r["roster_id"]
-        nm = names[rid]["name"]
-        base = slugify(nm) if nm else f"roster-{rid}"
-        slug = base if base not in used else f"{base}-{rid}"
-        used.add(slug)
-        out[rid] = slug
-    return out
+    return public_slugs(storage, league, names)
 
 
 def _comments_ctx(league: League, season: str, issue_key: str) -> dict | None:
@@ -634,8 +635,13 @@ def build_league(
         #
         # The published snapshot is immutable, it is the record of what was
         # approved, and it is keyed on the two roster ids, which do not move.
-        previews, unmapped = _published_previews(league, season, week, names,
-                                                 published_dir)
+        previews, unmapped, legacy = _published_previews(league, season, week, names,
+                                                         published_dir)
+        if legacy:
+            warnings.append(
+                f"{league.slug}: published week {week} carries no frozen matchup "
+                "identity; its previews were placed by matching headings against "
+                "the names that were in force when it shipped")
         for h in unmapped:
             warnings.append(
                 f"{league.slug}: published week {week} preview '{h[:60]}' could not "
@@ -777,11 +783,13 @@ def build_league(
         # published.
         from leaguepage.published_ranking import extract_ranking
 
-        toks = {rid: {t.strip("()'\u2019.,").lower()
-                      for t in (names[rid]["name"] or "").split()}
-                for rid in names}
         pub_names = {rid: names[rid]["name"] or f"Roster {rid}" for rid in names}
         for snap in snaps:
+            # The names this issue knew, not today's: a rename after it
+            # shipped must not re-attribute its rows.
+            then = matchup_identity.snapshot_names(snap, names) or pub_names
+            toks = {rid: {t.strip("()'\u2019.,").lower() for t in nm.split()}
+                    for rid, nm in then.items()}
             found = extract_ranking(snap["sections"], league_slug=league.slug,
                                     season=snap["season"], issue_key=snap["issue_key"],
                                     name_tokens=toks, public_names=pub_names)
@@ -819,6 +827,7 @@ def build_league(
         for key, dec in d.items():
             if dec["decision"] in ("awarded", "manual"):
                 published_awards.append({"award_key": key, "winner": dec.get("winner"),
+                                         "winner_roster_id": dec.get("winner_roster_id"),
                                          "issue": f"{snap['season']} {snap['issue_label']}"})
     scores = weekly_scores(storage, league.league_id, MAX_SCAN_WEEK)
     ap = all_play(scores)
@@ -1027,6 +1036,13 @@ def build_league(
         (league_data.get("settings") or {}).get("playoff_week_start"))
     name_tokens = {rid: _norm_tokens(v["name"]) for rid, v in names.items()
                    if v["name"]}
+
+    def _tokens_for(snap: dict) -> dict[int, set[str]]:
+        """The tokens a historical issue's prose should be read with: its
+        own frozen names, or the admissible subset of today's."""
+        then = matchup_identity.snapshot_names(snap, names)
+        return ({rid: _norm_tokens(nm) for rid, nm in then.items()}
+                if then else name_tokens)
     # Tracked takes first, archive-derived receipts after; receipts_for_team
     # applies that order and caps the list.
     from leaguepage.receipts import receipts_for_team
@@ -1076,10 +1092,15 @@ def build_league(
         roster_players.sort(key=lambda p: ({"QB": 0, "RB": 1, "WR": 2, "TE": 3,
                                             "K": 4, "DEF": 5}.get(p["position"], 6), p["name"]))
         apd = ap.get(rid)
+        # By the roster the decision fixed. A row decided before that
+        # existed is matched by text against today's slug or name, which is
+        # what it always was and the only thing it can be.
         awards = [{"name": AWARD_NAMES.get(a["award_key"], a["award_key"]), "issue": a["issue"]}
                   for a in published_awards
-                  if a.get("winner") in (slugs[rid], nm)]
-        mentions = league_mentions(snaps, nm, rid, name_tokens)
+                  if (a.get("winner_roster_id") == rid
+                      if a.get("winner_roster_id") is not None
+                      else a.get("winner") in (slugs[rid], nm))]
+        mentions = league_mentions(snaps, nm, rid, name_tokens, tokens_for=_tokens_for)
         # "Last time we talked about you" was false while the only issue on
         # file is the current one, and it is machine copy borrowing his
         # first person. The heading now says which case it is.

@@ -223,7 +223,8 @@ def section_order(state: str) -> list[str]:
 
 
 def league_mentions(snaps: list[dict], team_name: str, rid: int,
-                    name_tokens: dict[int, set[str]], *, limit: int = 3) -> list[dict]:
+                    name_tokens: dict[int, set[str]], *, limit: int = 3,
+                    tokens_for=None) -> list[dict]:
     """"Last time we talked about you" — real references, not substring hits.
 
     The old check was `team_name in section_content`, which matches a name
@@ -237,14 +238,26 @@ def league_mentions(snaps: list[dict], team_name: str, rid: int,
     from leaguepage.receipts import (_distinctive_tokens, _names_one_team,
                                      _sentences)
 
-    all_distinctive = _distinctive_tokens(name_tokens)
-    mine = {tok for tok, r in all_distinctive.items() if r == rid}
-    theirs = {tok for tok, r in all_distinctive.items() if r != rid}
     ctx = QAContext(league_slug="", season="", issue_key="", n_teams=len(name_tokens))
-    ctx.name_tokens = name_tokens
-    ctx.public_names = {r: "" for r in name_tokens}
-    pattern = (re.compile(r"\b(" + "|".join(re.escape(t) for t in sorted(mine))
-                          + r")\b", re.I) if mine else None)
+    default_tokens = name_tokens
+
+    def _bind(tokens: dict[int, set[str]]):
+        """Read one issue with the names it knew. `theirs`/`pattern` and
+        the context are rebound per snapshot when `tokens_for` is given."""
+        nonlocal name_tokens, mine, theirs, pattern
+        name_tokens = tokens
+        all_distinctive = _distinctive_tokens(tokens)
+        mine = {tok for tok, r in all_distinctive.items() if r == rid}
+        theirs = {tok for tok, r in all_distinctive.items() if r != rid}
+        ctx.name_tokens = tokens
+        ctx.public_names = {r: "" for r in tokens}
+        pattern = (re.compile(r"\b(" + "|".join(re.escape(t) for t in sorted(mine))
+                              + r")\b", re.I) if mine else None)
+
+    mine: set[str] = set()
+    theirs: set[str] = set()
+    pattern = None
+    _bind(default_tokens)
 
     def usable(sentence: str) -> bool:
         # a callback has to read as a sentence somebody wrote, and it has to
@@ -275,6 +288,7 @@ def league_mentions(snaps: list[dict], team_name: str, rid: int,
         })
 
     for snap in snaps:
+        _bind(tokens_for(snap) if tokens_for else default_tokens)
         for section in snap.get("sections", []):
             text = section.get("content_md") or ""
             # A per-team block is about this team even when no sentence in it

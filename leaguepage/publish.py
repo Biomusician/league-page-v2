@@ -82,6 +82,18 @@ def _frozen_matchups(sections: list[dict], week, names: dict) -> list[dict]:
         return []
 
 
+def _frozen_teams(storage, league) -> list[dict]:
+    """Best effort, like the other frozen lists: an unreadable table must
+    never block publication, and an issue without `teams` reads like one
+    published before they existed."""
+    from leaguepage.team_names import frozen_teams
+
+    try:
+        return frozen_teams(storage, league)
+    except Exception:
+        return []
+
+
 def _frozen_inputs(storage, league, season: str, week) -> dict:
     """Best effort: an unreadable source must never block publication."""
     from leaguepage import source_health
@@ -290,6 +302,12 @@ def publish_assembled_issue(
         # of the build. Two issues already shipped without it and are
         # immutable, so the reader falls back to name matching for those.
         "matchups": _frozen_matchups(sections, week, names_for_snapshot(storage, league)),
+        # Every roster's public identity as it stood: name, source, when it
+        # was confirmed, team-page slug. Two kilobytes that let any later
+        # renderer of this issue name a roster as it was named that day
+        # instead of reading today's overrides back into old prose. Display
+        # is his text, untouched; this is identity.
+        "teams": _frozen_teams(storage, league),
         # What the world looked like when this was written. Timestamps,
         # verdicts and content hashes, never the datasets: the question a
         # later reader asks is "what information was available", and that is
@@ -492,6 +510,10 @@ def revise_issue(
         "inputs": _frozen_inputs(storage, league, season, week),
         "matchups": _frozen_matchups(sections, week,
                                      names_for_snapshot(storage, league)),
+        # Current names: a correction's headings are regenerated from them
+        # (issue_builder), so they are the names this text uses. The
+        # original keeps its own.
+        "teams": _frozen_teams(storage, league),
         "corrects_inputs_of": original.get("published_at"),
     }
     path = pdir / league.slug / season / f"{issue_key}.r{n}.json"

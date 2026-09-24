@@ -17,9 +17,16 @@ from leaguepage.storage import Storage
 
 
 def resolve_public_names(storage: Storage, league: League) -> dict[int, dict]:
-    """roster_id -> {name, source} where source is 'commissioner' or
-    'sleeper-team-name'; unresolved rosters get {name: None, source: None}."""
-    overrides = storage.get_public_team_names(league.slug)
+    """roster_id -> {name, source, confirmed_at} where source is
+    'commissioner' or 'sleeper-team-name'; unresolved rosters get
+    {name: None, source: None, confirmed_at: None}.
+
+    `confirmed_at` is when the CURRENT commissioner override was confirmed,
+    and None for a Sleeper name, which carries no date at all. That is what
+    lets a reader of an old issue ask whether today's name could have been
+    the name in that issue's headings.
+    """
+    overrides = storage.get_public_team_name_rows(league.slug)
     users = {u["user_id"]: u for u in storage.get_league_users(league.league_id)}
     out: dict[int, dict] = {}
     for roster in storage.get_rosters(league.league_id):
@@ -28,18 +35,64 @@ def resolve_public_names(storage: Storage, league: League) -> dict[int, dict]:
         for oid in [roster.get("owner_id"), *(roster.get("co_owners") or [])]:
             u = users.get(oid) or {}
             team_name = team_name or (u.get("metadata") or {}).get("team_name")
-        override = overrides.get(rid)
+        row = overrides.get(rid) or {}
+        override = row.get("public_name")
         # a neutral "Roster N" placeholder override yields to a real Sleeper
         # name the moment the manager sets one; real overrides are preserved
         if override and not (override == f"Roster {rid}" and team_name):
-            out[rid] = {"name": override, "source": "commissioner"}
+            out[rid] = {"name": override, "source": "commissioner",
+                        "confirmed_at": row.get("confirmed_at")}
         elif team_name:
-            out[rid] = {"name": team_name.strip(), "source": "sleeper-team-name"}
+            out[rid] = {"name": team_name.strip(), "source": "sleeper-team-name",
+                        "confirmed_at": None}
         elif override:
-            out[rid] = {"name": override, "source": "commissioner"}
+            out[rid] = {"name": override, "source": "commissioner",
+                        "confirmed_at": row.get("confirmed_at")}
         else:
-            out[rid] = {"name": None, "source": None}
+            out[rid] = {"name": None, "source": None, "confirmed_at": None}
     return out
+
+
+def public_slugs(storage: Storage, league: League,
+                 names: dict[int, dict] | None = None) -> dict[int, str]:
+    """roster_id -> the site's team-page slug, from the public name.
+
+    This is a URL, so it is stable by construction only while the public
+    name is; it is never a comparison key. One definition: site_build
+    and the Desk's take context both used to carry their own copy.
+    """
+    from leaguepage.draft_analysis import slugify
+
+    names = names if names is not None else resolve_public_names(storage, league)
+    used, out = set(), {}
+    for r in storage.get_rosters(league.league_id):
+        rid = r["roster_id"]
+        nm = (names.get(rid) or {}).get("name")
+        base = slugify(nm) if nm else f"roster-{rid}"
+        slug = base if base not in used else f"{base}-{rid}"
+        used.add(slug)
+        out[rid] = slug
+    return out
+
+
+def frozen_teams(storage: Storage, league: League) -> list[dict]:
+    """Every roster's public identity as it stands, for a snapshot to keep.
+
+    What a later renderer of this issue needs in order to name a roster as
+    it was named that day, without consulting today's overrides: the
+    roster id, the public name, where it came from, when it was confirmed,
+    and the team-page slug. Built from `resolve_public_names` only. Nothing
+    from `identity_rows` -- owner display names, handles -- may enter a
+    snapshot, and this function is where that line is drawn.
+    """
+    names = resolve_public_names(storage, league)
+    slugs = public_slugs(storage, league, names)
+    return [{"roster_id": rid,
+             "public_name": v["name"] or f"Roster {rid}",
+             "source": v["source"],
+             "confirmed_at": v.get("confirmed_at"),
+             "slug": slugs.get(rid)}
+            for rid, v in sorted(names.items())]
 
 
 def unresolved_rosters(storage: Storage, league: League) -> list[int]:
