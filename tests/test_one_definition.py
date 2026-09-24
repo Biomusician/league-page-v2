@@ -42,7 +42,10 @@ def test_sleeper_owns_the_injury_vocabulary():
 def test_the_draft_board_owns_special_teams():
     assert story_signals.SPECIAL_TEAMS is draft_value.SPECIAL_TEAMS
     assert receipts.SPECIAL_TEAMS is draft_value.SPECIAL_TEAMS
-    assert not hasattr(command_brief, "SPECIAL_TEAMS"), "was defined and never read"
+    # The Brief reads it (its scorecard drops K/DST rooms), so it imports
+    # the one definition; c8afc99 deleted its own copy believing it unread
+    # and every Brief page 500ed on the NameError.
+    assert command_brief.SPECIAL_TEAMS is draft_value.SPECIAL_TEAMS
 
 
 def test_prose_owns_the_markers_and_the_comment_rule():

@@ -99,13 +99,18 @@ def _candidates(side: str) -> list[str]:
     return uniq
 
 
-def resolve_side(side: str, names: dict[int, str]) -> int | None:
+def resolve_side(side: str, names: dict[int, str], *, extend: bool = True) -> int | None:
     """Which roster a heading side names, or None when it is not certain.
 
     Ambiguity is None, never a guess. Two teams whose names fold to the
     same string is a real possibility in a league that lets a manager pick
     the name, and picking one of them would attach his writing about one
     game to another.
+
+    `extend` allows the last resort below, a side that STARTS with exactly
+    one team's name; a heading he extended rather than annotated. Off for
+    an award winner, where "Josh Allen" must not resolve to a team named
+    Josh.
     """
     full = {rid: _fold(nm) for rid, nm in names.items()}
     # The stored name usually carries the callsign ("Statistical Anomalies
@@ -126,6 +131,8 @@ def resolve_side(side: str, names: dict[int, str]) -> int | None:
     # last resort: the heading side starts with exactly one team's name.
     # "Swanson (0-1)" against "Swanson" is already handled above; this
     # catches a name he extended rather than annotated.
+    if not extend:
+        return None
     f_side = _fold(side)
     hits = [rid for rid, fn in folded.items() if fn and f_side.startswith(fn)]
     if len(hits) == 1:
@@ -203,6 +210,40 @@ def snapshot_names(snapshot: dict, names_meta: dict[int, dict] | None) -> dict[i
 # headings are matched by name for as long as they are on the board; a
 # revision of either would carry the frozen lists and retire this path.
 LEGACY_NAME_MATCHING = True
+
+
+def reading_names(snapshot: dict, names_meta: dict[int, dict] | None,
+                  ) -> tuple[dict[int, str], list[int]]:
+    """(roster_id -> the name this issue's prose is read with, the rosters
+    read with today's name on the legacy allowance).
+
+    The issue's own frozen `teams`, or the admissible subset of today's
+    names (`snapshot_names`). An issue that froze nothing is one of the
+    legacy issues, and a roster with no admissible name for it is read
+    with today's name while LEGACY_NAME_MATCHING stands: reported back,
+    so the build can say which rosters that was, and retired by
+    republishing the issue as a correction, which freezes identity. Three
+    readers used to fall back to today's names silently instead, and the
+    live data showed why that matters: both Draft Power Rankings were
+    attributable only through names whose confirmation date was later
+    than the issue, because a re-save had overwritten the date.
+
+    Never for an issue that froze its own identity, and never a today's
+    name that collides with an admissible one: two rosters that have both
+    carried a name stay the way `admissible_names` left them.
+    """
+    own = snapshot_names(snapshot, names_meta)
+    if snapshot.get("teams") or not LEGACY_NAME_MATCHING:
+        return own, []
+    taken = {_fold(nm) for nm in own.values()}
+    filled, legacy = dict(own), []
+    for rid, v in (names_meta or {}).items():
+        name = (v or {}).get("name")
+        if rid in filled or not name or _fold(name) in taken:
+            continue
+        filled[rid] = name
+        legacy.append(rid)
+    return filled, sorted(legacy)
 
 
 def previews_from_snapshot(snapshot: dict, week: int, names: dict[int, str],
@@ -403,6 +444,29 @@ def provenance_of(body: str) -> dict | None:
     def _text(m):
         return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", m.group(1))).strip() if m else ""
     return {"badge_text": _text(mark) or "AI", "label": _text(label)}
+
+
+def ctp_prose(content_md: str) -> list[str]:
+    """The Common Tactical Picture reduced to his words.
+
+    For deciding whether an issue's text has changed. The headings are
+    regenerated from names and records, the order from computed
+    prominence, and the provenance banner from the provenance table; none
+    of that is prose, and all of it moved on the live data with nobody
+    having typed a word -- every published week issue read "text changed
+    since publication", and a publish that crashed after its file landed
+    could never be finished. What is left is the section's own opening,
+    then each preview's body with its banner stripped, whitespace folded,
+    as an unordered list.
+    """
+    if not content_md:
+        return []
+    marks = list(_HEADING_RE.finditer(content_md))
+    preamble = content_md[:marks[0].start()] if marks else content_md
+    parts = [" ".join(preamble.split())] if preamble.strip() else []
+    bodies = sorted(" ".join(_BANNER_RE.sub("", body).split())
+                    for _heading, body in split_ctp(content_md))
+    return parts + [b for b in bodies if b]
 
 
 def frozen_matchups(week: int, ctp_md: str, names: dict[int, str]) -> list[dict]:

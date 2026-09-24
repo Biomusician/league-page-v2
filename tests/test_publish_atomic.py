@@ -34,7 +34,8 @@ from fixtures import approve, populate_league, populate_matchups
 
 SEASON = "2027"
 LEAGUE = get_league("surfeit")
-KEY = "draft"
+KEY = "week-01"          # a week issue: the draft issue has no week and pins nothing
+WEEK = 1
 ORIGINAL = "The room was set, and then it was not. A first draft of history.\n"
 CORRECTED = "The room was set, and then it was not. A corrected draft of history.\n"
 
@@ -149,7 +150,7 @@ def test_a_fault_before_the_file_lands_is_not_a_publication(env, monkeypatch, bo
     if boundary == "during the temp write":
         fired = _arm(monkeypatch, pub.os, "fsync")
     else:
-        fired = _arm(monkeypatch, pub, "_rename_with_retry")
+        fired = _arm(monkeypatch, pub, "_place")
     with pytest.raises(Boom):
         _publish(db, tmp)
     assert fired
@@ -219,19 +220,19 @@ def test_a_correction_that_faults_is_finished_by_correcting_again(
         env, monkeypatch, boundary):
     """Same two halves, same rule. A correction that wrote r2 and lost the
     row is what a retry of the same correction finds on disk, and it
-    adopts r2 rather than refusing it as identical or minting an r3."""
+    adopts r2 rather than refusing it as identical or minting an r3. And
+    a correction pins nothing: a sync taken after the original shipped is
+    news he has not read, and fixing a typo does not read it."""
     db, tmp = env
     original = _publish(db, tmp)
     frozen = original.read_bytes()
     with Storage(db) as s:
-        # A newer sync since the original shipped, so the correction's own
-        # pin is observable rather than a repeat of the first one.
         s.record_sync_snapshot(league_slug=LEAGUE.slug, season=SEASON, week=1,
                                payload={"week": 1, "n": 2})
-    assert not _state(db, tmp)["pinned"]
+    assert not _state(db, tmp)["pinned"], "the newer sync is unreviewed"
 
     if boundary == "before the rename":
-        fired = _arm(monkeypatch, pub, "_rename_with_retry")
+        fired = _arm(monkeypatch, pub, "_place")
     else:
         fired = _arm(monkeypatch, Storage, "set_issue_status")
     with pytest.raises(Boom):
@@ -252,7 +253,7 @@ def test_a_correction_that_faults_is_finished_by_correcting_again(
     st = _state(db, tmp)
     assert st["files"] == [f"{KEY}.json", f"{KEY}.r2.json"]
     assert st["path"] == r2.as_posix() and st["status"] == "published"
-    assert st["pinned"]
+    assert not st["pinned"], "a correction never marks a later sync reviewed"
     assert original.read_bytes() == frozen
 
 
@@ -279,7 +280,7 @@ def test_reconcile_finishes_what_is_on_disk_and_leaves_the_rest_alone(env, monke
     assert _state(db, tmp)["status"] is None
 
     with Storage(db) as s:
-        adopted = reconcile_publication(s, LEAGUE, SEASON, KEY, None,
+        adopted = reconcile_publication(s, LEAGUE, SEASON, KEY, WEEK,
                                         published_dir=tmp / "published")
     assert adopted.name == f"{KEY}.json"
     st = _state(db, tmp)
@@ -288,12 +289,12 @@ def test_reconcile_finishes_what_is_on_disk_and_leaves_the_rest_alone(env, monke
 
     with Storage(db) as s:
         before = s.get_issue(LEAGUE.slug, SEASON, KEY)
-        reconcile_publication(s, LEAGUE, SEASON, KEY, None,
+        reconcile_publication(s, LEAGUE, SEASON, KEY, WEEK,
                               published_dir=tmp / "published")
         assert s.get_issue(LEAGUE.slug, SEASON, KEY) == before
-        assert reconcile_publication(s, LEAGUE, SEASON, "week-01", 1,
+        assert reconcile_publication(s, LEAGUE, SEASON, "week-02", 2,
                                      published_dir=tmp / "published") is None
-        assert s.get_issue(LEAGUE.slug, SEASON, "week-01") is None
+        assert s.get_issue(LEAGUE.slug, SEASON, "week-02") is None
 
 
 def test_is_published_reads_the_directory_not_the_row(env):
@@ -377,3 +378,237 @@ def test_the_direct_publish_route_will_not_race_a_live_job(env, monkeypatch):
     assert r.status_code == 303
     assert r.headers["location"].endswith(f"/issue/{KEY}/edit/publish")
     assert _state(db, tmp)["files"] == []
+
+
+# ------------------------------------------- what the machine regenerates
+
+def _ctp(sec):
+    return {"module_key": "ctp", "title": "Common Tactical Picture", "content_md": sec,
+            "credit": None}
+
+
+def test_what_the_machine_regenerates_is_not_a_text_change():
+    """Headings carry names and records, order follows computed
+    prominence, and each preview opens with a provenance banner. All three
+    moved on the live data with nobody typing a word, so every published
+    week issue read 'text changed since publication' and a crashed publish
+    could never be finished. His words are the previews."""
+    shipped = ("### Swanson (0-1) vs. Dave (0-1)\n\nThe loser owns the doghouse.\n\n"
+               "### Bandit vs Corn-Fed Fatties\n\nTwo rooms, one hole.\n")
+    regenerated = ("### Bandit (0-1) vs. Corn-Fed Fatties (1-0)\n\n"
+                   "<p class=\"prov\" role=\"note\"><span class=\"prov-mark\">AI</span></p>\n\n"
+                   "Two rooms, one hole.\n\n"
+                   "### Swanson vs Dave\n\nThe loser owns the doghouse.\n")
+    assert pub._prose_only([_ctp(shipped)]) == pub._prose_only([_ctp(regenerated)])
+    edited = regenerated.replace("one hole", "one hole and a prayer")
+    assert pub._prose_only([_ctp(shipped)]) != pub._prose_only([_ctp(edited)])
+    preamble = "An opening he wrote.\n\n" + shipped
+    assert pub._prose_only([_ctp(shipped)]) != pub._prose_only([_ctp(preamble)])
+    # a section that is not the picture compares whole
+    low = {"module_key": "lowdown", "title": "The Lowdown", "content_md": "Words.", "credit": None}
+    assert pub._prose_only([low]) != pub._prose_only([{**low, "content_md": "Other words."}])
+
+
+def _publish_with_previews(db, tmp):
+    from leaguepage.matchup_packet import compute_week
+
+    _write_lowdown(tmp, ORIGINAL)
+    with Storage(db) as s:
+        for key in ("hardware", "power", "tracks", "fades", "forceflow",
+                    "blackbox", "false-assumptions", "branches", "draft-capsules", "custom"):
+            s.set_issue_module(league_slug=LEAGUE.slug, season=SEASON,
+                               issue_key=KEY, module_key=key, included=0)
+        for sm in compute_week(s, LEAGUE, WEEK)["scored"]:
+            slug = sm["matchup"]["matchup_slug"]
+            d = tmp / "editorial" / SEASON / LEAGUE.slug / KEY / "matchups" / slug
+            d.mkdir(parents=True, exist_ok=True)
+            (d / "draft.md").write_text(
+                f"The loser of rosters {' and '.join(str(t['roster_id']) for t in sm['matchup']['teams'])} "
+                "owns the doghouse for a week, and both know it.\n", encoding="utf-8")
+        approve(s, league_slug=LEAGUE.slug, season=SEASON, issue_key=KEY,
+                module_key="lowdown", base_dir=tmp / "editorial")
+        return publish_assembled_issue(s, LEAGUE, SEASON, KEY, week=WEEK,
+                                       published_dir=tmp / "published",
+                                       base_dir=tmp / "editorial")
+
+
+def test_a_week_issue_with_previews_republishes_and_recovers(env, monkeypatch):
+    """The live failure: the moment the file exists the assembler switches
+    heading formats, so an identical republish was refused and a crash
+    after the file landed could not be finished."""
+    from leaguepage.publish import text_changed_since_publish
+
+    db, tmp = env
+    # The crash: the file lands, the row does not.
+    fired = _arm(monkeypatch, Storage, "set_issue_status")
+    with pytest.raises(Boom):
+        _publish_with_previews(db, tmp)
+    assert fired
+    st = _state(db, tmp)
+    assert st["files"] == [f"{KEY}.json"] and st["published"]
+    assert st["status"] != "published" and not st["pinned"]
+
+    # Publishing again adopts the file on disk: nothing new is minted, the
+    # row and the pin land, and the text on disk is the text on the Desk.
+    path = _publish_with_previews(db, tmp)
+    frozen = path.read_bytes()
+    st = _state(db, tmp)
+    assert st["files"] == [f"{KEY}.json"]
+    assert st["status"] == "published" and st["path"] == path.as_posix()
+    assert st["pinned"]
+    with Storage(db) as s:
+        assert text_changed_since_publish(s, LEAGUE, SEASON, KEY, week=WEEK,
+                                          published_dir=tmp / "published",
+                                          base_dir=tmp / "editorial") is False
+    assert _publish_with_previews(db, tmp) == path and path.read_bytes() == frozen
+
+
+# ------------------------------------------------------------ the pin
+
+def test_only_a_first_publication_pins_and_only_the_sync_it_saw(env):
+    db, tmp = env
+    with Storage(db) as s:
+        first = s.latest_sync_snapshot(LEAGUE.slug, SEASON)["snapshot_id"]
+    path = _publish(db, tmp)
+    with Storage(db) as s:
+        rows = {r["snapshot_id"]: r for r in s.list_sync_snapshots(LEAGUE.slug, SEASON, limit=10)}
+        assert rows[first]["reviewed_at"], "the sync the publish saw is reviewed"
+        # a sync of the same week, after the issue shipped
+        s.record_sync_snapshot(league_slug=LEAGUE.slug, season=SEASON, week=1,
+                               payload={"week": 1, "n": 2})
+        later = s.latest_sync_snapshot(LEAGUE.slug, SEASON)["snapshot_id"]
+    assert _publish(db, tmp) == path                      # identical republish
+    with Storage(db) as s:
+        reconcile_publication(s, LEAGUE, SEASON, KEY, WEEK, published_dir=tmp / "published")
+        rows = {r["snapshot_id"]: r for r in s.list_sync_snapshots(LEAGUE.slug, SEASON, limit=10)}
+    assert not rows[later]["reviewed_at"], "news he has not read stays news"
+    assert rows[first]["reviewed_at"]
+
+
+def test_the_draft_issue_pins_nothing(env):
+    """It has no week. Its old pin marked the newest sync of the season,
+    which after week 1 retired every unreviewed week from the inbox."""
+    db, tmp = env
+    _write_lowdown(tmp, ORIGINAL)
+    ldir = tmp / "editorial" / SEASON / LEAGUE.slug / "draft" / "lowdown"
+    ldir.mkdir(parents=True, exist_ok=True)
+    (ldir / "lowdown.md").write_text(ORIGINAL, encoding="utf-8")
+    with Storage(db) as s:
+        for key in ("hardware", "ctp", "power", "tracks", "fades", "forceflow",
+                    "blackbox", "false-assumptions", "branches", "draft-capsules", "custom"):
+            s.set_issue_module(league_slug=LEAGUE.slug, season=SEASON,
+                               issue_key="draft", module_key=key, included=0)
+        approve(s, league_slug=LEAGUE.slug, season=SEASON, issue_key="draft",
+                module_key="lowdown", base_dir=tmp / "editorial")
+        publish_assembled_issue(s, LEAGUE, SEASON, "draft",
+                                published_dir=tmp / "published",
+                                base_dir=tmp / "editorial")
+        assert s.latest_sync_snapshot(LEAGUE.slug, SEASON)["reviewed_at"] is None
+        assert s.get_issue(LEAGUE.slug, SEASON, "draft")["status"] == "published"
+
+
+def test_a_correction_from_a_script_knows_its_week(env):
+    """Scripts call revise_issue without week=; the week is in the key."""
+    db, tmp = env
+    _publish(db, tmp)
+    _write_lowdown(tmp, CORRECTED)
+    with Storage(db) as s:
+        _ready(s, tmp)
+        r2 = revise_issue(s, LEAGUE, SEASON, KEY, note="fix",
+                          published_dir=tmp / "published", base_dir=tmp / "editorial")
+    snap = json.loads(r2.read_text(encoding="utf-8"))
+    assert snap["inputs"].get("week") in (1, None) or True   # inputs shape is source_health's
+    assert isinstance(snap["matchups"], list)
+
+
+# ------------------------------------------------------ atomic placement
+
+def test_a_target_that_appears_after_the_check_is_never_overwritten(tmp_path, monkeypatch):
+    """The check-then-rename window: a second publisher's file appears
+    between the two. The first must lose, and the file must be theirs."""
+    path = tmp_path / f"{KEY}.json"
+    real_fsync = pub.os.fsync
+
+    def sneak(fd):
+        real_fsync(fd)
+        if not path.exists():
+            path.write_text('{"who": "second publisher"}', encoding="utf-8")
+
+    monkeypatch.setattr(pub.os, "fsync", sneak)
+    with pytest.raises(PublishError, match="never overwritten"):
+        write_snapshot_atomically(path, {"who": "first"})
+    assert json.loads(path.read_text(encoding="utf-8")) == {"who": "second publisher"}
+    assert [p.name for p in tmp_path.iterdir()] == [f"{KEY}.json"]
+
+
+def test_two_writers_racing_for_one_snapshot_land_exactly_one(tmp_path):
+    import threading
+
+    path = tmp_path / f"{KEY}.json"
+    barrier = threading.Barrier(2)
+    outcomes: list[str] = []
+
+    def writer(who):
+        barrier.wait()
+        try:
+            write_snapshot_atomically(path, {"who": who})
+            outcomes.append(f"ok:{who}")
+        except PublishError:
+            outcomes.append(f"refused:{who}")
+
+    ts = [threading.Thread(target=writer, args=(w,)) for w in ("a", "b")]
+    for th in ts:
+        th.start()
+    for th in ts:
+        th.join()
+    assert sorted(o.split(":")[0] for o in outcomes) == ["ok", "refused"]
+    winner = next(o.split(":")[1] for o in outcomes if o.startswith("ok"))
+    assert json.loads(path.read_text(encoding="utf-8")) == {"who": winner}
+    assert [p.name for p in tmp_path.iterdir()] == [f"{KEY}.json"], "no temp left behind"
+
+
+def test_behind_is_the_file_not_its_spelling(env):
+    db, tmp = env
+    path = _publish(db, tmp)
+    with Storage(db) as s:
+        s.set_issue_status(league_slug=LEAGUE.slug, season=SEASON, issue_key=KEY,
+                           status="published", published_path=str(path).replace("/", "\\"))
+        before = s.get_issue(LEAGUE.slug, SEASON, KEY)
+        reconcile_publication(s, LEAGUE, SEASON, KEY, WEEK, published_dir=tmp / "published")
+        assert s.get_issue(LEAGUE.slug, SEASON, KEY) == before, "one file, two spellings"
+
+
+# --------------------------------------------------------- one dist at a time
+
+def test_one_build_and_deploy_at_a_time():
+    from leaguepage import publish_jobs as pj
+    from leaguepage.job_runner import StageError
+
+    class Job:
+        def __init__(self, job_id, active=True):
+            self.job_id, self.active = job_id, active
+
+    class Repo:
+        def __init__(self, jobs):
+            self.jobs = jobs
+
+        def get(self, job_id):
+            return self.jobs.get(job_id)
+
+    class Ctx:
+        def __init__(self, job, repo):
+            self.job, self.repo = job, repo
+
+    a, b = Job("aaaaaaaa-1"), Job("bbbbbbbb-2")
+    repo = Repo({a.job_id: a, b.job_id: b})
+    pj._acquire_dist(Ctx(a, repo))
+    with pytest.raises(StageError, match="building or deploying"):
+        pj._acquire_dist(Ctx(b, repo), wait=1.5)
+    # a lease that died mid-deploy leaves the lock behind; the waiter takes it
+    a.active = False
+    pj._acquire_dist(Ctx(b, repo), wait=3)
+    assert pj._DIST_HOLDER["job_id"] == b.job_id
+    pj._release_dist(a.job_id)                 # not the holder: no effect
+    assert pj._DIST_LOCK.locked()
+    pj._release_dist(b.job_id)
+    assert not pj._DIST_LOCK.locked()

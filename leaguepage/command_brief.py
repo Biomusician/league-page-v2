@@ -36,6 +36,7 @@ from pathlib import Path
 
 from leaguepage import story_signals
 from leaguepage.config import League, week_of
+from leaguepage.draft_value import SPECIAL_TEAMS
 from leaguepage.issue_builder import issue_dir
 from leaguepage.storage import Storage
 

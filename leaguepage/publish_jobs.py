@@ -47,6 +47,8 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
+import time
 from pathlib import Path
 
 from leaguepage import jobs as jobs_mod
@@ -231,6 +233,7 @@ def _on_finish(ctx: JobContext, state: str) -> None:
     production, so the previous record stands and the attempt is noted
     beside it; a deploy that went out but failed verification is still a
     deploy, and is recorded as one."""
+    _release_dist(ctx.job.job_id)
     if ctx.job.mode != "deploy":
         return
     stages = {s["key"]: s for s in
@@ -437,8 +440,45 @@ def _stage_snapshot(ctx: JobContext) -> str:
     return f"frozen: {snap}"
 
 
+# One build-and-deploy at a time. dist/ is one directory: two jobs for two
+# issues in the same week, the normal week, would run two builds and two
+# deploys over it -- one job's build emptying it while the other's deploy
+# ships it. The lock is held from the start of the build to the end of the
+# job. A job whose lease died mid-deploy leaves it behind, so a waiter
+# takes it from a holder that is no longer active.
+_DIST_LOCK = threading.Lock()
+_DIST_HOLDER: dict[str, str | None] = {"job_id": None}
+DIST_WAIT_SECONDS = 900
+
+
+def _acquire_dist(ctx: JobContext, wait: float = DIST_WAIT_SECONDS) -> None:
+    deadline = time.monotonic() + wait
+    while not _DIST_LOCK.acquire(timeout=1):
+        holder = _DIST_HOLDER["job_id"]
+        held_by = ctx.repo.get(holder) if holder else None
+        if held_by is None or not held_by.active:
+            try:
+                _DIST_LOCK.release()
+            except RuntimeError:
+                pass
+            continue
+        if time.monotonic() > deadline:
+            raise StageError(
+                f"another publish ({holder[:8]}) is building or deploying dist/; "
+                "this one will run when it finishes", code="dist_busy")
+    _DIST_HOLDER["job_id"] = ctx.job.job_id
+
+
+def _release_dist(job_id: str) -> None:
+    if _DIST_HOLDER["job_id"] == job_id and _DIST_LOCK.locked():
+        _DIST_HOLDER["job_id"] = None
+        _DIST_LOCK.release()
+
+
 def _stage_build(ctx: JobContext) -> str:
     import os
+
+    _acquire_dist(ctx)
 
     py = REPO_ROOT / ".venv" / "Scripts" / "python.exe"
     # The child inherits a cp1252 console; its output is decoded as UTF-8

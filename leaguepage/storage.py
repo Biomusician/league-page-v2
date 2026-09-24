@@ -690,6 +690,10 @@ class Storage:
                 rows,
             )
 
+    # The week loops in weekly_scores, derived_records and week_states each
+    # read every week again: 259 of one Room page's 2,879 statements.
+    @request_memo.cached(lambda self, league_id, week: (request_memo.db_of(self),
+                                                        str(league_id), int(week)))
     def get_matchups(self, league_id: str, week: int) -> list[dict]:
         rows = self._conn.execute(
             "SELECT data FROM matchups WHERE league_id = ? AND week = ?", (league_id, week)
@@ -1013,6 +1017,16 @@ class Storage:
                  feat, utcnow_iso(), feat),
             )
 
+    def clear_story_decision(self, *, league_slug: str, season: str,
+                             workflow: str, candidate_id: str) -> None:
+        """Reopen: the item is undecided again. `set_story_decision`
+        refuses an empty decision, and the Reopen button posted one."""
+        with self._cursor() as cur:
+            cur.execute(
+                "DELETE FROM story_decisions WHERE league_slug=? AND season=? "
+                "AND workflow=? AND candidate_id=?",
+                (league_slug, season, workflow, candidate_id))
+
     # -- confirmed public team names (5.1B safeguard) -------------------
 
     def set_public_team_name(self, league_slug: str, roster_id: int, public_name: str) -> None:
@@ -1024,7 +1038,14 @@ class Storage:
                 "INSERT INTO team_names (league_slug, roster_id, public_name, confirmed_at) "
                 "VALUES (?, ?, ?, ?) "
                 "ON CONFLICT(league_slug, roster_id) DO UPDATE SET "
-                "public_name=excluded.public_name, confirmed_at=excluded.confirmed_at",
+                "public_name=excluded.public_name, "
+                # Re-saving the name he already confirmed is not a new
+                # confirmation. The date is when THIS name came into force,
+                # and a historical issue is read against it: overwriting it
+                # on every save made names confirmed in August inadmissible
+                # for issues shipped in September.
+                "confirmed_at=CASE WHEN team_names.public_name=excluded.public_name "
+                "THEN team_names.confirmed_at ELSE excluded.confirmed_at END",
                 (league_slug, roster_id, name, utcnow_iso()),
             )
 
@@ -1036,9 +1057,8 @@ class Storage:
         return {r["roster_id"]: r["public_name"] for r in rows}
 
     def get_public_team_name_rows(self, league_slug: str) -> dict[int, dict]:
-        """roster_id -> {public_name, confirmed_at}. The upsert above
-        overwrites confirmed_at, so this is the one date the table knows:
-        when the CURRENT override was confirmed."""
+        """roster_id -> {public_name, confirmed_at}: when the CURRENT name
+        came into force. A re-save of the same name keeps its date."""
         rows = self._conn.execute(
             "SELECT roster_id, public_name, confirmed_at FROM team_names "
             "WHERE league_slug=?", (league_slug,),
@@ -1205,6 +1225,17 @@ class Storage:
                 "season": season, "taken_at": stamp, "week": int(week),
                 "payload_hash": digest, "payload": payload, "reviewed_at": None}
 
+    def sync_snapshot_id(self, league_slug: str, season: str, *,
+                         payload_hash: str, taken_at: str) -> int | None:
+        """The row a publication's frozen `inputs.sync_snapshot` names.
+        The hash alone can recur (a state, a change, the state again); the
+        stamp beside it makes the pair the row's identity."""
+        found = self._conn.execute(
+            "SELECT snapshot_id FROM sync_snapshots WHERE league_slug=? AND season=? "
+            "AND payload_hash=? AND taken_at=? ORDER BY snapshot_id DESC LIMIT 1",
+            (league_slug, season, payload_hash, taken_at)).fetchone()
+        return int(found[0]) if found else None
+
     def _snapshot_row(self, row) -> dict:
         d = dict(row)
         d["payload"] = json.loads(d["payload"])
@@ -1235,8 +1266,18 @@ class Storage:
         return rows[1]
 
     def mark_sync_reviewed(self, league_slug: str, season: str,
-                           *, through_week: int | None = None) -> str | None:
+                           *, through_week: int | None = None,
+                           upto: int | None = None) -> str | None:
         """Pin the inbox baseline. Returns the taken_at stamped, or None.
+
+        `upto` bounds the pin by identity: a publication marks the newest
+        sync it could have seen, never one taken after it shipped, so
+        adopting or reconciling a publication later marks the same
+        snapshot the publish would have and no other. It is a snapshot
+        id rather than a stamp because ids are the order syncs happened
+        in and stamps are to the second, which two syncs can share. A
+        snapshot already marked is left as it is, which is what makes
+        that idempotent.
 
         `through_week` says how far the Commissioner has actually got, and
         matters when the pin is not a button he pressed. Publishing week 2
@@ -1248,16 +1289,24 @@ class Storage:
         with it silently. The Mark all reviewed button passes nothing,
         because there it IS the current state he is looking at.
         """
-        if through_week is None:
+        if through_week is None and upto is None:
             row = self.latest_sync_snapshot(league_slug, season)
         else:
-            found = self._conn.execute(
-                "SELECT * FROM sync_snapshots WHERE league_slug=? AND season=? "
-                "AND week<=? ORDER BY snapshot_id DESC LIMIT 1",
-                (league_slug, season, int(through_week))).fetchone()
+            sql = "SELECT * FROM sync_snapshots WHERE league_slug=? AND season=?"
+            args: list = [league_slug, season]
+            if through_week is not None:
+                sql += " AND week<=?"
+                args.append(int(through_week))
+            if upto is not None:
+                sql += " AND snapshot_id<=?"
+                args.append(int(upto))
+            found = self._conn.execute(sql + " ORDER BY snapshot_id DESC LIMIT 1",
+                                       args).fetchone()
             row = self._snapshot_row(found) if found else None
         if not row:
             return None
+        if row.get("reviewed_at"):
+            return row["taken_at"]
         with self._cursor() as cur:
             cur.execute("UPDATE sync_snapshots SET reviewed_at=? WHERE snapshot_id=?",
                         (utcnow_iso(), row["snapshot_id"]))
@@ -1336,24 +1385,20 @@ class Storage:
         if status not in self.ISSUE_STATUSES:
             raise ValueError(f"Invalid issue status {status!r}")
         now = utcnow_iso()
+        # One statement. SELECT-then-INSERT let two publishers of the same
+        # issue both pass the SELECT and the loser die on the primary key,
+        # after its file had already landed.
         with self._cursor() as cur:
-            row = cur.execute(
-                "SELECT 1 FROM issues WHERE league_slug=? AND season=? AND issue_key=?",
-                (league_slug, season, issue_key),
-            ).fetchone()
-            if row:
-                cur.execute(
-                    "UPDATE issues SET status=?, source_path=COALESCE(?, source_path), "
-                    "published_path=COALESCE(?, published_path), updated_at=? "
-                    "WHERE league_slug=? AND season=? AND issue_key=?",
-                    (status, source_path, published_path, now, league_slug, season, issue_key),
-                )
-            else:
-                cur.execute(
-                    "INSERT INTO issues (league_slug, season, issue_key, status, source_path, published_path, created_at, updated_at) "
-                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                    (league_slug, season, issue_key, status, source_path, published_path, now, now),
-                )
+            cur.execute(
+                "INSERT INTO issues (league_slug, season, issue_key, status, source_path, "
+                "published_path, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) "
+                "ON CONFLICT(league_slug, season, issue_key) DO UPDATE SET "
+                "status=excluded.status, "
+                "source_path=COALESCE(excluded.source_path, source_path), "
+                "published_path=COALESCE(excluded.published_path, published_path), "
+                "updated_at=excluded.updated_at",
+                (league_slug, season, issue_key, status, source_path, published_path, now, now),
+            )
 
     def list_issues(self, league_slug: str, season: str | None = None) -> list[dict]:
         """Every issue this league has a workspace row for, newest first.

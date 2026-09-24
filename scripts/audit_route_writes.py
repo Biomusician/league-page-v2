@@ -206,6 +206,10 @@ def calls_in(node, mod: str) -> tuple[set, set, set]:
             if root in mod_aliases and (mod_aliases[root], attr) in DEFS:
                 # `prose.render(...)` is prose.py's render and nothing else.
                 targets.add((mod_aliases[root], attr))
+            elif root in mod_aliases and attr in IMPORTED.get(mod_aliases[root], {}):
+                # `ct.week_of(...)` where ctp_theme imported week_of from
+                # config: the call lands where the import points.
+                targets.add(IMPORTED[mod_aliases[root]][attr])
             else:
                 # A method on an object whose type the AST does not know.
                 # Follow every METHOD of that name -- the wide net is the
@@ -216,7 +220,12 @@ def calls_in(node, mod: str) -> tuple[set, set, set]:
                                if f2 is fn)]
                 if hits:
                     targets.update((m, attr) for m, _fn in hits)
-                elif BY_NAME.get(attr):
+                elif BY_NAME.get(attr) and root in mod_aliases:
+                    # A module attribute this index cannot place. A receiver
+                    # that is not a module alias is an object, and an object
+                    # cannot reach a module-level function that merely shares
+                    # its method's name (`m.end()` on a regex match is not
+                    # request_memo.end).
                     unresolved.add(f"{root}.{attr}")
 
             if attr in mutators and not recv.startswith(("self.", "cur", "conn")):
