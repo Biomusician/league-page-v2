@@ -27,7 +27,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from leaguepage import significance
+from leaguepage import publish, significance
 from leaguepage.config import League
 from leaguepage.storage import Storage
 
@@ -170,12 +170,16 @@ def league_status(storage: Storage, league: League) -> dict:
 
     out["sections"] = _section_counts(storage, league, season, issue_key, week)
     issue = storage.get_issue(league.slug, season, issue_key)
+    # Published is answered by published/, the directory the site renders
+    # from, never by the row: the row is written after the file, and a
+    # publish that lost it would otherwise show a shipped week as unshipped.
+    out["published"] = publish.is_published(league.slug, season, issue_key)
     # `week_status`, not `issue_status`: the Desk home also carries the
     # DRAFT issue's status under that name, and one key meaning two
     # different issues on one dictionary is how a card ends up captioning
     # the wrong one.
-    out["week_status"] = (issue or {}).get("status") or "not started"
-    out["published"] = out["week_status"] == "published"
+    out["week_status"] = ("published" if out["published"]
+                          else (issue or {}).get("status") or "not started")
     # Asked unconditionally. This used to skip a published issue, on the
     # reading that "what would block publishing" is moot once it has been
     # published -- but the Issue Room asks the same question of the same

@@ -380,8 +380,9 @@ def _stage_snapshot(ctx: JobContext) -> str:
     a number, not whatever the directory happens to say later.
     """
     from leaguepage import config as cfg
-    from leaguepage.publish import (publish_assembled_issue, revise_issue,
-                                    snapshot_family, text_changed_since_publish)
+    from leaguepage.publish import (publish_assembled_issue, reconcile_publication,
+                                    revise_issue, snapshot_family,
+                                    text_changed_since_publish)
 
     job = ctx.job
     league = get_league(job.league_slug)
@@ -400,6 +401,12 @@ def _stage_snapshot(ctx: JobContext) -> str:
                 # Nothing to freeze. A note left in the box is not a reason
                 # to manufacture a revision; the deploy still runs, because
                 # the site around the issue may have changed.
+                #
+                # A publish that wrote its file and lost the database half
+                # arrives here on retry, because the text equals what is on
+                # disk. The file is the publication; the row and the inbox
+                # baseline are brought up to it.
+                reconcile_publication(s, league, job.season, job.issue_key, week)
                 ctx.bind_revision(revision_number(family[-1]))
                 ctx.checkpoint("snapshot", after=f"unchanged at {family[-1].name}")
                 return (f"unchanged since {family[-1].name}; nothing new frozen"

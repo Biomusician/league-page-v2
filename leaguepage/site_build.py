@@ -267,7 +267,16 @@ def _load_snapshots(league: League, published_dir: Path) -> list[dict]:
     families: dict[tuple[str, str], list[dict]] = {}
     if root.exists():
         for p in sorted(root.rglob("*.json")):
-            snap = json.loads(p.read_text(encoding="utf-8"))
+            try:
+                snap = json.loads(p.read_text(encoding="utf-8"))
+            except ValueError as exc:
+                # Named, and fatal. Skipping would drop an issue from the
+                # public site in silence; a bare JSONDecodeError did not
+                # say which of a hundred files it meant.
+                raise RuntimeError(
+                    f"published snapshot {p} is not valid JSON ({exc}); "
+                    "a publish that stops halfway cannot leave this since the "
+                    "atomic write, so something else wrote here") from exc
             key = (snap["season"], snap.get("revises") or snap["issue_key"])
             families.setdefault(key, []).append(snap)
     snaps = []
@@ -736,8 +745,8 @@ def build_league(
         rows = storage.get_power_rankings(league.slug, season, candidate_label)
         if rows and not any(any(bm in (r.get("note") or "") for bm in BLOCKED_MARKERS) for r in rows):
             issue_key = "draft" if candidate_label == "preseason" else candidate_label
-            issue = storage.get_issue(league.slug, season, issue_key)
-            if issue and issue["status"] == "published":
+            if publish.is_published(league.slug, season, issue_key,
+                                    published_dir=published_dir):
                 label = candidate_label
                 tiers = {1: "Peer Competition", 2: "Near-Peer Competition",
                          3: "Competitive but Flawed", 4: "Strategic Reassessment Required"}

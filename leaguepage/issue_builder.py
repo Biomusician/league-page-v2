@@ -964,8 +964,9 @@ def _module_content_md(storage: Storage, league: League, season: str, issue_key:
         # Published issues keep the heading they shipped with, so the Desk's
         # "text changed since publication" check does not fire on a
         # format change nobody made to that issue.
-        issue_row = storage.get_issue(league.slug, season, issue_key) or {}
-        legacy_heading = issue_row.get("status") == "published"
+        from leaguepage.publish import is_published
+
+        legacy_heading = is_published(league.slug, season, issue_key)
         for sm in sorted(computed["scored"],
                          key=lambda s: PROMINENCE_LEVELS.index(
                              (s["state"] or {}).get("prominence_override") or s["recommended_prominence"])):

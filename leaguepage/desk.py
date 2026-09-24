@@ -1320,10 +1320,21 @@ def create_app(db_path: Path | str = DB_PATH) -> FastAPI:
 
     @app.post("/commissioner/{league_slug}/{season}/issue/{issue_key}/publish")
     def issue_publish(league_slug: str, season: str, issue_key: str):
+        from leaguepage import publish_jobs
         from leaguepage.publish import PublishError, publish_assembled_issue
 
         league = get_league(league_slug)
         with storage() as s:
+            # The one caller that did not go through the job table, so it
+            # could run beside a publish job for the same issue. The atomic
+            # write means the loser of that race raises rather than
+            # corrupts, but a second publish of a week already in flight is
+            # not something to start at all.
+            live = publish_jobs.get_job_for(s.db_path, league_slug, season, issue_key)
+            if live and live.get("active"):
+                return RedirectResponse(
+                    f"/commissioner/{league_slug}/{season}/issue/{issue_key}/edit/publish",
+                    status_code=303)
             try:
                 publish_assembled_issue(s, league, season, issue_key, week=_week_of(issue_key))
             except PublishError:

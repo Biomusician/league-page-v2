@@ -9,6 +9,8 @@ never over his words, and keep their AI origin whatever happens next.
 """
 from __future__ import annotations
 
+import json
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -374,9 +376,15 @@ def test_14_a_published_issue_keeps_its_heading_and_is_never_opened_into(env):
     d = idir / "matchups" / child["slug"]
     d.mkdir(parents=True, exist_ok=True)
     (d / "draft.md").write_text("Shipped words.\n", encoding="utf-8")
-    with Storage(db) as s:
-        s.set_issue_status(league_slug="surfeit", season=SEASON,
-                           issue_key="week-01", status="published")
+    # "Published" is answered by published/, so the simulation is a file
+    # there. Writing the issue row alone would simulate the state a publish
+    # can no longer produce -- a row claiming a file that does not exist.
+    snap = cfg.PUBLISHED_DIR / "surfeit" / SEASON / "week-01.json"
+    snap.parent.mkdir(parents=True, exist_ok=True)
+    snap.write_text(json.dumps({
+        "league": "surfeit", "season": SEASON, "issue_key": "week-01",
+        "issue_label": "Week 1", "published_at": "2027-09-10T00:00:00+00:00",
+        "sections": [], "matchups": [], "inputs": {}}), encoding="utf-8")
     (idir / "proposals" / "hardware.md").write_text("Late Claude idea.\n",
                                                     encoding="utf-8")
     client.get(ROOM)

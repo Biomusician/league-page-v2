@@ -12,6 +12,9 @@ site/
 .site-worktree/
 dist/
 dist-preview/
+# A publish writes beside the snapshot and renames into place; a crashed
+# attempt can leave the temp file, which is never a publication.
+published/**/*.tmp
 .pytest_cache/
 
 # Privacy: real Sleeper handles/identities stay local-only (see SKILL.md

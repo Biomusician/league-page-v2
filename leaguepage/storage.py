@@ -388,7 +388,11 @@ class Storage:
     def __init__(self, db_path: Path | str = DB_PATH):
         self.db_path = Path(db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
-        self._conn = sqlite3.connect(self.db_path)
+        # A publish job holds BEGIN IMMEDIATE on the jobs tables while the
+        # Desk reads and writes editorial state beside it. The default
+        # five seconds was enough to turn that into "database is locked"
+        # inside the publish transaction; fifteen matches the job repo.
+        self._conn = sqlite3.connect(self.db_path, timeout=15)
         self._conn.row_factory = sqlite3.Row
         # Depth, not a boolean: helpers call helpers, and an inner scope
         # must never be able to commit the outer one's work.

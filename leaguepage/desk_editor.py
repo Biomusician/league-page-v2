@@ -611,6 +611,7 @@ def register_editor(app, storage, templates) -> None:  # noqa: C901 - route regi
 
     def _editor_context(league_slug: str, season: str, issue_key: str) -> dict:
         from leaguepage.ghost_briefs import brief_for_section
+        from leaguepage.publish import is_published
 
         league = get_league(league_slug)
         week = _week_of(issue_key)
@@ -619,9 +620,7 @@ def register_editor(app, storage, templates) -> None:  # noqa: C901 - route regi
         # before anything is read, so the boxes open already holding them.
         # Never for an issue that has gone out: published text is frozen,
         # and a field in it being empty is a decision, not a vacancy.
-        with storage() as s:
-            _issue = s.get_issue(league_slug, season, issue_key)
-        if not (_issue and _issue.get("status") == "published"):
+        if not is_published(league_slug, season, issue_key):
             _open_drafts(league, season, issue_key)
         with storage() as s:
             modules = module_states(s, league, season, issue_key, week=week)

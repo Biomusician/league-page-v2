@@ -10,6 +10,9 @@ before a snapshot is frozen.
 """
 from __future__ import annotations
 
+import json as _json
+import os
+import time
 from pathlib import Path
 
 from leaguepage import provenance
@@ -89,25 +92,130 @@ def _frozen_inputs(storage, league, season: str, week) -> dict:
         return {"error": str(exc)[:200]}
 
 
-def _pin_inbox_baseline(storage, league, season: str, week) -> str | None:
-    """Publication is the moment he has finished with this week's changes.
+# ------------------------------------------------------ the publish transaction
+#
+# A publication is two things: a file under published/, which is the
+# artefact (git-tracked, what the site renders, what the inbox trusts), and
+# derived state in the database (the issue row, the inbox baseline). Each
+# used to be written in a way that could stop halfway. A plain write_text
+# could leave a truncated snapshot, and a truncated snapshot took the whole
+# site build down for BOTH leagues and 500ed three Desk pages, with no way
+# in the app to repair it. The baseline pin swallowed its own failure, so
+# a publish could report success with the inbox still diffing against the
+# week before. The identical-republish branch set the status and never
+# pinned at all.
+#
+# Order: the file first, then one database transaction. The file is the
+# publication; the row and the pin are regenerable from it. A crash between
+# the two leaves the artefact and loses only cache, and the next attempt
+# sees an identical snapshot on disk and adopts it -- status and pin, in
+# the same transaction. The other order would create the state the inbox's
+# own docstring warns about: a row claiming publication with nothing on
+# disk, believed by three readers.
 
-    `mark_sync_reviewed` has existed since the inbox shipped and is wired to
-    a button nobody presses: `reviewed_at` was NULL on every row, so the
-    baseline fell through to the season's first snapshot and the week-2
-    queue was diffing against week 1. Shipping the issue IS the statement
-    that the week was handled, so it says so here.
 
-    Bounded by the week being published, which is the whole care needed
-    here. A late week-2 issue shipped after weeks 3 and 4 have synced must
-    not claim those were seen too: that would move the baseline past them
-    and take their changes out of the inbox without him ever reading one.
+def _rename_with_retry(tmp: Path, path: Path, attempts: int = 5) -> None:
+    """os.replace, tolerating the brief lock an indexer or scanner can hold
+    on a freshly written file on Windows. Never onto an existing snapshot."""
+    for i in range(attempts):
+        try:
+            os.replace(tmp, path)
+            return
+        except PermissionError:
+            if i == attempts - 1:
+                raise
+            time.sleep(0.05 * (i + 1))
+
+
+def write_snapshot_atomically(path: Path, snapshot: dict) -> None:
+    """Either the complete file appears under its final name, or nothing does.
+
+    Temp file beside the target (its `.json.tmp` name is invisible to every
+    `*.json` glob that reads this directory), flushed and fsynced, re-parsed
+    and compared to what was meant, then renamed into place. A stale temp
+    from a crashed attempt is simply overwritten. Snapshots are immutable,
+    so the rename refuses an existing target rather than replacing it.
+
+    Directory fsync is not available on Windows; a power loss can lose the
+    rename while keeping the data, which leaves a `.tmp` and no snapshot --
+    the "nothing" outcome, and the next attempt proceeds.
     """
-    try:
+    tmp = path.with_name(path.name + ".tmp")
+    data = _json.dumps(snapshot, indent=1, ensure_ascii=False) + "\n"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(data)
+        f.flush()
+        os.fsync(f.fileno())
+    if _json.loads(tmp.read_text(encoding="utf-8")) != snapshot:
+        tmp.unlink(missing_ok=True)
+        raise PublishError(f"snapshot did not round-trip through {tmp.name}")
+    if path.exists():
+        tmp.unlink(missing_ok=True)
+        raise PublishError(f"{path.name} already exists; a frozen snapshot is never overwritten")
+    _rename_with_retry(tmp, path)
+
+
+def record_publication(storage, league, season: str, issue_key: str,
+                       snap_path: Path, week) -> str | None:
+    """The database's half, as one transaction: the issue row says
+    published and points at the file, and the inbox baseline is pinned.
+
+    Publication is the moment he has finished with this week's changes.
+    `mark_sync_reviewed` was wired to a button nobody pressed, so the
+    week-2 queue diffed against week 1; shipping the issue IS the statement
+    that the week was handled. Bounded by the week being published: a late
+    week-2 issue shipped after weeks 3 and 4 synced must not claim those
+    were seen too. And it no longer swallows its own failure -- a pin that
+    cannot be written rolls the status back with it, and the next attempt
+    adopts the file on disk and tries both again.
+    """
+    with storage.transaction():
+        storage.set_issue_status(league_slug=league.slug, season=season,
+                                 issue_key=issue_key, status="published",
+                                 published_path=snap_path.as_posix())
         return storage.mark_sync_reviewed(league.slug, season,
                                           through_week=int(week) if week else None)
-    except Exception:
+
+
+def is_published(league_slug: str, season: str, issue_key: str, *,
+                 published_dir: Path | None = None) -> bool:
+    """Whether an issue has shipped, answered by the directory the site
+    renders from rather than by the issue row.
+
+    The row is written after the file, so between the two it says nothing
+    over a published file; before this it could also say published over
+    nothing, and four screens believed it. Every screen that asks the
+    question asks it here now.
+    """
+    from leaguepage.config import PUBLISHED_DIR
+
+    return bool(snapshot_family(published_dir or PUBLISHED_DIR, league_slug,
+                                season, issue_key))
+
+
+def reconcile_publication(storage, league, season: str, issue_key: str, week,
+                          *, published_dir: Path | None = None) -> Path | None:
+    """Finish a publication whose file landed and whose row did not.
+
+    The newest file on disk is the publication. If the issue row does not
+    point at it, the database half is written now, exactly as the attempt
+    that wrote the file would have -- status and baseline pin in one
+    transaction. Nothing on disk is touched. Returns the file adopted, or
+    None when nothing is published.
+    """
+    from leaguepage.config import PUBLISHED_DIR
+
+    family = snapshot_family(published_dir or PUBLISHED_DIR, league.slug,
+                             season, issue_key)
+    if not family:
         return None
+    latest = family[-1]
+    row = storage.get_issue(league.slug, season, issue_key) or {}
+    if (row.get("status") != "published"
+            or row.get("published_path") != latest.as_posix()):
+        record_publication(storage, league, season, issue_key, latest, week)
+    return latest
 
 
 def publish_assembled_issue(
@@ -125,8 +233,6 @@ def publish_assembled_issue(
     then FREEZE a snapshot under published/. The public site renders issues
     from snapshots only, so later editorial-file changes never mutate an
     already-published issue; running this again deliberately republishes."""
-    import json as _json
-
     from leaguepage.config import PUBLISHED_DIR
     from leaguepage.issue_builder import assemble_issue
     from leaguepage.storage import utcnow_iso
@@ -211,9 +317,11 @@ def publish_assembled_issue(
                                  issue_key)[-1]
         prior = _json.loads(latest.read_text(encoding="utf-8"))
         if _prose_only(prior.get("sections")) == _prose_only(sections):
-            storage.set_issue_status(league_slug=league.slug, season=season,
-                                     issue_key=issue_key, status="published",
-                                     published_path=snap_path.as_posix())
+            # Adopt. The file on disk IS this publication; whatever the
+            # database says about it is brought up to date -- status AND
+            # baseline, which is how a publish that crashed between the
+            # file and the row is finished by simply publishing again.
+            record_publication(storage, league, season, issue_key, latest, week)
             return snap_path
         raise PublishError(
             f"{issue_key} was already published on "
@@ -222,14 +330,8 @@ def publish_assembled_issue(
             f"Publish it as a correction instead: add a correction note on the "
             f"publish page (revise_issue) so the original is kept and the "
             f"change travels with a note.")
-    snap_path.write_text(_json.dumps(snapshot, indent=1, ensure_ascii=False) + "\n",
-                         encoding="utf-8")
-    storage.set_issue_status(league_slug=league.slug, season=season, issue_key=issue_key,
-                             status="published", published_path=snap_path.as_posix())
-    # After the snapshot is safely on disk, never before: pinning a baseline
-    # for an issue that failed to write would tell the inbox a week was
-    # handled when nothing shipped.
-    _pin_inbox_baseline(storage, league, season, week)
+    write_snapshot_atomically(snap_path, snapshot)
+    record_publication(storage, league, season, issue_key, snap_path, week)
     return snap_path
 
 
@@ -249,8 +351,6 @@ def text_changed_since_publish(
     revision. None when the issue has never been published. The same
     comparison publish_assembled_issue makes, so the publish page can say
     "a correction note is required" before a job is started and fails."""
-    import json as _json
-
     from leaguepage.config import PUBLISHED_DIR
     from leaguepage.issue_builder import assemble_issue
 
@@ -314,8 +414,6 @@ def revise_issue(
     which is the normal path: the Commissioner fixes the prose, then issues
     a correction. The publication quality gate runs exactly as it does for a
     first publication."""
-    import json as _json
-
     from leaguepage.config import PUBLISHED_DIR
     from leaguepage.storage import utcnow_iso
 
@@ -364,6 +462,13 @@ def revise_issue(
                          for b in qa["blockers"][:6]))
 
     if _prose_only(sections) == _prose_only(latest.get("sections")):
+        # A correction that wrote its file and then lost the database half
+        # looks exactly like this on retry: the Desk text equals the newest
+        # revision. Finish it rather than refuse it.
+        row = storage.get_issue(league.slug, season, issue_key) or {}
+        if row.get("published_path") != family[-1].as_posix():
+            record_publication(storage, league, season, issue_key, family[-1], week)
+            return family[-1]
         raise PublishError("The corrected text is identical to what is already "
                            "published; nothing to revise.")
 
@@ -390,7 +495,11 @@ def revise_issue(
         "corrects_inputs_of": original.get("published_at"),
     }
     path = pdir / league.slug / season / f"{issue_key}.r{n}.json"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(_json.dumps(snapshot, indent=1, ensure_ascii=False) + "\n",
-                    encoding="utf-8")
+    # The same two halves as a first publication. A correction is what the
+    # public site renders from now on, so the issue row points at it, and
+    # the week it corrects is still the week he has finished with. Two
+    # corrections racing to the same number cannot both land: the rename
+    # refuses an existing file, so the loser raises instead of overwriting.
+    write_snapshot_atomically(path, snapshot)
+    record_publication(storage, league, season, issue_key, path, week)
     return path
