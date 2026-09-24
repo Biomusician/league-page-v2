@@ -1,6 +1,6 @@
 # HANDOFF
 
-Updated 2026-09-23 (see the first sections below). Earlier state, 2026-09-10: Both manual steps are done: Auth is consolidated
+Updated 2026-09-23 (phase 3; see the first sections below). Earlier state, 2026-09-10: Both manual steps are done: Auth is consolidated
 onto the canonical project and 0008 is applied. The verification tranche
 that follows them is complete and found one silent data-destroying bug in
 the hosted configuration. **READY FOR JONATHAN'S APPROVAL. Nothing is cut
@@ -10,6 +10,85 @@ docs/DEPLOY.md (deploy playbook), **docs/ROADMAP.md (ranked future
 work)**, POST_MVP.md (backlog).
 
 This file is IMPLEMENTATION STATE. Future features belong in ROADMAP.md.
+
+## The editorial pipeline is consolidated (2026-09-23, phase 3)
+
+Decisions in docs/DECISIONS.md (2026-09-23, six entries). Commits `c4e904f`,
+`bc108c1`, `8c9606b`, `228007c`.
+
+**The published issue is the authority.** The public matchup board reads his
+previews out of `published/<league>/<season>/week-NN.json`, not
+`matchup_state.status`. Before publication: Scout View. After: what he
+wrote. All 11 week-2 cards flipped from "Scout view" to "His preview".
+
+- `leaguepage/matchup_identity.py` is the new primitive. A matchup is
+  `week:lo:hi` -- the two roster ids, which do not move. The packet slug and
+  the public anchor are display strings and both churn.
+- Publication freezes `matchups: [{heading, key, roster_ids, names}]` into
+  the snapshot. Issues published before that fall back to name matching,
+  which resolves **22 of 22** games across all four published issues.
+- An unresolvable heading is a build warning and that card falls back to
+  Scout View. Never a guess.
+- Cards carry `excerpt`: whole sentences taken verbatim from the published
+  preview. The test asserts it is a literal substring. **No summarisation at
+  build time, nothing generated.**
+
+**One story ranking.** `significance.score_item` is canonical and
+`command_brief` no longer scores anything. Its two exclusive signal families
+moved to `leaguepage/story_signals.py` and join the one stream; `_story`,
+`_construction`, `_injured_starters` and `_move_stories` are deleted. The
+Brief is a view: per-kind cap, grouping, his selections, supporting
+material.
+
+**A temporal model, not an age decay.** Items carry `week`. A week closes
+when its issue publishes (`change_inbox.published_weeks`, read off disk). A
+covered week loses `significance.COVERED_SHARE` (0.6) of what it was worth
+-- demoted, never erased. A prior-week item with a `live_consequence` keeps
+its whole score and states why; the one computed case is a waiver add who is
+in this week's starting lineup. `fresh` is no longer awarded to a covered
+week.
+
+**The Story Board is deleted** (`templates/desk/stories.html`, routes
+`story_board` / `story_decide`). It wrote the same three values to the same
+`story_decisions` table through the same transaction as the Change Inbox.
+Its tests moved to `inbox_decide`. Three pinned counts in
+`test_hosted_mutation_audit.py` moved by one; `docs/HOSTED_SAFETY.md` was
+regenerated.
+
+**The Change Inbox is grouped**: Needs attention / This week / Context /
+Handled (`change_inbox.group_items`). The last two are collapsed, never
+dropped. Surfeit's inbox went from 14,102px to ~2,900px at 375px.
+
+**Publication pins the baseline and freezes provenance.**
+`publish_assembled_issue` now calls `mark_sync_reviewed` (after the snapshot
+is on disk, never before) and writes `inputs` from
+`source_health.frozen_inputs` -- timestamps, verdicts, content hashes, the
+sync snapshot hash, and two standing caveats. Under 4KB; never the datasets.
+
+**`leaguepage/source_health.py`** is the one source table: Sleeper, players,
+reference board, Fantasy Bot, DFS Lab. CURRENT / STALE / UNAVAILABLE /
+ERROR, with an action per row. On the Desk home, open only when something
+needs doing.
+
+**Team pages lead with Last Week** (`leaguepage/last_week.py`): result,
+score, opponent, margin, where it sat against the week's median (half the
+result on Disco), and the best bench swap. The per-team draft pick table is
+deleted -- 35.2% of team-page bytes, duplicating the draft page. 262,991
+bytes to 184,251.
+
+### Known and deliberate
+
+- The Disco week-2 `COMMAND_BRIEF.md` and its `analytics.json` still carry
+  the false cross-league rivalry. The bug is fixed and **a regenerated brief
+  is clean** (verified: rebuilt into a temp dir, no rivalry line). Those
+  files are overwritten on the next build and are never read back as input,
+  so nothing future inherits it. They are Jonathan's editorial artifacts and
+  were not touched.
+- nflverse is **not** integrated, by instruction. Approved as a future
+  source only when a concrete feature consumes it. Verified numbers are in
+  the 2026-09-23 data-source decision.
+- No stale-prose count on the Desk home: the durable per-section state it
+  would need does not exist yet and is its own backlog item.
 
 ## Records are format-aware now; the Disco standings were wrong (2026-09-23)
 

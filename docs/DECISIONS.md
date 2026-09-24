@@ -2763,3 +2763,153 @@ use and the audience is the barrier, so the question is closed rather than
 left open a fourth time. Sleeper's undocumented stats endpoint is a real
 alternative to nflverse for snap share and loses on licence clarity and join
 quality.
+
+## 2026-09-23 — The published issue is the authority, not the Desk's workflow state
+
+Eleven cards on the two front pages offered readers a machine-written Scout
+View. All eleven previews were already published -- 8,356 characters of
+Common Tactical Picture on Disco and 6,281 on The Surfeit, public inside the
+issue page, linked from the same navigation. The board was not looking
+there.
+
+It was asking `matchup_state.status`, which is Desk workflow state and wrong
+for the job twice over. Publishing never advances it: Disco's week-2 rows
+still read `packet_ready`, stamped nine seconds before that issue
+published. And it is keyed on a display slug built before public names
+resolve, so naming a team strands the row -- The Surfeit's week 1 holds seven
+rows for five games, two of them orphaned when rosters 6 and 10 got names.
+
+**The rule is now: before publication the board shows Scout View; after
+publication it shows what he wrote.** The published snapshot is immutable,
+it is the record of what was approved, and it is the only artifact in the
+system that means "this went out".
+
+**A matchup is the two roster ids that played it.** `matchup_identity.matchup_key`
+is `week:lo:hi`. The packet slug and the public anchor are display strings
+that were doing a key's job, and both of them move. Publication freezes
+which game each heading is about, resolved at the one moment the names in
+the heading and the names in the league are certainly the same. The two
+issues already published predate that and are immutable, so they fall back
+to matching headings against today's names -- which resolves 22 of 22 games
+across all four published issues, including a curly apostrophe, an emoji,
+and the week he appended records to every name and switched from "vs" to
+"vs.". A heading that cannot be placed becomes a build warning and that card
+falls back to Scout View. It is never attached to a game on a guess:
+attaching his writing about one game to another is worse than showing
+nothing.
+
+**The card carries his own opening sentence, selected and never rewritten.**
+Whole sentences taken verbatim, no summarising at build time and nothing
+generated; the test that matters asserts the card text is a literal
+substring of what he published. The clamp is a display bound, so a reader
+who opens the game gets the same words continuing.
+
+## 2026-09-23 — One story ranking, and a sense of what week it is
+
+Two hidden models of what matters, and the quieter one was steering the
+paper.
+
+The Change Inbox scored with `significance`. The Command Brief carried five
+hand-rolled integer formulas over signals the Inbox had never heard of.
+Measured on the live data the two disagreed materially: the Brief's top
+story sat at Inbox rank 3 on Disco and rank 12 on The Surfeit. That is the
+ranking that wins, because `top_story_lines` writes it into the Lowdown's
+PREP.md, which is what a Claude Code authoring session reads as "the week's
+stories".
+
+The Brief's two exclusive families moved to `story_signals` and joined the
+one stream; its five formulas are deleted. What the Brief keeps is
+editorial -- the per-kind cap, the grouping, his own selections, and the
+supporting material. After the change the shared items carry identical
+scores on both surfaces, and what still differs is the cap, which is
+curation rather than a second opinion.
+
+**Neither surface knew what week it was.** The Surfeit's week-2 queue led
+with a week-1 upset at the ceiling of 100: a game played a fortnight
+earlier, written about, and shipped.
+
+So items carry the week they are about, and **a week closes when the issue
+about it publishes, not when the games end** -- an unpublished week is still
+live editorial material however old the games are. This is deliberately not
+an age decay. A prior-week event with something live attached keeps its
+whole score and has to say what: a waiver claim whose player is in this
+week's starting lineup is computed from the synced lineup, so it is a fact
+rather than an inference. The penalty is a share of what the item was worth
+rather than a flat number, because a flat penalty large enough to move a
+100-point upset erases a middling item completely. That upset went from 100
+to 40 and from rank 1 to rank 5 -- demoted, still there if he wants the
+callback.
+
+`fresh` also stopped being awarded to a fortnight-old result. It means "new
+since the last reviewed sync", which is a fact about his attention rather
+than about the event.
+
+## 2026-09-23 — The Story Board is deleted
+
+It wrote the same three values to the same `story_decisions` table through
+the same transaction as the Change Inbox, offered the same nine routes, and
+showed a strict subset of the same items. Measured on the live data its only
+exclusive rows were the four the Inbox deliberately drops because the
+snapshot diff covers them better, carrying before/after and a real
+magnitude.
+
+Its tests moved to the surviving surface rather than being deleted with it,
+which is the check that the function really did have another home. Three
+pinned route counts in the hosted-safety audit moved by exactly one.
+
+The Change Inbox is now grouped -- needs attention, this week, context,
+handled -- because fifty-four rows of equal weight is a wall rather than a
+queue. Nothing is hidden: the last two groups are collapsed, never dropped,
+since an item he cannot see is one he cannot choose.
+
+## 2026-09-23 — Publication remembers what it was written from
+
+The matchup table is deleted and re-inserted on every sync, rosters and
+players keep one row each, and the Disco week-2 board was overwritten four
+and a half hours after that issue shipped. Every week that published without
+a record of its inputs lost them permanently.
+
+Publication now freezes timestamps, source verdicts, content hashes and the
+sync snapshot's hash -- under 4KB against a 21,000-character issue. Never the
+datasets: the question a later reader asks is "what information was
+available when this was written", and that is answered by naming the inputs
+and their state. The two caveats that are always true are stated rather than
+left implied -- there is no projection source, and records include the median
+game where the league plays one.
+
+Publication also pins the inbox baseline. `mark_sync_reviewed` had existed
+since the inbox shipped, wired to a button nobody pressed: `reviewed_at` was
+NULL on every row, so the week-2 queue was diffing against week 1. Shipping
+the issue IS the statement that the week was handled. It happens after the
+snapshot is safely on disk -- telling the inbox a week was handled when
+nothing shipped is worse than not pinning at all.
+
+## 2026-09-23 — One source table
+
+Every freshness threshold already existed, in three modules -- 96 hours in
+`research_sources`, 20 in `mission_control`, 21 days in `command_brief` --
+and nothing showed them together. Which is how this repo was found running a
+Sleeper sync 5.8 days old, a players dictionary 6.2 days old against a
+24-hour window, and a reference board 25.3 days past its own, with a week
+being written off all three.
+
+`source_health` is a reader rather than a new model: the same verdicts, one
+row per source, what it covers, how old it is, and the one thing to do about
+it. It opens on the Desk home when something needs doing and stays shut when
+nothing does, with the Sync button next to the problem. A source that went
+stale and one that was never imported are different jobs, and an optional
+source nobody has used is not an action item.
+
+## 2026-09-23 — A team page that says what happened
+
+Twenty-two team pages and one of them named a game result: the page answered
+"how am I doing" three times and "what happened" never. It now leads with
+the result, the opponent, the margin, where the score sat against the week's
+median -- which on Disco is half the result rather than colour -- and the one
+line Sleeper does not show, what the bench would have done.
+
+The per-team draft pick table is gone: 35.2% of all team-page content,
+reproducing a sortable table that already exists per team on the draft page,
+and the page's only horizontal scroll at 375px. What stays is the reach, the
+steal, what is still on the roster and who was called out on draft night.
+Team pages went from 262,991 bytes to 184,251.
