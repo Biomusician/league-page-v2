@@ -1,14 +1,17 @@
-"""Front page: season-state adaptation and editorial hierarchy.
+"""Front page: season-state adaptation, and curation of the one ranking.
 
-The bug this file exists to prevent is the one that shipped: a homepage
-whose second module was a table of 0-0 / 0.0 PF in August, and whose modules
-all carried the same weight in December.
+Two bugs this file exists to prevent. The one that shipped: a homepage
+whose second module was a table of 0-0 / 0.0 PF in August. And the one
+that replaced it: a front page running seven scorers of its own beside the
+Change Inbox's ranking, so that the paper's own triage and its public lead
+disagreed on both leagues. The front page curates now; it never re-scores.
 """
 from __future__ import annotations
 
 import pytest
 
 from leaguepage import front_page as fp
+from leaguepage.significance import HISTORICAL
 
 NAMES = {1: "Statistical Anomalies", 2: "Los Bandidos", 3: "Wild SeeKats",
          4: "Dave", 5: "Gary"}
@@ -23,33 +26,38 @@ def profile(n=5, ranks=None):
             "teams": {rid: {} for rid in NAMES}}
 
 
+def band(score):
+    return ("Lead story" if score >= 80 else "Strong" if score >= 60
+            else "Worth a line" if score >= 40 else "Minor")
+
+
+def item(kind, score, *, item_id=None, horizon="current", featured=False,
+         roster_ids=(), week=None):
+    """A public item as `public_stream` hands it over: scored already."""
+    return {"item_id": item_id or f"x:{kind}:{score}", "kind": kind,
+            "label": kind.title(), "headline": f"{kind} at {score}", "detail": "why",
+            "href": "standings/index.html", "cta": "More", "tags": [],
+            "score": score, "band": band(score), "horizon": horizon,
+            "featured": featured, "roster_ids": list(roster_ids), "week": week}
+
+
 def ctx(**over):
     base = {
         "week": 1, "weeks_played": 0, "playoff_week_start": 15,
         "last_sync": "2026-08-30T23:01:08-04:00",
-        "names": NAMES, "slugs": SLUGS, "cards": [], "moves": [],
-        "profile": profile(), "form": {}, "movers": [], "hot": [], "trouble": [],
-        "playoff": None, "reaches": [], "steals": [], "receipt": None,
+        "names": NAMES, "slugs": SLUGS, "profile": profile(), "items": [],
     }
     base.update(over)
     return base
 
 
-def card(anchor="a-vs-b", names="A vs B", tags=(), prominence="FEATURE", score=None,
-         final=True):
-    return {"anchor": anchor, "names": names, "records": "0-0 vs 0-0",
-            "score": score, "final": bool(score) and final,
-            "tags": list(tags), "prominence": prominence,
-            "preview_html": None}
-
-
-def move(team="Los Bandidos", questionable=False, priority=5):
-    return {"team": team, "line": "Added X · dropped Y", "questionable": questionable,
-            "priority": priority, "text": "Because of a thing."}
-
-
 def kinds(front):
     return [i["kind"] for i in front["briefing"]]
+
+
+OPENING = dict(weeks_played=1, week=2)
+MIDSEASON = dict(weeks_played=6, week=7)
+RACE = dict(weeks_played=11, week=12)
 
 
 # ------------------------------------------------------------ season state
@@ -75,8 +83,6 @@ def test_freshness_tells_a_visitor_what_the_site_knows():
 
 
 def test_freshness_names_a_week_that_is_still_being_played():
-    """Sunday afternoon the numbers are a week behind on purpose, and the
-    line says so rather than letting a reader think the site went quiet."""
     line = fp.freshness_line(fp.MIDSEASON, 4, 5, None, in_progress_week=5)
     assert line == "Complete through Week 4 · Week 5 in progress"
     assert "in progress" not in fp.freshness_line(fp.MIDSEASON, 4, 5, None)
@@ -96,110 +102,122 @@ def test_preseason_rooms_are_skill_positions_only():
     assert [r["pos"] for r in front["rooms"]] == ["QB", "RB", "WR", "TE"]
 
 
-def test_preseason_still_finds_at_least_three_real_items():
-    front = fp.build(ctx(
-        cards=[card(tags=["Coalition Warfare"])],
-        moves=[move(questionable=True)],
-        reaches=[{"name": "Jordan James", "team": "L'entente",
-                  "dv": {"label": "REACH · 131 picks early"}}]))
-    assert len(front["briefing"]) >= 3
-    # No "game": every matchup is on the board above this module now, so
-    # the briefing showing one of them again was the same story twice.
-    assert "move" in kinds(front) and "draft" in kinds(front)
-    assert "game" not in kinds(front)
+def test_standings_appear_once_games_exist():
+    front = fp.build(ctx(**MIDSEASON))
+    assert front["show_standings"] is True
+    assert front["rooms"] == []
+    assert front["freshness"] == "Complete through Week 6 · synced 2026-08-30"
 
 
-def test_a_questionable_move_outranks_a_preseason_opener():
-    front = fp.build(ctx(cards=[card()], moves=[move(questionable=True)]))
-    assert front["lead"]["kind"] == "move"
-    assert "QUESTIONABLE MOVE" in front["lead"]["tags"]
+# -------------------------------------------------------------- curation
+
+def test_the_lead_is_the_rankings_top_eligible_item():
+    """No weights of its own: the order the inbox ranked is the order the
+    page runs, and the model says so in its own words."""
+    front = fp.build(ctx(**OPENING, items=[item("watch", 55), item("move", 48),
+                                           item("draft", 44)]))
+    assert kinds(front) == ["watch", "move", "draft"]
+    assert front["lead"]["kind"] == "watch"
+    assert front["curation"][0].startswith("lead: x:watch:55 · Worth a line 55")
+
+
+def test_nothing_below_worth_a_line_leads():
+    """Minor items may never be the most important thing that happened;
+    with no lead there is no briefing, whatever else is in the pool."""
+    front = fp.build(ctx(**OPENING, items=[item("watch", 36), item("move", 30)]))
+    assert front["briefing"] == [] and front["lead"] is None
+
+
+def test_a_covered_week_never_leads_but_may_ride_along():
+    """The upset the paper already wrote about is still true and still the
+    biggest number on the board. It is context now, under this week's lead."""
+    front = fp.build(ctx(**MIDSEASON, items=[
+        item("upset", 90, horizon=HISTORICAL, week=1), item("watch", 44), item("move", 30)]))
+    assert front["lead"]["kind"] == "watch"
+    assert kinds(front) == ["watch", "upset", "move"]
+
+
+def test_featured_chooses_among_eligible_leads_only():
+    """The Commissioner's box picks the lead from what may lead. It cannot
+    make a Minor item or a covered week the most important event."""
+    eligible = [item("watch", 70), item("move", 45, featured=True)]
+    assert fp.build(ctx(**OPENING, items=eligible))["lead"]["kind"] == "move"
+    assert "featured" in fp.build(ctx(**OPENING, items=eligible))["curation"][0]
+
+    minor = [item("watch", 70), item("move", 30, featured=True)]
+    front = fp.build(ctx(**OPENING, items=minor))
+    assert front["lead"]["kind"] == "watch" and "move" in kinds(front)
+
+    stale = [item("watch", 70), item("upset", 95, horizon=HISTORICAL, featured=True)]
+    assert fp.build(ctx(**MIDSEASON, items=stale))["lead"]["kind"] == "watch"
+
+
+def test_one_item_per_family():
+    front = fp.build(ctx(**OPENING, items=[
+        item("watch", 60, item_id="a"), item("watch", 55, item_id="b"), item("move", 41)]))
+    assert kinds(front) == ["watch", "move"]
+    assert front["lead"]["item_id"] == "a"
+
+
+def test_the_author_never_leads_and_never_takes_a_promotional_slot():
+    """His own roster is the top item on the live data in both leagues. It
+    does not headline his own newsletter, and it is not the Team to Watch
+    or Running Hot; a move he made is still news and may ride along."""
+    front = fp.build(ctx(**OPENING, author_roster_id=1, items=[
+        item("watch", 60, item_id="me", roster_ids=[1]),
+        item("watch", 50, item_id="them", roster_ids=[3]),
+        item("form", 45, roster_ids=[1]),
+        item("move", 42, roster_ids=[1])]))
+    assert front["lead"]["item_id"] == "them"
+    assert kinds(front) == ["watch", "move"]
+
+
+def test_a_game_the_author_played_is_not_his_alone():
+    front = fp.build(ctx(**MIDSEASON, author_roster_id=1, items=[
+        item("upset", 70, roster_ids=[1, 4]), item("move", 42, roster_ids=[2])]))
+    assert front["lead"]["kind"] == "upset"
+
+
+def test_draft_material_is_preseason_furniture():
+    items = [item("draft", 80), item("standings", 50), item("move", 41)]
+    assert fp.build(ctx(**OPENING, items=items))["lead"]["kind"] == "draft"
+    front = fp.build(ctx(**MIDSEASON, items=items))
+    assert "draft" not in kinds(front) and front["lead"]["kind"] == "standings"
+
+
+def test_the_cutline_waits_for_the_race():
+    items = [item("cutline", 94), item("watch", 50), item("move", 41)]
+    assert "cutline" not in kinds(fp.build(ctx(**MIDSEASON, items=items)))
+    assert fp.build(ctx(**RACE, items=items))["lead"]["kind"] == "cutline"
+
+
+def test_results_do_not_show_before_a_game_is_played():
+    front = fp.build(ctx(items=[item("standings", 80), item("watch", 50), item("draft", 45)]))
+    assert kinds(front) == ["watch", "draft"]
 
 
 def test_briefing_is_suppressed_rather_than_padded():
-    front = fp.build(ctx(profile=None))
-    assert front["briefing"] == []
-    assert front["lead"] is None
-
-
-# ------------------------------------------------------------- in season
-
-def test_standings_appear_once_games_exist():
-    front = fp.build(ctx(weeks_played=4, week=5))
-    assert front["show_standings"] is True
-    assert front["rooms"] == []
-    assert front["freshness"] == "Complete through Week 4 · synced 2026-08-30"
-
-
-def test_midseason_promotes_results_over_draft_material():
-    front = fp.build(ctx(
-        weeks_played=6, week=7, cards=[card(score="120.4 – 98.1")],
-        movers=["Los Bandidos: standings 7 → 3"], moves=[move()],
-        reaches=[{"name": "X", "team": "Y", "dv": {"label": "REACH · 40 picks early"}}]))
-    assert "draft" not in kinds(front), "draft material is preseason furniture"
-    assert "standings" in kinds(front)
-    assert front["lead"]["kind"] == "standings"
-
-
-def test_a_thin_midseason_week_suppresses_the_module_rather_than_padding_it():
-    """Dropping the guaranteed game item moved the floor: a week with one
-    real story now shows none, which is what MIN_ITEMS is for. The board
-    above carries the page, so there is no hole where this was."""
-    front = fp.build(ctx(weeks_played=6, week=7,
-                         movers=["Los Bandidos: standings 7 → 3"]))
-    assert front["briefing"] == []
-    assert front["lead"] is None
-
-
-def test_playoff_race_leads_with_the_cutline():
-    front = fp.build(ctx(
-        weeks_played=11, week=12, cards=[card()],
-        movers=["Dave: standings 5 → 4"],
-        playoff={"spots": 2, "stage": "percentages",
-                 "rows": [{"name": "Los Bandidos", "odds": "88%", "band": "likely"},
-                          {"name": "Dave", "odds": "54%", "band": "live"},
-                          {"name": "Gary", "odds": "31%", "band": "long shot"}]}))
-    assert front["lead"]["kind"] == "playoff"
-    assert "Dave" in front["lead"]["headline"] and "Gary" in front["lead"]["headline"]
-
-
-def test_cutline_is_silent_before_the_race():
-    front = fp.build(ctx(weeks_played=4, week=5, playoff={
-        "spots": 2, "rows": [{"name": "a", "band": "x"}, {"name": "b", "band": "y"},
-                             {"name": "c", "band": "z"}]}))
-    assert "playoff" not in kinds(front)
-
-
-# ---------------------------------------------------------- author rule
-
-def test_the_author_is_never_the_team_to_watch():
-    ranks = {p: {rid: 1 if rid == 1 else 5 for rid in NAMES}
-             for p in ["QB", "RB", "WR", "TE", "K", "DEF"]}
-    ranks["TE"] = {rid: 5 if rid == 1 else 1 for rid in NAMES}
-    front = fp.build(ctx(profile=profile(ranks=ranks), author_roster_id=1))
-    watch = [i for i in front["briefing"] if i["kind"] == "watch"]
-    assert all("Statistical Anomalies" not in i["headline"] for i in watch)
-
-
-# ------------------------------------------------------------ link depth
-
-def test_every_item_leads_somewhere():
-    front = fp.build(ctx(
-        weeks_played=6, week=7, cards=[card()], moves=[move()],
-        movers=["Dave: standings 5 → 4"], hot=["Gary: #1 scoring"],
-        receipt={"claim": "“a claim”", "status": "Under pressure",
-                 "status_note": "why", "href": "2026/draft/index.html"}))
-    assert front["briefing"]
-    for item in front["briefing"]:
-        assert item["href"] and not item["href"].startswith("/")
-        assert item["cta"]
+    assert fp.build(ctx(**OPENING, items=[item("watch", 60)]))["briefing"] == []
+    # the long tail the inbox collapses does not fill the page either
+    front = fp.build(ctx(**OPENING, items=[item("watch", 60), item("move", 10)]))
+    assert front["briefing"] == [] and front["lead"] is None
+    assert fp.build(ctx(profile=None))["briefing"] == []
 
 
 def test_item_count_is_capped():
-    front = fp.build(ctx(
-        weeks_played=6, week=7, cards=[card()], moves=[move(questionable=True)],
-        movers=["Dave: standings 5 → 4"], hot=["Gary: #1 scoring"],
-        trouble=["Dave: #5 of 5"], form={2: {"rank": 1, "window": 3, "window_label": "3 weeks"}},
-        receipt={"claim": "“a claim”", "status": "Aging well",
-                 "status_note": "why", "href": "2026/draft/index.html"}))
+    front = fp.build(ctx(**MIDSEASON, items=[
+        item(k, 90 - i) for i, k in enumerate(["upset", "move", "watch", "form", "room"])]))
     assert len(front["briefing"]) == fp.MAX_ITEMS
     assert len(set(kinds(front))) == len(kinds(front)), "one item per kind"
+
+
+def test_every_item_leads_somewhere():
+    front = fp.build(ctx(**MIDSEASON, items=[item("watch", 60), item("move", 45)]))
+    for i in front["briefing"]:
+        assert i["href"] and not i["href"].startswith("/")
+        assert i["cta"]
+
+
+def test_the_lead_and_the_briefing_stand_or_fall_together():
+    front = fp.build(ctx(**OPENING, items=[item("watch", 60)]))
+    assert front["lead"] is None and front["secondary"] == [] and front["curation"] == []

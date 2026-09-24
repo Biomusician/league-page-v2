@@ -28,6 +28,7 @@ import json
 import re
 
 from leaguepage.config import League
+from leaguepage import history
 from leaguepage.draft_value import SPECIAL_TEAMS
 from leaguepage.storage import Storage
 
@@ -119,7 +120,7 @@ _HTML_TAG_RE = re.compile(r"<[^>]{1,80}>")
 # Machine furniture embedded in published prose. It is markup the reader
 # sees as a badge, never a sentence anybody wrote, so it is removed whole.
 _PROV_BLOCK_RE = re.compile(r'<p class="prov"[^>]*>.*?</p>', re.S)
-_HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.S)
+from leaguepage.prose import HTML_COMMENT_RE as _HTML_COMMENT_RE  # noqa: E402
 # A power-rankings row. The two leagues write them differently:
 #   **10. Love Sutton Brocks (EMCO)** · was 1 · 0-2 · 110.28 The hardest...
 #   1. **MJS HURT Locker (MJ)** · Peer Competition — Best score in the...
@@ -448,16 +449,10 @@ def evaluate(claims: list[dict], *, rosters: dict[int, set[str]],
 
 # ------------------------------------------------------ repetition memory
 
-def _shown_key(league_slug: str, season: str) -> str:
-    return f"receipts_shown:{league_slug}:{season}"
-
-
 def shown_weeks(storage: Storage, league_slug: str, season: str) -> dict[str, list[int]]:
-    raw = storage.get_meta(_shown_key(league_slug, season))
-    try:
-        return json.loads(raw) if raw else {}
-    except (TypeError, ValueError):
-        return {}
+    """The receipts' own shown log, under its own key. One implementation,
+    in history; the two logs stay apart because they answer two questions."""
+    return history.shown_weeks(storage, league_slug, season, namespace="receipts")
 
 
 def record_shown(storage: Storage, league_slug: str, season: str,
@@ -466,11 +461,8 @@ def record_shown(storage: Storage, league_slug: str, season: str,
 
     Keyed by week, so rebuilding the same week is idempotent — the point is
     that the same receipt does not lead two weeks running."""
-    log = shown_weeks(storage, league_slug, season)
-    weeks = set(log.get(claim_id, []))
-    weeks.add(int(week))
-    log[claim_id] = sorted(weeks)
-    storage.set_meta(_shown_key(league_slug, season), json.dumps(log))
+    history.record_shown(storage, league_slug, season, claim_id, week,
+                         namespace="receipts")
 
 
 def _recently_shown(log: dict[str, list[int]], claim_id: str, week: int) -> bool:
@@ -541,53 +533,6 @@ def live_receipts(storage: Storage, league: League, season: str, week: int,
     log = shown_weeks(storage, league.slug, season)
     live.sort(key=lambda r: (_recently_shown(log, r["claim_id"], week), -r["weight"]))
     return live
-
-
-def front_page_receipt(storage: Storage, league: League, season: str, week: int,
-                       snaps: list[dict], names: dict[int, dict]) -> dict | None:
-    """The one receipt the front page carries, or None.
-
-    Structured Takes come first: those are claims the Commissioner
-    deliberately marked and cleared, which is a stronger thing to print than
-    a sentence a regex noticed. The archive-derived heuristic is the
-    fallback for weeks when no tracked take has moved."""
-    from leaguepage import takes as takes_mod
-
-    public = {rid: v["name"] or f"Roster {rid}" for rid, v in names.items()}
-    log = shown_weeks(storage, league.slug, season)
-    tracked = [r for r in takes_mod.public_receipts(storage, league, season, public)
-               if not _recently_shown(log, f"take:{r['take_id']}", week)]
-    if tracked:
-        r = tracked[0]
-        record_shown(storage, league.slug, season, f"take:{r['take_id']}", week)
-        where = ("he wrote this in the " + r["issue_label"] if r["verbatim"]
-                 else "he wrote this, in substance, in the " + r["issue_label"])
-        return {
-            "claim": (f"“{r['quote']}”" if r["verbatim"] else r["quote"]),
-            "status": r["status"],
-            "status_note": f"{r['evidence'][0]} — {where}.",
-            "href": r["href"],
-            "cta": r["issue_label"],
-            "weight": 90 if r["settled"] else 84,
-            "claim_id": f"take:{r['take_id']}",
-            "verbatim": r["verbatim"],
-        }
-
-    live = live_receipts(storage, league, season, week, snaps, names)
-    if not live:
-        return None
-    r = live[0]
-    record_shown(storage, league.slug, season, r["claim_id"], week)
-    return {
-        "claim": f"“{r['quote'].strip()}”",
-        "status": r["status"],
-        "status_note": (f"{r['status_note']} — from {r['issue_label']}, "
-                        f"{r['section_title']}."),
-        "href": r["href"],
-        "cta": r["issue_label"],
-        "weight": r["weight"],
-        "claim_id": r["claim_id"],
-    }
 
 
 def receipts_for_team(storage: Storage, league: League, season: str, week: int,

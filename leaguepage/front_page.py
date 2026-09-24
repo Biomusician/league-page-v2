@@ -6,10 +6,20 @@ December. In August that table read 0-0 / 0.0 PF twelve times, which is a
 row of zeroes where the most interesting week of the year should be.
 
 So the front page is season-state-aware. `season_state()` decides which
-signals are worth a reader's first fifteen seconds, item builders each
-propose stories carrying a weight, and the strongest becomes the lead while
-the next few become secondary. Nothing is padded: if only three items are
+half of the year the reader is in, and `curate()` decides which of the
+week's stories the page carries. Nothing is padded: if only three items are
 real, three items ship.
+
+Importance is decided once, and not here. The Change Inbox ranks one stream
+of items with `significance` -- named components, a horizon that closes a
+week when its issue ships, the Commissioner's decisions on top -- and this
+module used to run seven scorers of its own beside it: an integer weight per
+builder, a regex receipt fallback that the takes ledger had already ruled
+out, and a roster-construction search that duplicated `story_signals` with
+a different threshold. On the live data the two orderings disagreed on
+both leagues. The front page now CURATES the public subset of that one
+ranking (`public_stream`): which families a season state shows at all,
+what may lead, how many to run. It never re-scores.
 
 Two rules the copy obeys everywhere in this module:
 
@@ -22,6 +32,7 @@ Two rules the copy obeys everywhere in this module:
 from __future__ import annotations
 
 from leaguepage.draft_value import SKILL_POSITIONS
+from leaguepage.significance import HISTORICAL
 
 PRESEASON = "preseason"
 OPENING = "opening"
@@ -43,6 +54,27 @@ MAX_ITEMS = 3
 MIN_ITEMS = 2
 OPENING_WEEKS = 3          # before this the table means very little
 PLAYOFF_RACE_WINDOW = 4    # weeks before the playoffs when leverage leads
+
+# Curation floors, in the ranking's own units. "Worth a line" is the band
+# the scorer draws at 40, and a lead is at least that; nothing the page
+# chooses can make a Minor item the most important thing that happened. A
+# secondary may be a real minor item riding under a lead; below 20 is the
+# long tail the inbox itself collapses.
+LEAD_FLOOR = 40
+SECONDARY_FLOOR = 20
+
+# Which families a season state shows at all. Presentation, not importance:
+# draft material is preseason furniture once games exist, a cutline before
+# the race is a forecast nobody asked for, and standings movement over zero
+# games is a tiebreak.
+_DRAFT_KINDS = {"draft", "value"}
+_RACE_KINDS = {"cutline", "playoff"}
+_RESULT_KINDS = {"standings", "leader", "cellar", "form", "upset", "blowout",
+                 "narrow", "record"}
+# The promotional slots. A team is named here for being interesting, not
+# for anything that happened, and the author does not headline his own
+# newsletter: same rule as FEATURE prominence on matchups.
+_PROMOTIONAL_KINDS = {"watch", "form"}
 
 
 def season_state(weeks_played: int, week: int, playoff_week_start: int | None) -> str:
@@ -80,161 +112,75 @@ def freshness_line(state: str, weeks_played: int, week: int,
     return f"Complete through Week {weeks_played}{live}{synced}"
 
 
-# --------------------------------------------------------------- items
+# --------------------------------------------------------------- curation
 
 
-def _item(kind, label, headline, detail, href, *, weight, tags=(), cta=None):
-    return {"kind": kind, "label": label, "headline": headline, "detail": detail,
-            "href": href, "weight": weight, "tags": list(tags),
-            "cta": cta or "More"}
+def _allowed(kind: str, state: str) -> bool:
+    if kind in _DRAFT_KINDS:
+        return state in (PRESEASON, OPENING)
+    if kind in _RACE_KINDS:
+        return state in (PLAYOFF_RACE, POSTSEASON)
+    if kind in _RESULT_KINDS:
+        return state != PRESEASON
+    return True
 
 
-def _biggest_move(ctx) -> list[dict]:
-    moves = [m for m in (ctx.get("moves") or [])]
-    if not moves:
+def _about_the_author(item: dict, author_roster_id: int | None) -> bool:
+    return (author_roster_id is not None
+            and [int(r) for r in (item.get("roster_ids") or [])] == [int(author_roster_id)])
+
+
+def curate(items: list[dict], *, state: str,
+           author_roster_id: int | None = None) -> list[dict]:
+    """Choose what the page runs, from public items that already carry
+    their score, band and horizon. Order and select; never re-score.
+
+    The lead is the strongest item that may lead: at least Worth a line,
+    about this week rather than a week the paper has already covered, and
+    not the author's own roster. `featured` -- the Commissioner ticking the
+    box when he adds an item to the issue -- chooses among those and only
+    those: it cannot lift a stale or minor item into the lead, because the
+    page would then be stating a significance the ranking does not hold.
+    After the lead, one item per family in ranking order, up to MAX_ITEMS.
+    """
+    pool = sorted((i for i in items
+                   if _allowed(i["kind"], state) and i["score"] >= SECONDARY_FLOOR),
+                  key=lambda i: -i["score"])
+
+    def may_lead(i: dict) -> bool:
+        return (i.get("horizon") != HISTORICAL and i["score"] >= LEAD_FLOOR
+                and not _about_the_author(i, author_roster_id))
+
+    candidates = [i for i in pool if may_lead(i)]
+    lead = (next((i for i in candidates if i.get("featured")), None)
+            or (candidates[0] if candidates else None))
+    if lead is None:
+        # No briefing without a lead. Running the tail under a Minor item
+        # would present it as the most important thing that happened.
         return []
-    top = max(moves, key=lambda m: (m.get("questionable", False), m.get("priority", 0)))
-    tags = ["QUESTIONABLE MOVE"] if top.get("questionable") else []
-    detail = top.get("text") or ""
-    return [_item(
-        "move", "Biggest Move", f"{top['team']}: {top['line']}",
-        detail, "transactions/index.html",
-        weight=86 if top.get("questionable") else 70,
-        tags=tags, cta="Force Flow")]
+    chosen = [lead]
+    kinds = {lead["kind"]}
+    for i in pool:
+        if len(chosen) >= MAX_ITEMS:
+            break
+        if i is lead or i["kind"] in kinds:
+            continue
+        if i["kind"] in _PROMOTIONAL_KINDS and _about_the_author(i, author_roster_id):
+            continue
+        chosen.append(i)
+        kinds.add(i["kind"])
+    return chosen
 
 
-def _team_to_watch(ctx) -> list[dict]:
-    """Preseason: the sharpest construction contrast in the league. Later:
-    whoever is actually scoring."""
-    profile, names = ctx.get("profile"), ctx["names"]
-    # The author does not headline his own newsletter. Team to Watch is a
-    # purely promotional slot with no news value behind it, so his team is
-    # simply not eligible for it — same rule as FEATURE prominence on
-    # matchups, applied to the front page.
-    author = ctx.get("author_roster_id")
-    if ctx["state"] in (PRESEASON, OPENING) and profile:
-        best = None
-        for rid in profile["teams"]:
-            if rid == author:
-                continue
-            ranks = {p: profile["ranks"][p][rid] for p in profile["positions"]
-                     if p in SKILL_POSITIONS}
-            if len(ranks) < 2:
-                continue
-            spread = max(ranks.values()) - min(ranks.values())
-            if best is None or spread > best[0]:
-                strong = min(ranks, key=ranks.get)
-                weak = max(ranks, key=ranks.get)
-                best = (spread, rid, strong, ranks[strong], weak, ranks[weak])
-        if best and best[0] >= max(3, round(0.5 * profile["n"])):
-            _, rid, strong, s_rank, weak, w_rank = best
-            return [_item(
-                "watch", "Team to Watch", names.get(rid, f"Roster {rid}"),
-                # Not "the widest gap on the board": the author's own team
-                # is excluded from this search by the author-feature rule,
-                # and on the real data his is the widest. A superlative the
-                # method cannot support is a false claim however small.
-                f"Built to a point: {strong} #{s_rank} of {profile['n']}, "
-                f"{weak} #{w_rank} of {profile['n']}. One room carries it "
-                "and one room can sink it.",
-                f"team/{ctx['slugs'][rid]}/index.html",
-                weight=72, cta="Team page")]
-        return []
-    form = {rid: f for rid, f in (ctx.get("form") or {}).items() if rid != author}
-    if not form:
-        return []
-    best_rid = min(form, key=lambda rid: form[rid]["rank"])
-    f = form[best_rid]
-    if f["rank"] > 1:
-        return []
-    return [_item(
-        "watch", "Team to Watch", ctx["names"].get(best_rid, f"Roster {best_rid}"),
-        f"#1 scoring over the last {f['window_label']}.",
-        f"team/{ctx['slugs'][best_rid]}/index.html",
-        weight=74, cta="Team page")]
-
-
-def _consensus_defiance(ctx) -> list[dict]:
-    """Preseason and opening weeks only: the boldest call anyone made. K and
-    DST are excluded upstream, so this is always a roster decision."""
-    if ctx["state"] not in (PRESEASON, OPENING):
-        return []
-    reaches = ctx.get("reaches") or []
-    steals = ctx.get("steals") or []
+def _curation_lines(chosen: list[dict]) -> list[str]:
+    """Why each item is on the page, in the ranking's own words. Kept on the
+    model so a build can be read back against the inbox."""
     out = []
-    if reaches:
-        p = reaches[0]
-        out.append(_item(
-            "draft", "Boldest Call", f"{p['team']} took {p['name']}",
-            f"{p['dv']['label']} against the consensus board. The single "
-            "largest departure from the market in this draft.",
-            "draft/index.html", weight=76, tags=["REACH"], cta="Draft board"))
-    if steals:
-        p = steals[0]
-        out.append(_item(
-            "draft", "Best Value", f"{p['team']} got {p['name']}",
-            f"{p['dv']['label']} — the biggest thing the room let fall.",
-            "draft/index.html", weight=64, tags=["STEAL"], cta="Draft board"))
+    for n, i in enumerate(chosen):
+        out.append(f"{'lead' if n == 0 else 'also'}: {i['item_id']} · {i['band']} {i['score']}"
+                   f" · {i.get('horizon') or 'current'}"
+                   + (" · featured" if i.get("featured") else ""))
     return out
-
-
-def _standings_movement(ctx) -> list[dict]:
-    movers = ctx.get("movers") or []
-    if ctx["state"] == PRESEASON or not movers:
-        return []
-    return [_item(
-        "standings", "Biggest Riser", movers[0],
-        "Standings movement since the last snapshot.",
-        "standings/index.html", weight=80, cta="Standings")]
-
-
-def _form_stories(ctx) -> list[dict]:
-    out = []
-    for line in (ctx.get("hot") or [])[:1]:
-        out.append(_item("hot", "Running Hot", line,
-                         "Scoring, not record — the two disagree more often "
-                         "than anyone admits.",
-                         "standings/index.html", weight=68, cta="Standings"))
-    for line in (ctx.get("trouble") or [])[:1]:
-        out.append(_item("trouble", "In Trouble", line,
-                         "Bottom of the league on points over the recent window.",
-                         "standings/index.html", weight=66, cta="Standings"))
-    return out
-
-
-def _playoff_leverage(ctx) -> list[dict]:
-    if ctx["state"] not in (PLAYOFF_RACE, POSTSEASON):
-        return []
-    playoff = ctx.get("playoff") or {}
-    rows = playoff.get("rows") or []
-    if not rows or not playoff.get("spots"):
-        return []
-    cut = int(playoff["spots"])
-    if len(rows) <= cut:
-        return []
-    inside, outside = rows[cut - 1], rows[cut]
-    return [_item(
-        "playoff", "The Cutline", f"{inside['name']} vs {outside['name']}",
-        f"Seed {cut} and the first team outside it"
-        + (f": {inside['odds']} against {outside['odds']}." if inside.get("odds")
-           else f": {inside['band']} against {outside['band']}."),
-        "standings/index.html", weight=94, cta="Playoff picture")]
-
-
-def _receipt(ctx) -> list[dict]:
-    """A prior published claim that current data is now testing. Supplied by
-    the receipts layer; the front page only ranks and renders it."""
-    r = ctx.get("receipt")
-    if not r:
-        return []
-    return [_item(
-        "receipt", "Receipt", r["claim"], r["status_note"], r["href"],
-        weight=r.get("weight", 78), tags=[r["status"]], cta=r.get("cta", "The issue"))]
-
-
-BUILDERS = (_playoff_leverage, _biggest_move,
-            _standings_movement, _receipt, _consensus_defiance,
-            _team_to_watch, _form_stories)
 
 
 # --------------------------------------------------------------- assembly
@@ -261,25 +207,16 @@ def strongest_rooms(profile: dict, names: dict[int, str],
 def build(ctx: dict) -> dict:
     """The whole front-page model.
 
-    `ctx` is the builder's already-computed material — no recomputation
-    here, and no storage access, which keeps this testable with plain
-    dictionaries."""
+    `ctx` is the builder's already-computed material -- the public items
+    from `public_stream`, the names, the positional profile -- and nothing
+    is recomputed here. No storage access, which keeps this testable with
+    plain dictionaries."""
     weeks_played = int(ctx.get("weeks_played") or 0)
     week = int(ctx.get("week") or 1)
     state = season_state(weeks_played, week, ctx.get("playoff_week_start"))
-    ctx = {**ctx, "state": state}
 
-    items: list[dict] = []
-    seen_kinds: set[str] = set()
-    for builder in BUILDERS:
-        for item in builder(ctx):
-            if item["kind"] in seen_kinds:
-                continue
-            seen_kinds.add(item["kind"])
-            items.append(item)
-    items.sort(key=lambda i: -i["weight"])
-    items = items[:MAX_ITEMS]
-
+    items = curate(ctx.get("items") or [], state=state,
+                   author_roster_id=ctx.get("author_roster_id"))
     show_standings = weeks_played > 0
     return {
         "state": state,
@@ -292,6 +229,7 @@ def build(ctx: dict) -> dict:
         "briefing": items if len(items) >= MIN_ITEMS else [],
         "lead": items[0] if len(items) >= MIN_ITEMS else None,
         "secondary": items[1:] if len(items) >= MIN_ITEMS else [],
+        "curation": _curation_lines(items) if len(items) >= MIN_ITEMS else [],
         "show_standings": show_standings,
         "standings_note": (None if show_standings else
                            "Standings open once games are played; before then the "

@@ -21,7 +21,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Iterator
 
-from leaguepage import jobs, matchup_identity
+from leaguepage import jobs, matchup_identity, request_memo
 from leaguepage.config import DB_PATH
 
 # One game's Commissioner intent, keyed on the two rosters that played it.
@@ -438,7 +438,9 @@ class Storage:
                       "evidence TEXT", "last_evaluated_at TEXT",
                       "recommended_status TEXT", "public INTEGER DEFAULT 0",
                       "href TEXT", "note TEXT"],
-            "story_decisions": ["route TEXT"],  # lowdown | matchup | award | blackbox | custom
+            "story_decisions": ["route TEXT",   # lowdown | matchup | award | blackbox | custom
+                                # the front page may lead with this one (include only)
+                                "featured INTEGER NOT NULL DEFAULT 0"],
             "issues": ["theme TEXT"],           # optional issue-wide gimmick
             # An approval is a statement about a particular text. For
             # Common Tactical Picture that text is its previews, so the
@@ -594,6 +596,7 @@ class Storage:
             )
         self.set_meta("players_updated_at", now)
 
+    @request_memo.cached(lambda self, player_id: (request_memo.db_of(self), str(player_id)))
     def get_player(self, player_id: str) -> dict | None:
         row = self._conn.execute("SELECT data FROM players WHERE player_id = ?", (player_id,)).fetchone()
         return json.loads(row["data"]) if row else None
@@ -986,17 +989,28 @@ class Storage:
     def set_story_decision(
         self, *, league_slug: str, season: str, workflow: str, candidate_id: str,
         decision: str, note: str | None = None, route: str | None = None,
+        featured: bool | None = None,
     ) -> None:
         if decision not in ("include", "ignore", "save"):
             raise ValueError(f"Invalid story decision {decision!r}")
+        # Feature intent rides on an include and on nothing else: an item he
+        # ignored or saved is not on the front page. None leaves the flag as
+        # it was, for the callers that decide without the box in front of
+        # them.
+        feat = None if featured is None else int(bool(featured))
+        if decision != "include":
+            feat = 0
         with self._cursor() as cur:
             cur.execute(
-                "INSERT INTO story_decisions (league_slug, season, workflow, candidate_id, decision, note, route, decided_at) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?) "
+                "INSERT INTO story_decisions (league_slug, season, workflow, candidate_id, "
+                "decision, note, route, featured, decided_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, COALESCE(?, 0), ?) "
                 "ON CONFLICT(league_slug, season, workflow, candidate_id) DO UPDATE SET "
                 "decision=excluded.decision, note=excluded.note, "
-                "route=COALESCE(excluded.route, route), decided_at=excluded.decided_at",
-                (league_slug, season, workflow, candidate_id, decision, note, route, utcnow_iso()),
+                "route=COALESCE(excluded.route, route), "
+                "featured=COALESCE(?, featured), decided_at=excluded.decided_at",
+                (league_slug, season, workflow, candidate_id, decision, note, route,
+                 feat, utcnow_iso(), feat),
             )
 
     # -- confirmed public team names (5.1B safeguard) -------------------

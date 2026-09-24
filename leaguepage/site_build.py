@@ -39,6 +39,7 @@ from leaguepage.matchup_analysis import (COMPLETE, IN_PROGRESS, all_play, analyz
                                          derived_records, season_efficiency,
                                          week_states, weekly_scores)
 from leaguepage.matchup_packet import compute_week, week_dir
+from leaguepage.matchup_view import build_matchup_views, view_for_roster
 from leaguepage.publish import BLOCKED_MARKERS, strip_editorial_comments
 from leaguepage.force_flow_history import (PERSISTENT_TAB_MODULES, move_unit,
                                            moves_that_mattered)
@@ -239,22 +240,21 @@ def _redirect_html(href: str) -> str:
             f'</body></html>\n')
 
 
-def _published_previews(league: League, season: str, week: int,
-                        names: dict, published_dir: Path) -> tuple[dict, list[str], bool]:
+def _published_previews(snap: dict | None, week: int,
+                        names: dict) -> tuple[dict, list[str], bool]:
     """(matchup key -> published preview, headings that could not be
     placed, whether legacy name matching was used).
 
-    Reads the LATEST revision, so a correction reaches the board the same
-    way it reaches the issue page. Nothing is written back and nothing in
-    the snapshot is altered: this only reads what shipped. `names` is the
-    resolved dict with `confirmed_at`, so a legacy issue is matched only
-    against names that could have been in its headings.
+    `snap` is the week's issue as `_load_snapshots` already holds it -- the
+    LATEST revision, so a correction reaches the board the same way it
+    reaches the issue page -- and None before publication. It used to be
+    read from disk a second time here. Nothing is written back and nothing
+    in the snapshot is altered. `names` is the resolved dict with
+    `confirmed_at`, so a legacy issue is matched only against names that
+    could have been in its headings.
     """
-    issue_key = f"week-{week:02d}"
-    family = publish.snapshot_family(published_dir, league.slug, season, issue_key)
-    if not family:
+    if not snap:
         return {}, [], False
-    snap = json.loads(family[-1].read_text(encoding="utf-8"))
     plain = {rid: (v.get("name") or f"Roster {rid}") for rid, v in (names or {}).items()}
     return matchup_identity.previews_from_snapshot(snap, week, plain,
                                                    names_meta=names or {})
@@ -349,7 +349,21 @@ def preview_snapshot(storage: Storage, league: League, season: str, issue_key: s
             "warnings": assembled["warnings"], "theme": assembled.get("theme")}
 
 
-def _issue_ctx(snap: dict, *, preview: bool = False) -> dict:
+def _live_strip(cards: list[dict], week: int, final: bool) -> dict | None:
+    """The current week's board, compressed, for the issue that covers it.
+
+    The issue's previews are the record of what he wrote; the board is
+    where the games stand. Putting the second beside the first, marked,
+    is how the two roles stay visible on the one page a reader opens for
+    the week."""
+    if not cards:
+        return None
+    return {"week": int(week), "final": bool(final),
+            "cards": [{"anchor": c["anchor"], "names": c["names"],
+                       "records": c["records"], "score": c["score"]} for c in cards]}
+
+
+def _issue_ctx(snap: dict, *, preview: bool = False, live: dict | None = None) -> dict:
     sections = []
     for s in snap["sections"]:
         # Force Flow became a standing tab. An issue that carried it as a
@@ -401,6 +415,8 @@ def _issue_ctx(snap: dict, *, preview: bool = False) -> dict:
         "revisions": snap.get("revisions") or [],
         "revised_at": (snap.get("revised_at") or "")[:10] or None,
         "revision_note": snap.get("revision_note"),
+        # Only on the issue for the week that is on the board now.
+        "live": live,
     }
 
 
@@ -499,17 +515,6 @@ def _published_module_sections(snaps: list[dict], module_key: str) -> list[dict]
     return out
 
 
-def _name_forms(names: dict, roster_id) -> str:
-    """The public name a preview would use for this roster.
-
-    The board's label carries the manager in parentheses -- "Corn-Fed
-    Fatties (Babe)" -- and his prose does not, so the parenthetical is
-    dropped before matching.
-    """
-    name = (names.get(roster_id) or {}).get("name") or ""
-    return name.split("(")[0].strip()
-
-
 def build_league(
     storage: Storage,
     league: League,
@@ -583,6 +588,28 @@ def build_league(
             **ctx)
         _write(out_dir, f"{league.slug}/{rel}", html, pages)
 
+    # matchups (Common Tactical Picture): one view of the week's games,
+    # read by the board on the front page, the matchups page and every team
+    # page. What he wrote is what the published issue says he wrote, keyed
+    # on the two roster ids, which do not move; matchup_state is Desk
+    # intent and never decides what a reader sees. The snapshot is the one
+    # `snaps` already holds -- the latest revision -- read once.
+    computed = compute_week(storage, league, week)
+    week_snap = next((s for s in snaps if s.get("issue_key") == f"week-{week:02d}"), None)
+    previews, unmapped, legacy = _published_previews(week_snap, week, names)
+    if legacy:
+        warnings.append(
+            f"{league.slug}: published week {week} carries no frozen matchup "
+            "identity; its previews were placed by matching headings against "
+            "the names that were in force when it shipped")
+    for h in unmapped:
+        warnings.append(
+            f"{league.slug}: published week {week} preview '{h[:60]}' could not "
+            f"be matched to a game; that card falls back to Scout View")
+    views = build_matchup_views(computed, week, names=names, slugs=slugs,
+                                previews=previews, final=week_is_final)
+    cards = [v.as_card(render_md=_render_md) for v in views]
+
     # issue permalinks from frozen snapshots
     latest_ctx = None
     # `snaps` is newest first, so the neighbour before an issue in the list
@@ -590,7 +617,9 @@ def build_league(
     # since they were built; the issues published this season never had it,
     # so the old ones browsed better than the new ones.
     for i, snap in enumerate(snaps):
-        ctx = _issue_ctx(snap)
+        ctx = _issue_ctx(snap, live=(_live_strip(cards, week, week_is_final)
+                                     if snap.get("issue_key") == f"week-{week:02d}"
+                                     else None))
         if latest_ctx is None:
             latest_ctx = ctx
 
@@ -619,75 +648,6 @@ def build_league(
         warnings += [f"{league.slug}: preview build includes UNPUBLISHED issue "
                      f"'{preview_issue}' — never deploy this output."]
 
-    # matchups (Common Tactical Picture)
-    computed = compute_week(storage, league, week)
-    cards = []
-    if computed:
-        order = ("FEATURE", "MAJOR", "STANDARD", "CAPSULE")
-        # What he wrote is what the published issue says he wrote. This used
-        # to ask `matchup_state.status`, which is Desk workflow state: the
-        # publish pipeline never advances it (Disco's week-2 rows still read
-        # `packet_ready`, stamped nine seconds before that issue published),
-        # and it is keyed on a display slug that churns when a team is named,
-        # which stranded two of The Surfeit's week-1 rows. So all eleven
-        # week-2 cards showed a machine-written Scout View while 14,637
-        # characters of his previews were already public inside the issue.
-        #
-        # The published snapshot is immutable, it is the record of what was
-        # approved, and it is keyed on the two roster ids, which do not move.
-        previews, unmapped, legacy = _published_previews(league, season, week, names,
-                                                         published_dir)
-        if legacy:
-            warnings.append(
-                f"{league.slug}: published week {week} carries no frozen matchup "
-                "identity; its previews were placed by matching headings against "
-                "the names that were in force when it shipped")
-        for h in unmapped:
-            warnings.append(
-                f"{league.slug}: published week {week} preview '{h[:60]}' could not "
-                f"be matched to a game; that card falls back to Scout View")
-        for sm in computed["scored"]:
-            m = sm["matchup"]
-            key = matchup_identity.key_of_matchup(week, m)
-            pub = previews.get(key) if key else None
-            text = (pub or {}).get("body") or ""
-            approved = bool(text) and not any(b in text for b in BLOCKED_MARKERS)
-            a, b = m["teams"]
-            names_line = " vs ".join(
-                names[t["roster_id"]]["name"] or f"Roster {t['roster_id']}" for t in (a, b))
-            rec = (f"{a['record']['wins']}-{a['record']['losses']} vs "
-                   f"{b['record']['wins']}-{b['record']['losses']}")
-            score = (f"{a['points']:g} – {b['points']:g}"
-                     if a.get("points") is not None and (a["points"] or b["points"]) else None)
-            cards.append({
-                # The site has two slug sources, and they disagreed: team
-                # pages live at /team/all-barkley-no-bite-sealed/ while the
-                # matchup anchor for the same team read "roster-6", because
-                # the packet slug is derived before public names resolve. A
-                # reader sharing "#roster-10-vs-roster-11" is sharing an
-                # internal id. Use the anchor the rest of the site uses.
-                "packet_slug": m["matchup_slug"],
-                "anchor": "-vs-".join(
-                    slugs.get(t["roster_id"], f"roster-{t['roster_id']}")
-                    for t in (a, b)),
-                "names": names_line, "records": rec,
-                "score": score, "final": bool(score) and week_is_final,
-                "tags": sm["tags"],
-                "prominence": (sm["state"] or {}).get("prominence_override") or sm["recommended_prominence"],
-                "preview_html": _render_md(text) if approved else None,
-                # His own opening sentence, selected and never rewritten, so
-                # the card says something about this game instead of naming
-                # the two teams twice.
-                "excerpt": (matchup_identity.excerpt_of(
-                    text, names=tuple(_name_forms(names, t["roster_id"])
-                                      for t in (a, b))) if approved else None),
-                # The disclosure the issue page makes about this same prose.
-                # The excerpt strips the banner, so the mark travels with it
-                # rather than the card quietly claiming an authorship the
-                # issue itself does not claim.
-                "prov": matchup_identity.provenance_of(text) if approved else None,
-            })
-        cards.sort(key=lambda c: order.index(c["prominence"]))
     # The Common Tactical Picture page renders further down, once the
     # positional profile, transactions and draft recaps exist: a matchup with
     # no approved preview gets a computed Scout View instead of the words
@@ -951,9 +911,10 @@ def build_league(
         # private alias and pick the next candidate instead of poisoning the
         # build audit two stages later.
         handles = _private_handles(sorted(public_names.values()))
-        by_anchor = {sm["matchup"]["matchup_slug"]: sm for sm in computed["scored"]}
+        by_key = {v.key: v for v in views}
         for card in cards:
-            sm = by_anchor.get(card["packet_slug"])
+            view = by_key.get(card["key"])
+            sm = view.scored if view else None
             card["scout"] = (
                 None if card["preview_html"] or not sm else
                 scout_view(sm["matchup"], profile=profile, names=public_names,
@@ -1151,29 +1112,20 @@ def build_league(
         e_str, e_weak = editorial_strengths(profile, rid, sw)
         model_rank = next((row["rank"] for row in board["rows"]
                            if row["roster_id"] == rid), None)
-        # exact side match, never a substring: "Dave" lives inside plenty of
-        # other strings
-        def _opponent(card_names: str) -> dict:
-            """The other side of this week's game, as a link.
-
-            A team page told a reader who they play and gave them no way to
-            go and look at them; the only link on the row went to the matchup
-            board they had probably just come from.
-            """
-            other = next((x for x in card_names.split(" vs ") if x != nm), "")
-            other_rid = next((r for r, n2 in public_names.items() if n2 == other),
-                             None)
-            return {"name": other, "slug": slugs.get(other_rid) if other_rid else None}
-
-        next_card = next(({"names": c["names"], "anchor": c["anchor"],
-                           "opponent": _opponent(c["names"]),
-                           # The link beside this now says "on the board",
-                           # so the note saying it too read "week 1 on the
-                           # board, on the board".
-                           "note": (", ".join(c["tags"]) if c["tags"] else
-                                    ("final" if c["final"] else
-                                     "in progress" if c["score"] else f"week {week}"))}
-                          for c in cards if nm in c["names"].split(" vs ")), None)
+        # This week's game and the other side of it, by roster id. This
+        # used to split the card's "A vs B" label and match the other half
+        # against every public name, which is a join on display text: two
+        # teams with one name sent the reader to the wrong page.
+        mine = view_for_roster(views, rid)
+        opp = mine.opponent_of(rid) if mine else None
+        next_card = ({"names": mine.names, "anchor": mine.anchor,
+                      "opponent": {"name": opp.name, "slug": opp.slug},
+                      # The link beside this says "on the board", so the
+                      # note does not say it too.
+                      "note": (", ".join(mine.tags) if mine.tags else
+                               ("final" if mine.final and mine.score else
+                                "in progress" if mine.score else f"week {week}"))}
+                     if mine and opp else None)
         briefing = build_briefing(
             # Preseason standings position is an arbitrary tiebreak among 0-0
             # teams, so the briefing shows the model board's rank instead.
@@ -1548,10 +1500,9 @@ def build_league(
            current_nav="Archive")
 
     # league home (front page) — season-state aware editorial hierarchy
-    from leaguepage import front_page
-    from leaguepage.receipts import front_page_receipt
+    from leaguepage import front_page, public_stream
+    from leaguepage.change_inbox import build_inbox
 
-    front_receipt = front_page_receipt(storage, league, season, week, snaps, names)
     # Nothing about a receipt may reach the build without passing the gate:
     # provenance, the paraphrase rule, private fields and stale identity are
     # blockers here exactly as they are inside an issue.
@@ -1567,6 +1518,12 @@ def build_league(
             raise RuntimeError(
                 f"receipt gate: {_f.title} — {_f.detail}")
         warnings.append(f"{league.slug}: receipt warning — {_f.title}")
+    # One importance model. The front page curates the public subset of
+    # the Change Inbox's ranking -- the same items, the same scores, the
+    # Commissioner's decisions on top -- and scores nothing of its own.
+    board = build_inbox(storage, league, season)
+    issue_hrefs = {int(s["issue_key"].removeprefix("week-")): s["href"]
+                   for s in snaps if str(s.get("issue_key", "")).startswith("week-")}
     front = front_page.build({
         "week": week,
         "weeks_played": weeks_played_league,
@@ -1576,17 +1533,9 @@ def build_league(
         "last_sync": storage.get_meta("last_sync_at"),
         "names": {rid: v["name"] or f"Roster {rid}" for rid, v in names.items()},
         "slugs": slugs,
-        "cards": cards,
-        "moves": meaningful,
         "profile": profile,
-        "form": form,
-        "movers": st_analysis["movers"],
-        "hot": st_analysis["hot"],
-        "trouble": st_analysis["trouble"],
-        "playoff": st_analysis["playoff"],
-        "reaches": reaches_ctx,
-        "steals": steals_ctx,
-        "receipt": front_receipt,
+        "items": public_stream.public_items(board["items"], slugs=slugs,
+                                            issue_hrefs=issue_hrefs),
     })
     # The five numbers from the last completed week that anybody would
     # repeat out loud. Facts, not awards: naming a winner is the

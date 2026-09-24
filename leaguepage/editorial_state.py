@@ -103,7 +103,8 @@ class EditorialState(Protocol):
     def set_story_decision(self, *, league: str, season: str, workflow: str,
                            candidate_id: str, decision: str,
                            note: str | None = None,
-                           route: str | None = None) -> None: ...
+                           route: str | None = None,
+                           featured: bool | None = None) -> None: ...
 
     def set_award_decision(self, *, league: str, season: str, workflow: str,
                            award_key: str, decision: str,
@@ -323,10 +324,12 @@ class SqliteEditorialState:
     def set_story_decision(self, *, league: str, season: str, workflow: str,
                            candidate_id: str, decision: str,
                            note: str | None = None,
-                           route: str | None = None) -> None:
+                           route: str | None = None,
+                           featured: bool | None = None) -> None:
         self._s.set_story_decision(
             league_slug=league, season=season, workflow=workflow,
-            candidate_id=candidate_id, decision=decision, note=note, route=route)
+            candidate_id=candidate_id, decision=decision, note=note, route=route,
+            featured=featured)
 
     def set_award_decision(self, *, league: str, season: str, workflow: str,
                            award_key: str, decision: str,
@@ -674,21 +677,26 @@ class PostgresEditorialState:
     def set_story_decision(self, *, league: str, season: str, workflow: str,
                            candidate_id: str, decision: str,
                            note: str | None = None,
-                           route: str | None = None) -> None:
+                           route: str | None = None,
+                           featured: bool | None = None) -> None:
         if decision not in STORY_DECISIONS:
             raise ValueError(f"Invalid story decision {decision!r}")
-        # `route` survives a decision that does not mention it, the same
-        # COALESCE the SQLite side does: re-deciding a candidate says
-        # nothing about where it was routed.
+        feat = None if featured is None else int(bool(featured))
+        if decision != "include":
+            feat = 0
+        # `route` and `featured` survive a decision that does not mention
+        # them, the same COALESCE the SQLite side does: re-deciding a
+        # candidate says nothing about where it was routed.
         self._cur.execute(
             "insert into story_decisions (league_slug, season, workflow, "
-            "candidate_id, decision, note, route, decided_at) "
-            "values (%s,%s,%s,%s,%s,%s,%s, now()) "
+            "candidate_id, decision, note, route, featured, decided_at) "
+            "values (%s,%s,%s,%s,%s,%s,%s, coalesce(%s, 0), now()) "
             "on conflict (league_slug, season, workflow, candidate_id) "
             "do update set decision=excluded.decision, note=excluded.note, "
             "route=coalesce(excluded.route, story_decisions.route), "
+            "featured=coalesce(%s, story_decisions.featured), "
             "decided_at=now()",
-            (league, season, workflow, candidate_id, decision, note, route))
+            (league, season, workflow, candidate_id, decision, note, route, feat, feat))
 
     def set_award_decision(self, *, league: str, season: str, workflow: str,
                            award_key: str, decision: str,

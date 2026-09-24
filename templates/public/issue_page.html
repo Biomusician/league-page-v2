@@ -19,6 +19,21 @@
   kept in the archive record)</span>{% endif %}
 </p>
 {% endif %}
+{% if issue.live %}
+{#  The previews below are the record of what he wrote; the board is where
+    the games stand. Both on the page for the week that is on the board,
+    each labelled as what it is. #}
+<aside class="card live" role="note" aria-label="On the board now">
+  <strong>Week {{ issue.live.week }} on the board{% if issue.live.final %} · final{% else %} · in progress{% endif %}</strong>
+  <ul class="games compact">
+    {% for c in issue.live.cards %}
+    <li><a href="{{ lroot }}matchups/index.html#{{ c.anchor }}">{{ c.names }}</a>
+      <span class="line">{% if c.score %}{{ c.score }}{% else %}{{ c.records }}{% endif %}</span></li>
+    {% endfor %}
+  </ul>
+  <p class="meta">The previews in this issue are as published. The board is live.</p>
+</aside>
+{% endif %}
 {#  `section_titles` has been computed for every issue since the front page
     started jumping into them; the issue itself could not jump within
     itself. Nineteen phone screens of unbroken scroll with no way to see

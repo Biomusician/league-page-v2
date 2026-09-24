@@ -181,15 +181,11 @@ def test_snapshot_names_prefer_the_issues_own_record():
     assert snapshot_names(snapshot(), None) == {}
 
 
-def test_the_build_names_a_legacy_issue_it_had_to_match_by_name(tmp_path):
-    pdir = tmp_path / "published"
-    p = pdir / "surfeit" / "2026" / "week-02.json"
-    p.parent.mkdir(parents=True)
-    p.write_text(json.dumps(snapshot()), encoding="utf-8")
-    got, unmapped, legacy = site_build._published_previews(SURFEIT, "2026", 2,
-                                                           IN_FORCE, pdir)
+def test_the_build_names_a_legacy_issue_it_had_to_match_by_name():
+    got, unmapped, legacy = site_build._published_previews(snapshot(), 2, IN_FORCE)
     assert legacy and not unmapped
     assert matchup_key(2, [2, 4]) in got
+    assert site_build._published_previews(None, 2, IN_FORCE) == ({}, [], False)
 
 
 def test_a_team_page_reads_an_old_issue_with_the_names_it_used():

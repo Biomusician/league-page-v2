@@ -129,6 +129,9 @@ def test_front_page_is_never_half_empty(matrix_env, label, weeks_played, week, p
     out, _, _ = _build_state(matrix_env, label, weeks_played, week, pws)
     for slug in ("disco", "surfeit"):
         html = (out / slug / "index.html").read_text(encoding="utf-8")
-        cards = html.count('class="brief-card')
+        # The briefing's cards, counted inside its own section. This used
+        # to count a class the template never had and passed on zero.
+        m = re.search(r'<section class="module brief".*?</section>', html, re.S)
+        cards = len(re.findall(r'<div class="card', m.group(0))) if m else 0
         assert cards == 0 or MIN_ITEMS <= cards <= MAX_ITEMS, \
             f"{label}/{slug}: {cards} briefing cards"

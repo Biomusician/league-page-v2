@@ -119,7 +119,7 @@
   {% endif %}
 
   {% if it.decision %}
-  <div class="decision">→ {{ it.decision|upper }}{% if it.route %} → {{ it.route }}{% endif %}{% if it.note %} — “{{ it.note }}”{% endif %}</div>
+  <div class="decision">→ {{ it.decision|upper }}{% if it.featured %} · FEATURED{% endif %}{% if it.route %} → {{ it.route }}{% endif %}{% if it.note %} — “{{ it.note }}”{% endif %}</div>
   {% endif %}
 
   <form class="actions" method="post"
@@ -135,6 +135,7 @@
       {% endfor %}
     </select>
     <input type="text" name="note" placeholder="why (optional)" maxlength="200">
+    {% if not it.item_id.startswith("story:matchup:") %}<label class="meta"><input type="checkbox" name="featured" value="1"{% if it.featured %} checked{% endif %}> Feature on the front page</label>{% endif %}
     <button name="decision" value="include" class="primary">Add to Issue</button>
     <button name="decision" value="save">Save for Later</button>
     <button name="decision" value="ignore">Ignore This Week</button>

@@ -29,44 +29,69 @@ from leaguepage.storage import Storage
 
 # A kicker or defense room is not a construction story on either side of
 # the ledger; the same calibration the draft page's headline reaches use.
-SPECIAL_TEAMS = {"K", "DEF", "DST"}
-OUT_STATUSES = {"IR", "Out", "Doubtful", "PUP", "Sus", "NA"}
+from leaguepage.draft_value import SPECIAL_TEAMS  # noqa: E402
+from leaguepage.sleeper import OUT_STATUSES  # noqa: E402
 
 
 def _clamp01(x: float) -> float:
     return max(0.0, min(1.0, float(x)))
 
 
-def construction_items(profile: dict, names: dict[int, str], *,
-                       superflex: bool) -> list[dict]:
-    """Rosters built lopsided: a top-two room beside a bottom-two room.
+def lopsided_rooms(profile: dict, rid: int, *, superflex: bool = False) -> dict | None:
+    """The one reading of "this roster is built lopsided", or None.
 
-    The Superflex twist is real and league-specific: a bottom QB room costs
-    a second starting slot every week, so it counts for more there. That
-    used to be `score += 10`; it is now a consequence, which is the same
-    claim said in the vocabulary every other item uses.
+    A top-two room beside a bottom-two room, among the skill rooms the
+    reference board actually rated; the best and the worst of them when
+    there are several, because the whole spread is the story. The front
+    page used to run its own search beside this one -- widest spread across
+    every skill position, a threshold of half the league, the author
+    excluded -- and the two named different teams on the same data. This
+    is the only definition now; `construction_items` and the front page
+    both read it.
+
+    `superflex_hole` is the league-specific twist: a bottom QB room in
+    Superflex costs a second starting slot every week.
     """
     from leaguepage.team_analytics import is_rated
 
     n = profile.get("n") or 0
     if n < 4:
-        return []
-    out = []
+        return None
     ranks = {pos: r for pos, r in (profile.get("ranks") or {}).items()
              if pos not in SPECIAL_TEAMS}
+    rated = [(pos, r[rid]) for pos, r in ranks.items()
+             if r.get(rid) is not None and is_rated(profile, pos, rid)]
+    tops = [pr for pr in rated if pr[1] <= 2]
+    bottoms = [pr for pr in rated if pr[1] >= n - 1]
+    if not tops or not bottoms:
+        return None
+    top_pos, top_rank = min(tops, key=lambda pr: pr[1])
+    bot_pos, bot_rank = max(bottoms, key=lambda pr: pr[1])
+    return {"top_pos": top_pos, "top_rank": top_rank,
+            "bot_pos": bot_pos, "bot_rank": bot_rank,
+            "gap": bot_rank - top_rank, "n": n,
+            "superflex_hole": bool(superflex and bot_pos == "QB")}
+
+
+def construction_items(profile: dict, names: dict[int, str], *,
+                       superflex: bool) -> list[dict]:
+    """Rosters built lopsided, as ranked items. One per roster that
+    `lopsided_rooms` says is.
+
+    The Superflex twist used to be `score += 10`; it is now a consequence,
+    which is the same claim said in the vocabulary every other item uses.
+    """
+    out = []
     for rid, nm in names.items():
-        tops = [(pos, r[rid]) for pos, r in ranks.items()
-                if r.get(rid) is not None and r[rid] <= 2 and is_rated(profile, pos, rid)]
-        bottoms = [(pos, r[rid]) for pos, r in ranks.items()
-                   if r.get(rid) is not None and r[rid] >= n - 1 and is_rated(profile, pos, rid)]
-        if not tops or not bottoms:
+        shape = lopsided_rooms(profile, rid, superflex=superflex)
+        if not shape:
             continue
-        top_pos, top_rank = tops[0]
-        bot_pos, bot_rank = bottoms[0]
-        gap = bot_rank - top_rank
+        top_pos, top_rank = shape["top_pos"], shape["top_rank"]
+        bot_pos, bot_rank = shape["bot_pos"], shape["bot_rank"]
+        gap, n = shape["gap"], shape["n"]
         twist = ""
         consequence, consequence_label = 0.0, None
-        if superflex and bot_pos == "QB":
+        if shape["superflex_hole"]:
             twist = " In Superflex that hole costs a second starting slot every week."
             consequence, consequence_label = 0.6, "a second starting slot every week"
         out.append({
@@ -81,7 +106,8 @@ def construction_items(profile: dict, names: dict[int, str], *,
             "magnitude": _clamp01(gap / max(1, n - 1)),
             "magnitude_label": f"{gap} places between his best and worst room",
             "consequence": consequence, "consequence_label": consequence_label,
-            "teams": [nm], "facts": [f"Basis: {profile.get('stage')}."],
+            "teams": [nm], "roster_ids": [rid],
+            "facts": [f"Basis: {profile.get('stage')}."],
             "evidence": [f"positional ranks: {top_pos} #{top_rank}, "
                          f"{bot_pos} #{bot_rank} of {n}",
                          f"basis: {profile.get('stage')}"],
@@ -150,7 +176,7 @@ def availability_items(storage: Storage, league: League, week: int | None,
                     "consequence_label": f"the {pos} rank the paper prints counts him",
                     "expectation": 0.5,
                     "expectation_label": "the room rank says one thing, Sunday says another",
-                    "teams": [nm],
+                    "teams": [nm], "roster_ids": [rid],
                     "facts": [f"injury_status: {status or 'bye'}",
                               f"{pos} room #{rank} of {n}"],
                     "evidence": [f"injury_status: {status or 'bye'}",
@@ -162,3 +188,125 @@ def availability_items(storage: Storage, league: League, week: int | None,
     hard = [w for w in watch if not w.startswith("QUESTIONABLE")]
     soft = [w for w in watch if w.startswith("QUESTIONABLE")][:4]
     return stories, hard + soft
+
+
+# The three families the front page used to score for itself. They are
+# produced here, in the shape the one ranker reads, so the inbox and the
+# front page see the same items with the same score. None of them carries a
+# week: each describes the league as it stands this morning, and the
+# horizon rule treats that as current until the shape itself changes.
+
+def form_items(form: dict[int, dict] | None, names: dict[int, str]) -> list[dict]:
+    """Who is scoring and who is not, over the recent window. Rank 1 and
+    2 on points are running hot; the last two are in trouble. Scoring, not
+    record: the two disagree more often than anyone admits."""
+    if not form:
+        return []
+    n = len(form)
+    if n < 4:
+        return []
+    out = []
+    for rid, f in form.items():
+        rank = int(f.get("rank") or 0)
+        hot, cold = rank in (1, 2), rank >= n - 1
+        if not (hot or cold):
+            continue
+        nm = names.get(rid, f"Roster {rid}")
+        window = f.get("window_label") or f"{f.get('window', '?')} weeks"
+        mag = (1 - (rank - 1) / (n - 1)) if hot else (rank - 1) / (n - 1)
+        out.append({
+            "item_id": f"signal:form:{rid}", "category": "standings",
+            "headline": (f"{nm}: #{rank} scoring over the last {window}" if hot
+                         else f"{nm}: #{rank} of {n} over the last {window}"),
+            "what_changed": ("Scoring, not record; the two disagree more often "
+                             "than anyone admits." if hot
+                             else "Bottom of the league on points over the recent window."),
+            "before": None, "after": f"{f.get('avg')} per week",
+            "magnitude": _clamp01(mag), "magnitude_label": f"#{rank} of {n} on points",
+            "teams": [nm], "roster_ids": [rid],
+            "facts": [f"Average {f.get('avg')} over the last {window}."],
+            "evidence": [f"recent_form: rank {rank} of {n} over {f.get('window')} weeks"],
+            "sections": ["tracks", "power"],
+            "source": "signal", "kind": "form",
+            "direction": "hot" if hot else "trouble",
+        })
+    return out
+
+
+def cutline_item(outlook: dict | None, names: dict[int, str]) -> dict | None:
+    """The last playoff seed against the first team outside it, when the
+    outlook has odds at all. Too early is None, not a forecast."""
+    teams = (outlook or {}).get("teams") or {}
+    spots = int((outlook or {}).get("playoff_teams") or 0)
+    if not teams or not spots:
+        return None
+    rows = sorted(((int(rid), float(v.get("odds") or 0.0)) for rid, v in teams.items()),
+                  key=lambda kv: -kv[1])
+    if len(rows) <= spots:
+        return None
+    (in_rid, in_odds), (out_rid, out_odds) = rows[spots - 1], rows[spots]
+    in_nm, out_nm = names.get(in_rid, f"Roster {in_rid}"), names.get(out_rid, f"Roster {out_rid}")
+    gap = in_odds - out_odds
+    return {
+        "item_id": "signal:cutline", "category": "playoff",
+        "headline": f"{in_nm} vs {out_nm} for the last playoff spot",
+        "what_changed": (f"Seed {spots} and the first team outside it: "
+                         f"{in_odds:.0%} against {out_odds:.0%}."),
+        "before": None, "after": None,
+        # The closer the two, the bigger the story.
+        "magnitude": _clamp01(1.0 - gap), "magnitude_label": f"{gap:.0%} between them",
+        "consequence": 1.0, "consequence_label": "a playoff spot",
+        "teams": [in_nm, out_nm], "roster_ids": [in_rid, out_rid],
+        "facts": [f"Playoff odds {in_odds:.0%} against {out_odds:.0%}."],
+        "evidence": [f"playoff_outlook: stage {(outlook or {}).get('stage')}, "
+                     f"{spots} spots"],
+        "sections": ["lowdown", "tracks"],
+        "source": "signal", "kind": "cutline",
+    }
+
+
+def draft_items(analysis: dict | None, names: dict[int, str], *,
+                weeks_played: int) -> list[dict]:
+    """The boldest call and the best value in the draft, while the draft
+    is still the news. After the opening weeks it is furniture."""
+    from leaguepage.draft_value import classify_pick, headline_deviations
+    from leaguepage.front_page import OPENING_WEEKS
+
+    if not analysis or not analysis.get("picks") or weeks_played >= OPENING_WEEKS:
+        return []
+    league_size = int(analysis.get("total_teams") or 0) or 10
+    rid_by_slug = {t["team_slug"]: t["roster_id"] for t in (analysis.get("teams") or [])}
+    hd = headline_deviations(analysis["picks"], league_size)
+    out = []
+    for kind, picks in (("reach", hd.get("skill_reaches") or []),
+                        ("steal", hd.get("skill_steals") or [])):
+        if not picks:
+            continue
+        p = picks[0]
+        dv = classify_pick(p.get("delta"), league_size,
+                           off_board=bool(p.get("off_board"))) or {}
+        rid = rid_by_slug.get(p.get("team_slug"))
+        nm = names.get(rid, p.get("team_slug") or "a team") if rid is not None             else (p.get("team_slug") or "a team")
+        off = abs(int(round(p.get("delta") or 0)))
+        share = _clamp01(off / (4.0 * league_size))
+        reach = kind == "reach"
+        out.append({
+            "item_id": f"signal:draft:{kind}:{p.get('pick_no')}", "category": "draft",
+            "headline": f"{nm} took {p.get('name')}" if reach else f"{nm} got {p.get('name')}",
+            "what_changed": (f"{dv.get('label') or f'{off} picks early'} against the "
+                             "consensus board." if reach
+                             else f"{dv.get('label') or f'{off} picks late'}; the biggest "
+                                  "thing the room let fall."),
+            "before": f"consensus {p.get('adp')}", "after": f"pick {p.get('pick_no')}",
+            "magnitude": share, "magnitude_label": f"{off} picks off the consensus board",
+            "expectation": share,
+            "expectation_label": ("the largest departure from the market in this draft"
+                                  if reach else "the largest value the room left"),
+            "teams": [nm], "roster_ids": [rid] if rid is not None else [],
+            "facts": [f"Pick {p.get('pick_no')}, consensus {p.get('adp')}."],
+            "evidence": [f"draft pick {p.get('pick_no')}: delta {p.get('delta')}",
+                         f"adp: {analysis.get('adp_source')}"],
+            "sections": ["draft-capsules", "lowdown"],
+            "source": "signal", "kind": f"draft-{kind}",
+        })
+    return out

@@ -149,19 +149,49 @@ def signal_items(storage: Storage, league: League, season: str, week: int,
     because a missing reference board or NFL schedule must not empty the
     whole inbox -- the same posture the candidate stream already takes.
     """
-    from leaguepage.story_signals import availability_items, construction_items
+    from leaguepage.story_signals import (availability_items, construction_items,
+                                          cutline_item, draft_items, form_items)
 
+    out: list[dict] = []
     try:
         from leaguepage.team_analytics import positional_profile
 
         profile = positional_profile(storage, league)
         positions = (storage.get_league(league.league_id) or {}).get("roster_positions") or []
         superflex = any(p in ("SUPER_FLEX", "SUPERFLEX", "QB/RB/WR/TE") for p in positions)
-        out = construction_items(profile, names, superflex=superflex)
+        out += construction_items(profile, names, superflex=superflex)
         out += availability_items(storage, league, week, profile, names, season)[0]
-        return out
     except Exception:
-        return []
+        pass
+    # The three families the front page used to score for itself. Each
+    # fails alone, for the same reason as above.
+    try:
+        from leaguepage.team_analytics import recent_form
+
+        out += form_items(recent_form(storage, league, week), names)
+    except Exception:
+        pass
+    try:
+        from leaguepage.team_analytics import playoff_outlook
+
+        cut = cutline_item(playoff_outlook(storage, league, week), names)
+        if cut:
+            out.append(cut)
+    except Exception:
+        pass
+    try:
+        from leaguepage.adp import load_adp_for_league
+        from leaguepage.draft_analysis import analyze_league_draft
+        from leaguepage.matchup_analysis import weekly_scores
+
+        scores = weekly_scores(storage, league.league_id, week)
+        weeks_played = max((len(v) for v in scores.values()), default=0)
+        out += draft_items(analyze_league_draft(storage, league, managers={},
+                                                adp=load_adp_for_league(league)),
+                           names, weeks_played=weeks_played)
+    except Exception:
+        pass
+    return out
 
 
 # ------------------------------------------------------------- state capture
@@ -270,12 +300,16 @@ def _matters(item: dict) -> str:
 # ------------------------------------------------------------ change items
 
 def _item(item_id, category, headline, *, what_changed, before=None, after=None,
-          magnitude=0.0, teams=None, facts=None, evidence=None, **signals) -> dict:
+          magnitude=0.0, teams=None, roster_ids=None, facts=None, evidence=None,
+          **signals) -> dict:
     return {
         "item_id": item_id, "category": category, "headline": headline,
         "what_changed": what_changed, "before": before, "after": after,
         "magnitude": _clamp01(magnitude),
-        "teams": teams or [], "facts": facts or [], "evidence": evidence or [],
+        # Who it is about, as roster ids. `teams` is the display names for
+        # the row; this is the identity the public page links and rules on.
+        "teams": teams or [], "roster_ids": [int(r) for r in (roster_ids or [])],
+        "facts": facts or [], "evidence": evidence or [],
         "sections": CATEGORY_SECTIONS.get(category, ["lowdown"]),
         "source": "change",
         **signals,
@@ -327,7 +361,7 @@ def diff_snapshots(before: dict, after: dict, names: dict[int, str],
                 what_changed=f"{nm(win_rid)} was {ordinal(seed_w)} going in and won by {margin:g}",
                 before=f"{nm(win_rid)} {ordinal(seed_w)}, {nm(lose_rid)} {ordinal(seed_l)}",
                 after=f"{nm(win_rid)} {win_pts:g}, {nm(lose_rid)} {lose_pts:g}",
-                magnitude=_clamp01(gap / spread + 0.25), teams=[nm(win_rid), nm(lose_rid)],
+                magnitude=_clamp01(gap / spread + 0.25), teams=[nm(win_rid), nm(lose_rid)], roster_ids=[win_rid, lose_rid],
                 facts=[f"Week {wk}: {win_pts:g} to {lose_pts:g}."], evidence=ev,
                 # An upset is rare by construction -- that is what the word
                 # means -- and it matters more the higher the team that lost.
@@ -348,7 +382,7 @@ def diff_snapshots(before: dict, after: dict, names: dict[int, str],
                 what_changed=f"{margin:g}-point margin",
                 before=None, after=f"{win_pts:g} to {lose_pts:g}",
                 magnitude=margin / SCALES["margin_blowout"],
-                teams=[nm(win_rid), nm(lose_rid)],
+                teams=[nm(win_rid), nm(lose_rid)], roster_ids=[win_rid, lose_rid],
                 facts=[f"Week {wk} margin of {margin:g}."], evidence=ev,
                 rarity=_clamp01((margin - FLOORS["margin_blowout"]) / 40.0),
                 week=int(wk),
@@ -360,7 +394,7 @@ def diff_snapshots(before: dict, after: dict, names: dict[int, str],
                 what_changed=f"decided by {margin:g}",
                 before=None, after=f"{win_pts:g} to {lose_pts:g}",
                 magnitude=(FLOORS["margin_narrow"] - margin) / FLOORS["margin_narrow"],
-                teams=[nm(win_rid), nm(lose_rid)],
+                teams=[nm(win_rid), nm(lose_rid)], roster_ids=[win_rid, lose_rid],
                 facts=[f"Week {wk} margin of {margin:g}."], evidence=ev,
                 rarity=0.4, week=int(wk),
                 magnitude_label=f"{margin:g}-point margin"))
@@ -386,6 +420,7 @@ def diff_snapshots(before: dict, after: dict, names: dict[int, str],
             before=f"{b_val:g}", after=f"{a_val:g}",
             magnitude=_clamp01(delta / SCALES["score_extreme"]),
             teams=[nm(holder)] if holder else [],
+            roster_ids=[holder] if holder else [],
             facts=[f"Previous season {kind} was {b_val:g}."],
             rarity=0.8, rarity_label="a season record for this league",
             history=0.5, history_label="it goes in the Black Box",
@@ -408,7 +443,7 @@ def diff_snapshots(before: dict, after: dict, names: dict[int, str],
             f"{nm(rid_key)} moved {abs(moved)} places to {ordinal(now)}",
             what_changed=f"standings {ordinal(then)} to {ordinal(now)}",
             before=ordinal(then), after=ordinal(now),
-            magnitude=abs(moved) / spread, teams=[nm(rid_key)],
+            magnitude=abs(moved) / spread, teams=[nm(rid_key)], roster_ids=[rid_key],
             facts=[f"Record now {'-'.join(str(x) for x in (_get(after.get('records'), rid_key) or []))}."],
             consequence=_clamp01(abs(moved) / spread + (0.4 if now <= 3 or now >= n - 2 else 0)),
             magnitude_label=f"{abs(moved)} places"))
@@ -424,7 +459,7 @@ def diff_snapshots(before: dict, after: dict, names: dict[int, str],
                 what_changed=f"{label} changed hands",
                 before=nm(b_who), after=nm(a_who),
                 magnitude=0.8 if slot == 1 else 0.45,
-                teams=[nm(a_who), nm(b_who)],
+                teams=[nm(a_who), nm(b_who)], roster_ids=[a_who, b_who],
                 facts=[f"{nm(b_who)} held {label} at the last sync."],
                 consequence=0.9 if slot == 1 else 0.3,
                 rarity=0.5, magnitude_label=f"{label} changed hands"))
@@ -447,7 +482,7 @@ def diff_snapshots(before: dict, after: dict, names: dict[int, str],
                     f"change:playoff-{'clinch' if clinched else 'elim'}:{rid_key}",
                     "playoff", f"{nm(rid_key)} {word}",
                     what_changed=word, before=f"{then:.0%}", after=f"{now:.0%}",
-                    magnitude=1.0, teams=[nm(rid_key)],
+                    magnitude=1.0, teams=[nm(rid_key)], roster_ids=[rid_key],
                     facts=[f"Playoff probability {then:.0%} to {now:.0%}."],
                     consequence=1.0, rarity=0.9,
                     consequence_label="the season's shape is now settled for this team",
@@ -459,7 +494,7 @@ def diff_snapshots(before: dict, after: dict, names: dict[int, str],
                 what_changed=f"playoff probability {delta:+.0%}",
                 before=f"{then:.0%}", after=f"{now:.0%}",
                 magnitude=_clamp01(abs(delta) / SCALES["playoff_odds"]),
-                teams=[nm(rid_key)],
+                teams=[nm(rid_key)], roster_ids=[rid_key],
                 facts=[f"Moved {abs(delta):.0%} since the last reviewed sync."],
                 consequence=_clamp01(abs(delta) / 0.3),
                 magnitude_label=f"{abs(delta):.0%} probability"))
@@ -478,7 +513,7 @@ def diff_snapshots(before: dict, after: dict, names: dict[int, str],
                 f"{nm(rid_key)} {pos} room {direction}: #{then} to #{now}",
                 what_changed=f"{pos} room #{then} to #{now}",
                 before=f"#{then}", after=f"#{now}",
-                magnitude=abs(moved) / spread, teams=[nm(rid_key)],
+                magnitude=abs(moved) / spread, teams=[nm(rid_key)], roster_ids=[rid_key],
                 facts=[f"{pos} room moved {abs(moved)} places among {n} teams."],
                 consequence=0.35 if now >= n - 2 or now <= 2 else 0.15,
                 magnitude_label=f"{abs(moved)} places at {pos}"))
@@ -585,6 +620,7 @@ def transaction_items(storage: Storage, league: League, before: dict, after: dic
                 magnitude=_clamp01(max(share, 0.30 + 0.08 * len(set(adds))
                                        if is_trade else 0.0)),
                 teams=sorted(set(teams)),
+                roster_ids=sorted({int(r) for r in (t.get('adds') or {}).values()}),
                 facts=[f"Week {wk} {t.get('type')}"
                        + (f", {faab} of a {budget:g} budget ({share:.0%})." if faab else ".")],
                 evidence=[f"sleeper:transaction:{tid}"],
@@ -638,6 +674,13 @@ def receipt_items(storage: Storage, league: League, after: dict,
                     f"engine reads it as {takes_mod.STATUS_LABELS.get(rec_status, rec_status)}."]
                    + list(evidence_lines[:3])),
             evidence=[f"take:{t['take_id']}"],
+            roster_ids=[rid] if rid is not None else [],
+            # What the public page needs and the row does not: his words
+            # whole, where they were published, and whether the takes
+            # ledger already lets this claim be public at all.
+            quote=t.get("quote"), verbatim=bool(t.get("verbatim", True)),
+            href=t.get("href"),
+            public_receipt=takes_mod.public_receipt(t, names=names) is not None,
             receipt=0.95, receipt_label="a tracked claim now has evidence either way",
             history=0.4, magnitude_label="a claim the Commissioner made is testable"))
     return out
@@ -705,6 +748,7 @@ def build_inbox(storage: Storage, league: League, season: str,
         it["decision"] = d.get("decision") or None
         it["route"] = d.get("route")
         it["note"] = d.get("note")
+        it["featured"] = bool(d.get("featured"))
         it["why"] = significance.explain(it)
         it["anchor"] = anchor_for(league.slug, it["item_id"])
         it["matters"] = it.get("matters") or _matters(it)

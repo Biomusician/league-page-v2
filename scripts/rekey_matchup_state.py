@@ -99,7 +99,26 @@ def plan(storage: Storage) -> tuple[list[dict], list[dict]]:
         for k in INTENT:
             if merged.get(k) in (None, "") and row.get(k) not in (None, ""):
                 merged[k] = row[k]
+    for r in by_target.values():
+        # An angle id is `<slug>:<kind>`, minted under the slug the game had
+        # that day. The row owns one slug now, so the chosen angle is
+        # re-homed under it; left as it was, the Desk would find nothing
+        # selected on every game whose name had changed.
+        prefix, _, kind = (r.get("selected_angle_id") or "").partition(":")
+        if kind and prefix != r["slug"]:
+            r["selected_angle_id"] = f"{r['slug']}:{kind}"
     return list(by_target.values()), orphans
+
+
+def apply(storage: Storage, rows: list[dict]) -> None:
+    """Write the plan. Idempotent: a row already carried across keeps its
+    slug and takes the planned intent again."""
+    with storage.transaction():
+        for r in rows:
+            storage.set_matchup_state(
+                league_slug=r["league_slug"], season=r["season"], week=r["week"],
+                roster_ids=(r["roster_lo"], r["roster_hi"]), slug=r["slug"],
+                **{k: r[k] for k in INTENT if r.get(k) not in (None, "")})
 
 
 def main() -> int:
@@ -128,12 +147,7 @@ def main() -> int:
         if not args.apply:
             print("\ndry run; re-run with --apply to write")
             return 0
-        with s.transaction():
-            for r in rows:
-                s.set_matchup_state(
-                    league_slug=r["league_slug"], season=r["season"], week=r["week"],
-                    roster_ids=(r["roster_lo"], r["roster_hi"]), slug=r["slug"],
-                    **{k: r[k] for k in INTENT if r.get(k) not in (None, "")})
+        apply(s, rows)
         print(f"\nwrote {len(rows)} row(s); matchup_state_legacy kept")
     return 0
 

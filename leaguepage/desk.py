@@ -12,13 +12,14 @@ import json
 from pathlib import Path
 from urllib.parse import quote
 
-from fastapi import FastAPI, Form, Request
+from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
 from leaguepage.adp import load_adp_for_league
 from leaguepage import auth, editorial_store, prose, prose_store
-from leaguepage.config import DB_PATH, LEAGUES, TEMPLATES_DIR, get_league
+from leaguepage.config import DB_PATH, LEAGUES, TEMPLATES_DIR, get_league, week_of
+from leaguepage.matchup_interest import PROMINENCE_LEVELS
 from leaguepage.draft_analysis import analyze_league_draft
 from leaguepage.draft_awards import draft_award_nominations
 from leaguepage.draft_stories import draft_story_candidates
@@ -40,8 +41,7 @@ from leaguepage.weekly_signals import weekly_story_candidates
 _previous_ranking_label = previous_ranking_label
 
 
-def _week_of(issue_key: str) -> int | None:
-    return int(issue_key.removeprefix("week-")) if issue_key.startswith("week-") else None
+_week_of = week_of      # the one parser of an issue key, under its local name
 
 
 def _inbox_open_count(s: Storage, league, season: str) -> int:
@@ -266,6 +266,35 @@ def create_app(db_path: Path | str = DB_PATH) -> FastAPI:
             return await call_next(request)
 
     app.add_middleware(RequireCommissioner)
+
+    from leaguepage import request_memo
+
+    class MemoiseReads:
+        """One request, one computation.
+
+        The Issue Room computed the same week eighteen times and read
+        eight thousand player rows per page, because every helper opens
+        its own Storage and computes what it needs. Inside a GET the
+        decorated reads compute once per distinct argument. A write never
+        opens a scope: a POST that changes intent and then reads it back
+        must see its own write. Pure ASGI, so it costs the request nothing
+        but a context variable.
+        """
+
+        def __init__(self, app):
+            self.app = app
+
+        async def __call__(self, scope, receive, send):
+            if scope["type"] != "http" or scope.get("method") != "GET":
+                await self.app(scope, receive, send)
+                return
+            token = request_memo.begin()
+            try:
+                await self.app(scope, receive, send)
+            finally:
+                request_memo.end(token)
+
+    app.add_middleware(MemoiseReads)
 
     PENDING_COOKIE = "lp_pending"
 
@@ -618,18 +647,27 @@ def create_app(db_path: Path | str = DB_PATH) -> FastAPI:
         request: Request, league_slug: str, season: str,
         item_id: str = Form(...), decision: str = Form(...),
         route: str = Form(""), issue_key: str = Form(...), note: str = Form(""),
+        featured: str = Form(""),
     ):
         """Add to Issue / Ignore This Week / Save for Later, plus Reopen.
 
         These are the three values story_decisions has always carried, so an
         inbox decision is the same decision the issue builder and the briefs
         already read. An empty decision clears the row: triage with no undo
-        makes a misclick permanent."""
+        makes a misclick permanent.
+
+        `featured` is the one explicit front-page intent there is: it rides
+        on an include and nothing else, and a matchup story cannot carry it
+        because the game is on the board already."""
+        if featured and item_id.startswith("story:matchup:"):
+            raise HTTPException(
+                400, "a matchup is on the front-page board already; feature something else")
         with _editorial().action(actor=auth.actor_of(request)) as act:
             act.state.set_story_decision(
                 league=league_slug, season=season, workflow=issue_key,
                 candidate_id=item_id, decision=decision,
-                route=route.strip() or None, note=note.strip() or None)
+                route=route.strip() or None, note=note.strip() or None,
+                featured=(decision == "include" and bool(featured)))
         # Land back on the row just decided, not at the top of a nine-screen
         # board. The Draft Review's identical handler has always redirected
         # to an anchor (see decide_story below) and has 22 decisions in it;
@@ -890,7 +928,7 @@ def create_app(db_path: Path | str = DB_PATH) -> FastAPI:
         request: Request, league_slug: str, season: str, week: int, slug: str,
         prominence: str = Form(...),
     ):
-        override = prominence if prominence in ("FEATURE", "MAJOR", "STANDARD", "CAPSULE") else None
+        override = prominence if prominence in PROMINENCE_LEVELS else None
         _league, computed = _week_board(league_slug, week)
         pair = _pair_of(computed, slug)
         if pair is None:

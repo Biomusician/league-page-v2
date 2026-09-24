@@ -160,8 +160,11 @@ def test_personalisation_does_not_displace_the_commissioner(built):
     mine = home.find('class="module myteam"')
     board = home.find('class="module board"')
     assert 0 < hero < board < mine
-    # and the machine briefing stays below both
-    assert mine < home.find('class="module brief"')
+    # and the machine briefing stays below both. The front page runs a
+    # briefing only when the one ranking has a lead for it; a quiet fixture
+    # week has none, and then there is nothing to be displaced by.
+    brief = home.find('class="module brief"')
+    assert brief == -1 or mine < brief
 
 
 def test_every_team_is_still_reachable_without_choosing(built):
