@@ -19,6 +19,31 @@ Record {{ team.record }} · standings #{{ team.standing }} · PF {{ team.pf }}
 {%- endif -%}
 {% if team.co_managed %} · co-managed command structure{% endif %}</p>
 
+{#  LAST WEEK. Twenty-two team pages and one of them named a game result:
+    this page answered "how am I doing" three times -- position, playoff
+    outlook, form -- and "what happened" never, which is the question a
+    manager actually arrives with. Above the briefing, because a fact about
+    a finished game outranks a machine-written outlook; below the team's own
+    name, which is the page. #}
+{% if team.last_week %}{% set lw = team.last_week %}
+<section class="module lastweek" aria-labelledby="lw-h">
+  <h2 class="section-label" id="lw-h">Week {{ "%02d"|format(lw.week) }}</h2>
+  <p class="lwline">
+    <span class="lwres {{ 'w' if lw.result == 'W' else 'l' if lw.result == 'L' else 't' }}">{{
+      "Won" if lw.result == "W" else "Lost" if lw.result == "L" else "Tied" }}</span>
+    <b class="lwscore">{{ lw.score }}</b>
+    <span class="lwopp">vs
+      {%- if lw.opponent_slug %} <a href="{{ lroot }}team/{{ lw.opponent_slug }}/index.html">{{ lw.opponent }}</a>
+      {%- else %} {{ lw.opponent }}{% endif %}</span>
+    {% if lw.margin %}<span class="meta">by {{ lw.margin }}</span>{% endif %}
+  </p>
+  {% if lw.context %}<p class="meta">{{ lw.context|join(" · ") }}.</p>{% endif %}
+  {#  The one line Sleeper does not put in front of you: the difference
+      between being beaten and beating yourself. #}
+  {% if lw.bench %}<p class="lwbench">{{ lw.bench }}.</p>{% endif %}
+</section>
+{% endif %}
+
 {% set b = team.briefing %}
 {% if b %}
 <section class="module" aria-labelledby="brief-h">
@@ -184,22 +209,17 @@ Record {{ team.record }} · standings #{{ team.standing }} · PF {{ team.pf }}
     </ul>
   </div>
   {% endif %}
-  <div class="tablewrap" tabindex="0" role="region" aria-label="Draft recap">
-  <table data-sortable>
-    <tr><th scope="col" data-sort-type="number">Rd</th>
-        <th scope="col" data-sort-type="number">Pick</th>
-        <th scope="col">Player</th><th scope="col">Pos</th>
-        <th scope="col" data-sort-type="number">Ref</th>
-        <th scope="col" data-sort-type="number">Draft Value</th></tr>
-    {% for p in team.draft_recap.picks %}
-    <tr><td>{{ p.round }}</td><td>{{ p.pick_no }}</td><td class="wrap">{{ p.name }}</td>
-        <td>{{ p.position }}</td>
-        <td>{{ p.adp if p.adp is not none else "—" }}</td>
-        <td data-sort-value="{{ p.dv.sort_value if p.dv else '' }}">{{ dv(p.dv) }}</td></tr>
-    {% endfor %}
-  </table>
-  </div>
-  <p class="meta">One full round here is {{ team.league_size }} picks.
+  {#  The full pick table lives on the draft page, under this team's own
+      anchor, in the same six columns and sortable. Reproducing it here was
+      35% of every team page's content and the page's only horizontal
+      scroll at 375px: about 557px of table in 342px of room. The reach,
+      the steal, what is still here and who was called out on the night are
+      the parts a reader wants on a team page; the other fifteen rows are
+      reference, and reference belongs where it already was. #}
+  <p class="meta">All {{ team.draft_recap.picks|length }} picks, sortable, with
+  the reference rank beside each one:
+  <a href="{{ lroot }}draft/index.html#team-{{ team.draft_recap.draft_slug }}">{{ team.name }} on the draft board &rarr;</a>
+  <br>One full round here is {{ team.league_size }} picks.
   <a href="{{ lroot }}draft/index.html#how">How this is measured &rarr;</a></p>
 </section>
 {% endif %}

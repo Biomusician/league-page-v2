@@ -234,8 +234,6 @@ CLAIMS: dict[str, Claim] = {
                                    "repetition log, and a log entry for an "
                                    "approval that did not happen would "
                                    "suppress a joke he never told"),
-    "story_decide": C((), ("story_decisions",), owner="store",
-                      why="story routing"),
     "decide_story": C((), ("story_decisions",), owner="store",
                       why="draft-review copy"),
     "award_decide": C((), ("award_decisions",), owner="store",
@@ -480,7 +478,7 @@ def test_no_authoring_route_is_safe_for_hosted_execution_yet():
                     "the cutover")
     # Pinned so a route cannot quietly flip to safe without someone
     # re-reading this file.
-    assert len(unsafe) == 37, sorted(unsafe)
+    assert len(unsafe) == 36, sorted(unsafe)
 
 
 def test_the_store_owned_routes_are_exactly_the_ones_proved_to_be():
@@ -833,8 +831,8 @@ def test_the_cutover_gate_names_its_blockers(store_free=None):
     exposed = {n: c for n, c in CLAIMS.items()
                if c.kind == "authoring" and c.hosted_exposed}
     blockers = sorted(n for n, c in exposed.items() if not c.safe)
-    assert len(exposed) == 37, len(exposed)
-    assert len(blockers) == 37, (
+    assert len(exposed) == 36, len(exposed)
+    assert len(blockers) == 36, (
         f"{len(exposed) - len(blockers)} route(s) now claim hosted safety; "
         f"re-read them and move the gate deliberately")
 
@@ -849,5 +847,5 @@ def test_the_prose_routes_are_the_ones_a_cloud_transaction_can_own():
     prose = {n for n, c in authoring.items() if c.cloud}
     sqlite_only = {n for n, c in authoring.items() if not c.cloud}
     assert len(prose) == 10, sorted(prose)
-    assert len(sqlite_only) == 27, len(sqlite_only)
+    assert len(sqlite_only) == 26, len(sqlite_only)
     assert prose | sqlite_only == set(authoring)

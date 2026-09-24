@@ -139,15 +139,23 @@ def research_rows(league: League, season: str, week: int | None, *,
 
     if not week:
         return []
+    # Called by name rather than through a module picked at runtime. The
+    # hosted-safety audit walks these call sites statically to prove what a
+    # route can write, and `mod.load(...)` is a target it cannot resolve --
+    # which is the correct complaint: a dynamic dispatch hides the answer.
     out = []
-    for mod, applies in ((fantasy_bot, league.slug), (dfs_lab, "both leagues")):
+    loaders = (
+        (fantasy_bot.SOURCE_KEY, fantasy_bot.SOURCE_NAME, league.slug,
+         lambda: fantasy_bot.load(league, season, week, storage=storage)),
+        (dfs_lab.SOURCE_KEY, dfs_lab.SOURCE_NAME, "both leagues",
+         lambda: dfs_lab.load(season, week)),
+    )
+    for key, name, applies, loader in loaders:
         try:
-            state = (mod.load(league, season, week, storage=storage)
-                     if mod is fantasy_bot else mod.load(season, week))
+            state = loader()
         except Exception as exc:
-            out.append(_row(getattr(mod, "SOURCE_KEY", "?"),
-                            getattr(mod, "SOURCE_NAME", "?"), ERROR, None,
-                            applies, "", "Check the import", detail=str(exc)[:120]))
+            out.append(_row(key, name, ERROR, None, applies, "",
+                            "Check the import", detail=str(exc)[:120]))
             continue
         snap = getattr(state, "snapshot", None)
         path = getattr(snap, "path", None)

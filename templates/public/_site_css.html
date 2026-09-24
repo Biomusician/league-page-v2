@@ -288,6 +288,16 @@
                   overflow:hidden; font-size:.88rem; line-height:1.4;
                   margin:.2rem 0 0; font-weight:400; }
   .game .tags { display:block; margin:.15rem 0 0; }
+  /* LAST WEEK. The result reads before the score and the score before
+     the opponent, because "did I win" is the question and the rest is
+     detail. The word always carries the meaning; the colour is a bonus. */
+  .lastweek { margin-top:1.2rem; }
+  .lwline { display:flex; gap:.5rem; align-items:baseline; flex-wrap:wrap;
+            margin:.3rem 0 .2rem; font-size:1.05rem; }
+  .lwres { font-weight:700; letter-spacing:.06em; text-transform:uppercase;
+           font-size:.8rem; padding:.16rem .5rem; border-radius:3px; }
+  .lwscore { font-variant-numeric:tabular-nums; font-size:1.15rem; }
+  .lwbench { margin:.3rem 0 0; font-size:.92rem; }
   .game .more { font-size:.78rem; font-variant:small-caps; letter-spacing:.08em;
                 margin-top:.2rem; }
   /* Week 1 has no leaders and no table, so the pair has one child and
@@ -343,6 +353,10 @@
   .game.feature { border:2px solid #f0d848; }
   .game .line { color:#c9c6e0; }
   .game .thesis { color:#ded9ef; }
+  .lwres.w { background:#1f3a1f; color:#c8e6c8; }
+  .lwres.l { background:#3a2020; color:#e8c8c8; }
+  .lwres.t { background:#2a2a45; color:#d5d1e6; }
+  .lwbench { color:#c9c6e0; }
   .leaderboard li { background:#1d1c3d; border:1px solid #f0d848; }
   .lead-value { color:#f0d848; }
   .freshbar { color:#a9a6c8; border-bottom:1px solid #33325f; }
@@ -356,6 +370,10 @@
   .game.feature { border:2px solid #f0c419; }
   .game .line { color:#c3ccd6; }
   .game .thesis { color:#d6dde5; }
+  .lwres.w { background:#16301c; color:#bfe3c6; }
+  .lwres.l { background:#331c1c; color:#e6c4c4; }
+  .lwres.t { background:#1e242c; color:#ccd5de; }
+  .lwbench { color:#c3ccd6; }
   .leaderboard li { background:#13161c; border:1px solid #f0c419; }
   .lead-value { color:#f0c419; }
   .freshbar { color:#a3adba; border-bottom:1px solid #2a2f38; }

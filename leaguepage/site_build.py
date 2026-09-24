@@ -31,8 +31,8 @@ from leaguepage.config import (DIST_DIR, LEAGUES, PUBLISHED_DIR, SITE_URL, STATI
                                TEMPLATES_DIR, League)
 from leaguepage.privacy import (ALWAYS_FORBIDDEN, MIN_HANDLE_LEN, PRIVATE_PATTERNS,
                                 handle_re, published_matcher)
-from leaguepage import (archive as _archive, matchup_identity, prose,
-                       provenance, publish)
+from leaguepage import (archive as _archive, last_week, matchup_identity,
+                       prose, provenance, publish)
 from leaguepage.draft_value import SKILL_POSITIONS
 from leaguepage.editorial import load_coalitions
 from leaguepage.matchup_analysis import (COMPLETE, IN_PROGRESS, all_play, analyze_week,
@@ -867,6 +867,12 @@ def build_league(
                 for _p in _h[:1]:
                     _labels[_p["name"]] = _lab
             recap_by_rid[t["roster_id"]] = {
+                # The draft page anchors each team on the draft analysis's
+                # own slug, which is not the site's team-page slug. Two
+                # different slugs, on purpose and already documented where
+                # the draft page builds them; carrying the right one here is
+                # what keeps the team page's link off a 404.
+                "draft_slug": t["team_slug"],
                 "aging": aging_summary(_aged) if _aged else None,
                 # Never a re-grade: REACH and STEAL are the market call made
                 # on the night and stay exactly as they were. This says only
@@ -997,6 +1003,16 @@ def build_league(
     # Tracked takes first, archive-derived receipts after; receipts_for_team
     # applies that order and caps the list.
     from leaguepage.receipts import receipts_for_team
+
+    # What happened in the game that just finished. One of twenty-two team
+    # pages named a result before this: the page answered "how am I doing"
+    # three times and "what happened" never, which is the question a manager
+    # arrives with. Gated on a COMPLETE week, so a half-played Sunday is
+    # never presented as one.
+    last_week_by_rid = last_week.build(
+        storage, league, week,
+        {rid: (v["name"] or f"Roster {rid}") for rid, v in names.items()},
+        slugs, slots=lineup_slots(storage.get_league(league.league_id) or {}))
 
     team_receipts_by_rid = {
         rid: receipts_for_team(storage, league, season, week, snaps, names, rid)
@@ -1173,6 +1189,7 @@ def build_league(
                      "playoff": playoff_line,
                      "key_moves": moves_ctx,
                      "draft_recap": recap_by_rid.get(rid),
+                     "last_week": last_week_by_rid.get(rid),
                      "league_size": league_size,
                      "briefing": briefing,
                      "sections": section_order(front_state),

@@ -63,7 +63,9 @@ MOVED = (
     "matchup_angle", "matchup_prominence", "matchup_revision",
     "matchup_status_change",
     # what he decided, and about whom
-    "story_decide", "decide_story", "inbox_decide", "award_decide",
+    # `story_decide` was the Story Board, deleted: it wrote the same
+    # three values to the same table as `inbox_decide`.
+    "decide_story", "inbox_decide", "award_decide",
     "decide_award", "false_assumption_decide",
     # the ledger, the names, the queue and the baseline
     "track_take", "add_take", "take_action", "resolve_take",
