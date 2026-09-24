@@ -71,6 +71,13 @@ def horizon_of(item: dict, ctx: dict | None = None) -> tuple[str, str | None]:
     `ctx` carries `current_week` and `covered_weeks`, the set of weeks whose
     issue has published. An item with no week of its own is about the state
     of the league right now, which is always current.
+
+    That last sentence is a contract on the producers, not a convenience:
+    an item omits its week only when it describes the league as it stands
+    (a standings position, a roster built lopsided, an open take), never
+    because nobody passed one. `weekly_signals._cand` had no `week`
+    parameter at all, and 22 of 47 live items were closed-week events
+    scoring as this morning's news.
     """
     ctx = ctx or {}
     wk = item.get("week")
@@ -184,18 +191,17 @@ def score_item(item: dict, ctx: dict | None = None, weights: dict = WEIGHTS) -> 
             round(weights["triviality"] * share)))
 
     if horizon == HISTORICAL:
-        # Taken off the score the item WOULD have shown, not off its raw
-        # positive subtotal. Scoring the subtotal made the demotion depend
-        # on headroom the reader cannot see: two items both displaying 100
-        # landed 22 points apart once covered, and the one that landed
-        # higher was the one with the bigger hidden total.
+        # A share of the score the item WOULD have shown, and the
+        # component is sized against the RAW total so the sum lands on
+        # exactly that. Both halves matter. Taking the share off the
+        # positive subtotal made the demotion depend on headroom the
+        # reader cannot see, and sizing the component against the
+        # clamped figure let an item whose raw total ran past 100 keep
+        # the overshoot: two items both displaying 100 landed 22 points
+        # apart once covered, the higher one being the one with the
+        # bigger hidden total.
         raw = sum(c["points"] for c in comps)
-        would_show = max(0, min(100, raw))
-        kept = round((1 - COVERED_SHARE) * would_show)
-        # Taken against the RAW total so the component lands the score on
-        # `kept` exactly. Against the clamped figure, an item whose raw
-        # total ran past 100 kept the overshoot and fell by 25% where a
-        # modest one fell by 60%.
+        kept = round((1 - COVERED_SHARE) * max(0, min(100, raw)))
         comps.append(_component(f"already covered: {why}", kept - raw))
 
     score = max(0, min(100, sum(c["points"] for c in comps)))
