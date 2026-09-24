@@ -166,11 +166,22 @@ warnings (projection missing, player not found, co-manager metadata incomplete,
 H2H unavailable, unusual roster state). "You should never discover data problems
 by finding nonsense in a generated paragraph."
 
-### 15. Story Board — `.../stories`
+### 15. Change Inbox — `/commissioner/inbox`
 
-Editorial triage: columns High Value / Possible / Saved / Rejected. Each card:
-story score, tags, evidence bullets, actions (Feature / Include / Ignore / Add
-Commissioner Note).
+Editorial triage, and the only place a story decision is made. One ranked
+queue per league, grouped by what it wants from him: Needs attention (lead
+or strong, this week, undecided), This week, Context, Handled. Every group
+renders; the lower three arrive collapsed, because an item he cannot see is
+one he cannot choose. Each row carries its significance score with the
+components that produced it, the before/after where the item came from a
+snapshot diff, and the actions Add to Issue / Save for Later / Ignore This
+Week, each writing `story_decisions`.
+
+This replaced the Story Board (`.../stories`), which was deleted: it wrote
+the same three values to the same table through the same transaction,
+offered the same routes, and showed a subset of the same items. The draft
+review page has a Story Board of its own, which is a different screen and
+is still live.
 
 ### 16–17. Matchup Lab — `.../matchups`
 
@@ -321,7 +332,7 @@ prep, edit issue, publish, league configuration.
 
 ### 37. Weekly Commissioner Workflow (target)
 
-1. Open Desk (data already assembled) → 2. Resolve warnings → 3. Story Board →
+1. Open Desk (data already assembled) → 2. Resolve warnings → 3. Change Inbox →
 4. Matchup Lab (review angle → generate → edit → approve; the largest time
 savings) → 5. Awards → 6. Lowdown Prep → 7. Issue Builder → 8. Preview →
 9. Publish.

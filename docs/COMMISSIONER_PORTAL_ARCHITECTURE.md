@@ -529,7 +529,7 @@ method**, so a route calling three Storage methods is three
 transactions. On one machine the next request repairs the difference.
 Once the two halves of a click live in two databases, nothing does.
 
-#### Authoring — the weekly loop (35 routes)
+#### Authoring — the weekly loop (34 routes)
 
 | route / action | cloud writes | local authoritative writes | transaction owner | safe hosted |
 | --- | --- | --- | --- | --- |
@@ -564,7 +564,6 @@ Once the two halves of a click live in two databases, nothing does.
 | `save_power`<br><sub>/commissioner/{lg}/{yr}/draft-review/power</sub> | — | `power_rankings` | none | NO |
 | `set_team_names`<br><sub>/commissioner/{lg}/{yr}/team-names</sub> | — | `team_names` | none | NO |
 | `set_theme`<br><sub>/commissioner/{lg}/{yr}/issue/{issue}/theme</sub> | — | `issues` | none | NO |
-| `story_decide`<br><sub>/commissioner/{lg}/{yr}/issue/{issue}/stories</sub> | — | `story_decisions` | none | NO |
 | `take_action`<br><sub>/commissioner/{lg}/{yr}/take/{take_id}</sub> | — | `takes` | none | NO |
 | `track_take`<br><sub>/commissioner/{lg}/{yr}/issue/{issue}/edit/take</sub> | — | `takes` | none | NO |
 | `use_sleeper_name`<br><sub>/commissioner/{lg}/{yr}/issue/{issue}/edit/use-sleeper-name</sub> | — | `team_names` | none | NO |

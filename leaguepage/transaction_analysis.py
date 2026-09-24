@@ -579,7 +579,7 @@ def describe_move(row: dict) -> str:
 
 
 def story_candidate_id(row: dict) -> str:
-    """The Story Board id a move is decided under.
+    """The candidate id a move is decided under.
 
     One definition, used both when the candidate is offered to the
     Commissioner and when his decision is read back against the synced
@@ -593,7 +593,7 @@ def story_candidate_id(row: dict) -> str:
 
 def transaction_story_candidates(storage: Storage, league: League,
                                  through_week: int) -> list[dict]:
-    """Story Board candidates from meaningful move analysis."""
+    """Story candidates from meaningful move analysis."""
     cands = []
     for row in analyze_transactions(storage, league, through_week):
         if not row.get("significant"):

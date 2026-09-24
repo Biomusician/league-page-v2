@@ -43,6 +43,19 @@ def _week_of(issue_key: str) -> int | None:
     return int(issue_key.removeprefix("week-")) if issue_key.startswith("week-") else None
 
 
+def _inbox_open_count(s: Storage, league, season: str) -> int:
+    """Undecided rows on the Change Inbox, or 0 when it cannot be built.
+
+    A stage caption is not worth taking the issue workspace down for.
+    """
+    from leaguepage.change_inbox import build_inbox
+
+    try:
+        return int(build_inbox(s, league, season)["open_count"])
+    except Exception:                                    # noqa: BLE001
+        return 0
+
+
 def candidates_for(s: Storage, league, season: str, issue_key: str) -> list[dict]:
     """Story candidates for an issue (weekly or draft). Module-level so the
     sync job can refresh research with exactly the Build button's logic."""
@@ -930,6 +943,7 @@ def create_app(db_path: Path | str = DB_PATH) -> FastAPI:
             modules = module_states(s, league, season, issue_key, week=week)
             issue_row = s.get_issue(league_slug, season, issue_key)
             resolved = resolve_public_names(s, league)
+            inbox_open = _inbox_open_count(s, league, season)
             try:
                 assembled = assemble_issue(s, league, season, issue_key, week=week)
                 warnings = assembled["warnings"]
@@ -953,8 +967,15 @@ def create_app(db_path: Path | str = DB_PATH) -> FastAPI:
             # live data its only exclusive rows were the four the Inbox
             # deliberately drops because the snapshot diff covers them
             # better. Triage has one surface now.
-            ("STORIES", f"{len(candidates)} candidates, "
-                        f"{sum(1 for d in decisions.values() if d['decision'] == 'include')} selected",
+            # Counted from the board this links to, not from the
+            # candidate list. The stage kept rendering the length of
+            # `candidates` after the link moved to the Inbox, so it
+            # described a page nobody could open: 16 against 18 rendered
+            # rows on Disco, 31 against 40 on The Surfeit. The "selected"
+            # half read from story_decisions and tracked correctly, which
+            # made one number right and the one beside it wrong.
+            ("STORIES", f"{inbox_open} open in the inbox, "
+                        f"{sum(1 for d in decisions.values() if d['decision'] == 'include')} included",
              f"/commissioner/inbox?league={league_slug}"),
             ("MATCHUPS", (ctp["detail"] if ctp and week is not None else "n/a"),
              f"/commissioner/{league_slug}/{season}/week/{week}/matchups" if week else None),

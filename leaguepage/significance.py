@@ -74,14 +74,28 @@ def horizon_of(item: dict, ctx: dict | None = None) -> tuple[str, str | None]:
     """
     ctx = ctx or {}
     wk = item.get("week")
-    current = ctx.get("current_week")
-    if wk is None or current is None or int(wk) >= int(current):
+    if wk is None:
         return CURRENT, None
     live = item.get("live_consequence")
     if live:
         return CURRENT, str(live)
+    # Publication closes the week, and it is asked FIRST. This used to sit
+    # behind `wk >= current_week`, which meant a week could only close when
+    # Sleeper rolled the NFL week over and a sync recorded it -- age decay
+    # with extra steps, which is exactly what this module says it is not.
+    # Live consequence: both leagues had shipped their week-2 issue while
+    # current_week was still 2, and both inboxes still led with week-2
+    # results under "Needs attention".
+    #
+    # It also means a missing or lagging `current_week` no longer switches
+    # the model off. `build_inbox` falls back to 1 when no sync has run,
+    # and under the old order that made every week of the season current
+    # however many issues were on disk.
     if int(wk) in {int(w) for w in (ctx.get("covered_weeks") or ())}:
         return HISTORICAL, f"the week {int(wk)} issue has already published"
+    current = ctx.get("current_week")
+    if current is None or int(wk) >= int(current):
+        return CURRENT, None
     return RECENT, None
 
 BANDS = ((80, "Lead story"), (60, "Strong"), (40, "Worth a line"), (0, "Minor"))
@@ -170,9 +184,19 @@ def score_item(item: dict, ctx: dict | None = None, weights: dict = WEIGHTS) -> 
             round(weights["triviality"] * share)))
 
     if horizon == HISTORICAL:
-        positive = sum(c["points"] for c in comps if c["points"] > 0)
-        comps.append(_component(f"already covered: {why}",
-                                -round(COVERED_SHARE * positive)))
+        # Taken off the score the item WOULD have shown, not off its raw
+        # positive subtotal. Scoring the subtotal made the demotion depend
+        # on headroom the reader cannot see: two items both displaying 100
+        # landed 22 points apart once covered, and the one that landed
+        # higher was the one with the bigger hidden total.
+        raw = sum(c["points"] for c in comps)
+        would_show = max(0, min(100, raw))
+        kept = round((1 - COVERED_SHARE) * would_show)
+        # Taken against the RAW total so the component lands the score on
+        # `kept` exactly. Against the clamped figure, an item whose raw
+        # total ran past 100 kept the overshoot and fell by 25% where a
+        # modest one fell by 60%.
+        comps.append(_component(f"already covered: {why}", kept - raw))
 
     score = max(0, min(100, sum(c["points"] for c in comps)))
     return {"score": score, "band": band_for(score), "components": comps,

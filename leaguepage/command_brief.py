@@ -41,12 +41,17 @@ from leaguepage.storage import Storage
 
 TOP_STORIES = 5
 MATCHUPS_TO_WATCH = 4
+# How much of the ranked stream any surface reads. One number: this was
+# 60 here, 200 in the Desk and the default 40 in Mission Control, so on
+# a 42-item league the home page counted 40 of them and the brief all 42.
+STREAM_LIMIT = 200
 # Matchup interest starts from a baseline both axes hand out for free
 # (competitive 25, story 10). Only what sits above it says anything.
 INTEREST_BASELINE = 35
 # A reference-rank snapshot older than this is stale enough to say so.
-REFERENCE_STALE_DAYS = 21
-OUT_STATUSES = {"IR", "Out", "Doubtful", "PUP", "Sus", "NA"}
+# Imported, not restated: this was a second copy of source_health's number
+# and the two could have drifted apart on the same screen.
+from leaguepage.source_health import REFERENCE_STALE_DAYS
 # A kicker or defense room is not a construction story on either side of
 # the ledger: the same calibration that keeps K/DST out of the draft
 # page's headline reaches. Ranking teams by their punter would be a story
@@ -55,8 +60,6 @@ SPECIAL_TEAMS = {"K", "DEF", "DST"}
 # No more than this many stories of one kind in the top list. Five rosters
 # built lopsided is one story, not five.
 PER_KIND_CAP = 2
-# Questionable tags are preseason wallpaper; four on top rooms is plenty.
-QUESTIONABLE_CAP = 4
 
 
 def _clip(text: str, limit: int) -> str:
@@ -105,10 +108,15 @@ def _stories_from_stream(storage: Storage, league: League, season: str,
     """
     from leaguepage.change_inbox import build_inbox
 
-    try:
-        inbox = build_inbox(storage, league, season, limit=60)
-    except Exception:
-        return []
+    # Raised, not swallowed. Consolidating onto one stream made this a
+    # single point of failure, and returning [] made a crash look
+    # exactly like a quiet week -- worse, it made the brief and PREP.md
+    # say "nothing above the noise floor this week", which instructs the
+    # authoring session to write that the week was quiet. A page that
+    # publishes a failure as an editorial verdict is the one thing this
+    # pipeline is not allowed to do. The caller decides what to show;
+    # it can no longer decide by accident.
+    inbox = build_inbox(storage, league, season, limit=STREAM_LIMIT)
     out = []
     for it in inbox.get("items") or []:
         if it.get("decision") in ("ignore",):
@@ -124,6 +132,8 @@ def _stories_from_stream(storage: Storage, league: League, season: str,
             "kind": _kind_of(it),
             "selected": it.get("decision") == "include",
             "horizon": sig.get("horizon"),
+            "band": sig.get("band"),
+            "week": it.get("week"),
             "item_id": it.get("item_id"),
         })
     return out
@@ -230,7 +240,7 @@ def brief_data(storage: Storage, league: League, season: str, issue_key: str,
             candidates = []
 
     # --- market: what the flagging layer noticed, plus what he selected on
-    #     the Story Board himself (joined on the candidate id, never the
+    #     the Change Inbox himself (joined on the candidate id, never the
     #     headline). His selection is a signal even when no flag fired.
     try:
         reviewed = force_flow.review(storage, league, season, week or 0, names=names) if week else []
@@ -248,7 +258,7 @@ def brief_data(storage: Storage, league: League, season: str, issue_key: str,
                     "line": describe_move(row),
                     "teams": [names.get(r, f"Roster {r}") for r in row.get("rids", [])],
                     "faab": row.get("faab"), "faab_share": row.get("faab_share"),
-                    "flags": [{"flag": "selected", "label": "On the Story Board",
+                    "flags": [{"flag": "selected", "label": "Included from the Change Inbox",
                                "inferred": False, "why": "The Commissioner selected it.",
                                "evidence": [(row.get("rationale") or {}).get("text") or ""]}],
                     "note": None, "selected": True})
@@ -272,8 +282,16 @@ def brief_data(storage: Storage, league: League, season: str, issue_key: str,
     _watch = story_signals.availability_items(storage, league, week, profile,
                                               names, season)[1]
     watch = _watch
-    stories = _stories_from_stream(storage, league, season, week)
-    # Matchups he already put on the Story Board carry his selection as a
+    try:
+        stories, stream_error = _stories_from_stream(storage, league, season,
+                                                    week), None
+    except Exception as exc:                                # noqa: BLE001
+        # Caught here, where there is somewhere to put it. An empty list
+        # and a failure are different facts and the brief now says which
+        # one it is holding.
+        stories = []
+        stream_error = f"{type(exc).__name__}: {exc}"[:200]
+    # Matchups he already included from the Inbox carry his selection as a
     # signal; the join is the candidate's roster ids, never its headline.
     slug_to_rid = {}
     if computed:
@@ -316,15 +334,32 @@ def brief_data(storage: Storage, league: League, season: str, issue_key: str,
                              "issue": r.get("issue_label")})
     except Exception:
         pass
-    stories.sort(key=lambda s: (-s["score"], s["headline"]))
-    top, per_kind = [], {}
+    # No re-sort. `significance.rank` already ordered this and documents
+    # its tiebreak as (-score, category, item_id) so the order is stable
+    # and testable; sorting again on (-score, headline) quietly replaced
+    # that with an alphabetical one, and the per-kind cap then turned a
+    # tie-order difference into a different set of stories. The page
+    # that says in bold that it does not rank was deciding the order
+    # that reaches PREP.md.
+    top, per_kind, capped = [], {}, []
     for st in stories:
         if per_kind.get(st["kind"], 0) >= PER_KIND_CAP:
+            # Named, not vanished. Two surfaces disagreeing about what the
+            # week is about is the thing this pipeline set out to stop, and
+            # a cap nobody is told about is the same disagreement moved to
+            # a different place: an undecided Strong item sat at rank 3 of
+            # the Inbox and was simply not in the document the authoring
+            # session reads.
+            capped.append(st)
             continue
         per_kind[st["kind"]] = per_kind.get(st["kind"], 0) + 1
         top.append(st)
         if len(top) >= TOP_STORIES:
             break
+    # What the cut left behind that the Inbox would still be showing him
+    # under an open heading.
+    held_back = [s for s in capped
+                 if s["score"] >= 60 and s.get("horizon") == "current"][:4]
 
     # --- QA, coherence, gates
     try:
@@ -354,10 +389,28 @@ def brief_data(storage: Storage, league: League, season: str, issue_key: str,
 
     byes = teams_on_bye(season, week) if week else None
     data_watch = []
+    # Every source, from the one reader that knows about all of them. This
+    # listed the reference board alone, so the page he reads immediately
+    # before writing said his only data problem was a stale ADP snapshot
+    # while the Sleeper payload behind every number in the brief was six
+    # days old and the players dictionary older still.
+    try:
+        from leaguepage import source_health
+
+        for row in source_health.report(storage, league, season, week)["rows"]:
+            if row["state"] == source_health.CURRENT:
+                continue
+            data_watch.append(f"{row['name'].lower()}: {row['ago']}"
+                              f" — {row['state'].upper()}"
+                              + (f" ({row['detail']})" if row.get("detail") else ""))
+    except Exception as exc:                                # noqa: BLE001
+        data_watch.append(f"source health unavailable: {type(exc).__name__}")
+    # The verdict on this board comes from the table above; what this
+    # line adds is which board, by name, which the prose needs in order
+    # to attribute a rank.
     if src_name:
         data_watch.append(f"reference ranks: {src_name}"
-                          + (f", {src_age} days old" if src_age is not None else "")
-                          + (" — STALE" if src_age is not None and src_age > REFERENCE_STALE_DAYS else ""))
+                          + (f", {src_age} days old" if src_age is not None else ""))
     else:
         data_watch.append("reference ranks: none on file")
     data_watch.append("projections: none on file (Sleeper's public API publishes none); "
@@ -392,13 +445,21 @@ def brief_data(storage: Storage, league: League, season: str, issue_key: str,
     # --- scorecard
     n_matchups = len(matchups)
     specific = sum(1 for r in matchups if not r["boring"])
-    strong_stories = [s for s in top if s["score"] >= 50]
+    # The band, not a number calibrated to a scale that no longer
+    # exists. `>= 50` was a threshold from the hand-rolled 40-100
+    # formulas; against significance scores carrying two penalties it
+    # had the Desk report "0 strong stories surfaced" directly above
+    # five printed top stories.
+    strong_stories = [s for s in top
+                      if s.get("band") in ("Lead story", "Strong")]
     scorecard = {
-        "Editorial focus": (f"strong — {len(strong_stories)} strong stories, "
-                            f"{len(included)} selected on the Story Board"
+        "Editorial focus": (f"BROKEN — the story stream did not build: {stream_error}"
+                            if stream_error
+                            else f"strong — {len(strong_stories)} strong stories, "
+                            f"{len(included)} included from the Change Inbox"
                             if len(strong_stories) >= 3 and included
                             else f"review — {len(strong_stories)} strong stories surfaced, "
-                                 f"{len(included)} selected on the Story Board"),
+                                 f"{len(included)} included from the Change Inbox"),
         "Evidence freshness": ("current" if (src_age is None or src_age <= REFERENCE_STALE_DAYS)
                                and not freshness
                                else "review — " + "; ".join(
@@ -417,7 +478,9 @@ def brief_data(storage: Storage, league: League, season: str, issue_key: str,
     return {
         "league": league.display_name, "season": season, "issue_key": issue_key, "week": week,
         "generated_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="minutes"),
-        "scorecard": scorecard, "top_stories": top, "matchups": matchups[:MATCHUPS_TO_WATCH],
+        "scorecard": scorecard, "top_stories": top, "held_back": held_back,
+        "stream_error": stream_error,
+        "matchups": matchups[:MATCHUPS_TO_WATCH],
         "market": reviewed[:6], "takes": takes[:6], "receipts": receipts,
         "prior_power": prior_power[:6], "prior_hardware": prior_hardware,
         "collisions": collisions[:8], "data_watch": data_watch,
@@ -444,12 +507,17 @@ def render_brief(d: dict) -> str:
     a.append("")
     a.append("## TOP STORIES")
     a.append("")
-    if not d["top_stories"]:
+    if d.get("stream_error"):
+        a.append(f"- **THE STORY STREAM FAILED TO BUILD**: {d['stream_error']}. "
+                 "This is not a quiet week; it is a broken read. Do not "
+                 "write around it — fix the read and regenerate.")
+    elif not d["top_stories"]:
         a.append("- nothing above the noise floor this week; say so rather than inflate a line")
     for i, s in enumerate(d["top_stories"], 1):
         a.append(f"{i}. **{s['headline']}**  ({s['kind']}, {s['score']}"
-                 + (", on the Story Board" if s.get("selected") else "") + ")")
-        a.append(f"   why: {s['why']}")
+                 + (", included from the Inbox" if s.get("selected") else "")
+                 + (f", {s['horizon']}" if s.get("horizon") != "current" else "") + ")")
+        a.append(f"   why: {s['why']}{_horizon_tag(s)}")
         if s["evidence"]:
             a.append(f"   evidence: {'; '.join(str(e) for e in s['evidence'][:4])}")
     a.append("")
@@ -523,15 +591,41 @@ def render_brief(d: dict) -> str:
     return "\n".join(a)
 
 
+def _horizon_tag(s: dict) -> str:
+    """How a story's week reads in a document, when it is not this one.
+
+    A covered week's story is legitimate Lowdown material -- the callback
+    is often the point -- but it has to arrive saying so. Without this a
+    week-1 upset whose issue shipped a fortnight ago was written into
+    PREP.md as one of "the week's stories", with the week visible only as
+    a digit buried inside a Sleeper evidence id.
+    """
+    h, wk = s.get("horizon"), s.get("week")
+    if h == "historical":
+        return f" [week {wk}, already published]" if wk else " [already published]"
+    if h == "recent":
+        return f" [week {wk}, not yet covered]" if wk else " [an earlier week]"
+    return ""
+
+
 def top_story_lines(d: dict) -> list[str]:
     """The stories as Lowdown ammunition, for PREP.md."""
     out = ["## Top stories (Editorial Command Brief — deterministic, evidence attached)", ""]
-    if not d["top_stories"]:
+    if d.get("stream_error"):
+        out.append(f"- **THE STORY STREAM FAILED TO BUILD**: {d['stream_error']}. "
+                   "Nothing below is a statement about the week.")
+    elif not d["top_stories"]:
         out.append("- nothing above the noise floor this week")
     for s in d["top_stories"]:
-        out.append(f"- {s['headline']} — {s['why']}")
+        out.append(f"- {s['headline']}{_horizon_tag(s)} — {s['why']}")
         if s["evidence"]:
             out.append(f"  - evidence: {'; '.join(str(e) for e in s['evidence'][:3])}")
+    if d.get("held_back"):
+        out.append("")
+        out.append("Also open in the Change Inbox, held out of the list above "
+                   "by the per-kind cap:")
+        for s in d["held_back"]:
+            out.append(f"- {s['headline']}{_horizon_tag(s)} — {s['why']}")
     return out
 
 

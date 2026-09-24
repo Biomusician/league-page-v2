@@ -776,8 +776,15 @@ def test_every_cloud_write_ran_as_the_commissioner_never_the_owner(cloud_desk):
     every functional test in this file and prove nothing about policy."""
     client, log, _actor, _idir = cloud_desk
     save_section(client, EDIT, "lowdown", "Words.\n")
-    client.post(f"{BASE}/stories",
-                data={"candidate_id": "s2", "decision": "include"})
+    # The story-decision write, at the route that still exists. This
+    # posted to /stories, which was deleted with the Story Board, so it
+    # 404ed, wrote nothing, and contributed no role to the log -- leaving
+    # the assertion carried entirely by save_section above and the
+    # decision path, which is the one that takes a candidate id from a
+    # form, covered by nothing.
+    client.post(f"/commissioner/{SLUG}/{SEASON}/inbox/decide",
+                data={"item_id": "s2", "decision": "include",
+                      "issue_key": "week-01"})
     assert log.roles == {"authenticated"}, (
         f"roles observed while writing: {sorted(log.roles)}")
 

@@ -1109,9 +1109,36 @@ def assemble_issue(
 # ------------------------------------------------------------- authoring prep
 
 def _mentions_md(candidates: list[dict], decisions: dict[str, dict]) -> str:
+    """The second list in PREP.md, and it says "ranked", so it has to be.
+
+    It was not. The only sort was decided-first, after which Python's
+    stable sort preserved the order `weekly_story_candidates` happened to
+    emit in -- matchups, then results, then force-flow, then tracks. So
+    one file reaching one authoring session carried two orderings, both
+    labelled ranked, disagreeing about the week: Disco's Top stories led
+    with a roster-construction story that did not appear anywhere in the
+    ten rows below it.
+
+    Same scorer as everything else now. A candidate significance cannot
+    score sorts last rather than first, so an unscored row never
+    displaces a scored one.
+    """
+    from leaguepage import significance
+
+    def _score(c: dict) -> int:
+        try:
+            return int(significance.score_item(
+                {"item_id": c.get("candidate_id"),
+                 "category": c.get("category"),
+                 "magnitude": c.get("magnitude", 0.5),
+                 "week": c.get("week")})["score"])
+        except Exception:                                # noqa: BLE001
+            return -1
+
     lines = ["## Things worth mentioning (ranked; commissioner decisions shown)", ""]
     routed = [(c, decisions.get(c["candidate_id"])) for c in candidates]
-    routed.sort(key=lambda cd: (cd[1] is None, ))
+    routed.sort(key=lambda cd: (cd[1] is None, -_score(cd[0]),
+                                cd[0].get("candidate_id") or ""))
     for c, d in routed[:10]:
         mark = ""
         if d:

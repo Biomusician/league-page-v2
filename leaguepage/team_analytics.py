@@ -732,7 +732,7 @@ def roster_contrast_lines(profile: dict, rid_a: int, rid_b: int,
 
 def analytics_story_candidates(storage: Storage, league: League, season: str,
                                week: int, names: dict[int, str]) -> list[dict]:
-    """Story Board candidates from the analytics layer: playoff swings,
+    """Story candidates from the analytics layer: playoff swings,
     standings movement, streaks, positional movement, record/all-play
     divergence. Nothing surfaces without games behind it."""
     out: list[dict] = []

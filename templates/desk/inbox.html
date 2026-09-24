@@ -58,9 +58,16 @@
 {% set lg = b.league_obj %}
 <div class="leaguehead">
   <h3 style="margin:.6rem 0 .2rem">{{ lg.display_name }}
-    <span class="meta">week {{ b.week }} · {{ b.open_count }} open of {{ b.counts.total }}</span></h3>
+    <span class="meta">week {{ b.week }} · {{ b.open_count }} open of {{ b.counts.total }}
+      {%- if b.hidden %} · {{ b.hidden }} below the cut{% endif %}</span></h3>
+  {# "Mark all reviewed" was a promise the button could not keep. What it
+     pins is the snapshot baseline, so it only ever clears the change:*
+     rows -- on live data 4 of Disco's 18 and 11 of The Surfeit's 42 --
+     and it clears them at the NEXT sync, so the page right after the
+     click is identical to the page before it. Both facts are now on the
+     control rather than in the reader's head. #}
   <form method="post" action="/commissioner/{{ lg.slug }}/{{ b.season }}/inbox/reviewed">
-    <button type="submit">Mark all reviewed</button>
+    <button type="submit" title="Pins the sync baseline to the current state. Changed-since rows drop off at the next sync; candidates and signals are computed fresh every time and are unaffected.">Seen these changes</button>
   </form>
 </div>
 

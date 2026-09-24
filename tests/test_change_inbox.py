@@ -512,7 +512,7 @@ def test_inbox_page_renders_with_actions_and_explanations(desk):
     assert r.status_code == 200
     for probe in ("Change Inbox", "Add to Issue", "Ignore This Week",
                   "Save for Later", "Why this surfaced", "Show evidence",
-                  "Mark all reviewed"):
+                  "Seen these changes"):
         assert probe in r.text, probe
 
 
@@ -612,3 +612,169 @@ def test_the_same_item_in_two_leagues_gets_two_anchors():
     renders both, so an unscoped id would be emitted twice."""
     assert (ci.anchor_for("disco", "change:upset:1:5")
             != ci.anchor_for("surfeit", "change:upset:1:5"))
+
+
+# ============================================== the surface that replaced two
+#
+# Grouping is what makes one triage board readable enough to be the only
+# one, and it shipped with no test. So did the de-dupe, which became
+# load-bearing the day the Story Board was deleted -- and which was wrong.
+
+
+def _row(**over):
+    base = {"item_id": "change:upset:2:3", "category": "result",
+            "headline": "Upset", "decision": None,
+            "significance": {"score": 90, "band": "Lead story",
+                             "horizon": "current"}}
+    base.update(over)
+    return base
+
+
+def _sig(score, band, horizon):
+    return {"score": score, "band": band, "horizon": horizon}
+
+
+def test_a_lead_story_this_week_needs_attention():
+    names = [g["name"] for g in ci.group_items([_row()])]
+    assert names == [ci.NEEDS_ATTENTION]
+
+
+def test_a_decided_item_leaves_the_open_groups():
+    groups = {g["name"] for g in ci.group_items([_row(decision="include")])}
+    assert groups == {ci.HANDLED}
+
+
+def test_a_covered_week_is_collapsed_whatever_its_band():
+    """The rule the commit stated: an item he cannot see is one he cannot
+    choose. So a historical Lead story is filed under Context, not deleted
+    and not left at the top of the queue."""
+    old = _row(significance=_sig(95, "Lead story", sig.HISTORICAL))
+    groups = {g["name"]: g["items"] for g in ci.group_items([old])}
+    assert ci.NEEDS_ATTENTION not in groups
+    assert old in groups[ci.CONTEXT]
+
+
+def test_every_row_lands_on_exactly_one_group():
+    rows = [
+        _row(item_id="a", significance=_sig(90, "Lead story", sig.CURRENT)),
+        _row(item_id="b", significance=_sig(70, "Strong", sig.CURRENT)),
+        _row(item_id="c", significance=_sig(70, "Strong", sig.HISTORICAL)),
+        _row(item_id="d", significance=_sig(45, "Worth a line", sig.CURRENT)),
+        _row(item_id="e", significance=_sig(20, "Minor", sig.RECENT)),
+        _row(item_id="f", decision="ignore",
+             significance=_sig(90, "Lead story", sig.CURRENT)),
+    ]
+    landed = [i for g in ci.group_items(rows) for i in g["items"]]
+    assert len(landed) == len(rows)
+    assert sorted(i["item_id"] for i in landed) == list("abcdef")
+
+
+def test_the_groups_come_back_in_a_fixed_order():
+    rows = [_row(item_id="handled", decision="include"),
+            _row(item_id="lead")]
+    assert [g["name"] for g in ci.group_items(rows)] == [ci.NEEDS_ATTENTION,
+                                                         ci.HANDLED]
+
+
+# ------------------------------------------------- what the diff really covers
+
+def test_a_result_candidate_is_kept_when_the_diff_never_covered_it():
+    """The defect this caused was total: Disco's week-2 games were dropped
+    on the assumption that the snapshot diff had produced a replacement,
+    and it had not -- every margin sat between the narrow floor and the
+    blowout floor, and the score extremes short-circuit against a
+    first-of-season baseline whose high and low are both None. The
+    Commissioner opened his only triage surface and the week was not on
+    it."""
+    assert not ci._is_covered("story:blowout:2", 2, set())
+    assert not ci._is_covered("story:high-score:2", 2, {"change:upset:2:1"})
+
+
+def test_a_result_candidate_is_dropped_when_the_diff_did_cover_it():
+    assert ci._is_covered("story:blowout:2", 2, {"change:blowout:2:5"})
+    assert ci._is_covered("story:photo-finish:2", 2, {"change:narrow:2:5"})
+    assert ci._is_covered("story:high-score:2", 2, {"change:season-high:140"})
+
+
+def test_coverage_is_checked_for_the_right_week():
+    """Last week's blowout does not cover this week's."""
+    assert not ci._is_covered("story:blowout:2", 2, {"change:blowout:1:5"})
+
+
+def test_a_candidate_nothing_claims_to_cover_is_never_dropped():
+    assert not ci._is_covered("story:take:17", 2, {"change:blowout:2:5"})
+
+
+# ------------------------------------- a move keeps the week it was made in
+
+def test_a_transaction_candidate_carries_the_week_it_happened_in():
+    """`_cand` had no `week` parameter, so every candidate reached the
+    ranker week-less and was read as "the state of the league right now".
+    Twenty-two of forty-seven live items were about a week whose issue had
+    already published; one of their ids literally read "txn:Week 1: ...".
+    """
+    import inspect
+
+    from leaguepage import weekly_signals
+
+    assert "week" in inspect.signature(weekly_signals._cand).parameters
+    c = weekly_signals._cand("x", "result", "H", week=3)
+    assert c["week"] == 3
+    assert weekly_signals._cand("x", "result", "H")["week"] is None
+
+
+def test_roster_construction_carries_no_week_on_purpose():
+    """Because it is not an event. A roster built lopsided is still built
+    lopsided the morning after the issue ships, so stamping the observation
+    week on it had the paper's own publication retire a hole that is still
+    there."""
+    from leaguepage.story_signals import construction_items
+
+    profile = {"stage": "test", "ranks": {}}
+    for it in construction_items(profile, {}, superflex=False):
+        assert it.get("week") is None
+
+
+def test_a_starter_claim_names_the_roster_that_is_actually_starting_him(storage):
+    """Pooled across every roster, this fired whenever ANY team started a
+    player the move touched and then printed the roster from the old
+    transaction. Two harms: a player attributed to the wrong team, and a
+    false `live_consequence`, which is exactly what keeps a closed week's
+    item at full score."""
+    league = get_league("surfeit")
+    # Roster 1 starts p100; roster 2 starts nobody the move touched.
+    populate_matchups(storage, league, week=2, teams=N,
+                      starters={1: ["p100"], 2: ["p200"]})
+
+    mine = ci._starting_now(storage, league, 2, {"p100": 1},
+                            storage_names=NAMES)
+    assert mine and "starting lineup" in mine
+
+    # The same player, claimed by a roster that is not starting him --
+    # routine churn: added in week 1, dropped, picked up by somebody else.
+    theirs = ci._starting_now(storage, league, 2, {"p100": 2},
+                              storage_names=NAMES)
+    assert theirs is None, (
+        "a player started by one roster must not vouch for another's move")
+
+
+def test_the_header_never_counts_rows_the_page_does_not_render(league_env):
+    """It read "42 open of 42" over forty rendered rows: `build_inbox`
+    truncated `items` and `groups` to the limit but counted the full
+    ranked list, so two real Surfeit items sat on no group and could not
+    be triaged from the page at all."""
+    db, league, _tmp = league_env
+    with Storage(db) as s:
+        ci.record(s, league, SEASON, 1)
+        populate_matchups(s, league, week=1, teams=N,
+                          scores={i: 100.0 + i for i in range(1, N + 1)})
+        ci.record(s, league, SEASON, 2)
+        board = ci.build_inbox(s, league, SEASON, limit=2)
+    rendered = [i for g in board["groups"] for i in g["items"]]
+    assert len(rendered) == len(board["items"]) <= 2
+    assert board["counts"]["total"] == len(rendered)
+    assert board["open_count"] <= len(rendered)
+    assert board["hidden"] == 0 or board["hidden"] > 0  # present, and honest
+    with Storage(db) as s:
+        full = ci.build_inbox(s, league, SEASON)
+    assert board["hidden"] == len(full["items"]) - len(rendered)

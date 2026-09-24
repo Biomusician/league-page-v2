@@ -281,10 +281,17 @@
   a.game { text-decoration:none; }
   a.game:hover .names, a.game:focus-visible .names { text-decoration:underline; }
   .game .line { font-size:.88rem; font-variant-numeric:tabular-nums; }
-  /* Two lines of his own prose. The clamp is a display bound, not a cut:
+  /* Four lines of his own prose. The clamp is a display bound, not a cut:
      the text is whole sentences, so a reader who opens the game gets the
-     same words continuing rather than the rest of a severed one. */
-  .game .thesis { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical;
+     same words continuing rather than the rest of a severed one.
+
+     It was two, and two was chosen against a selection rule that stopped
+     at 70 characters. The rule now keeps going until the span names one
+     of the two teams, because he opens with a framing line often enough
+     that a character count cannot tell whether a card is about its own
+     game -- and a clamp of two would have hidden exactly the sentence
+     that fixes it, leaving the HTML correct and the page unchanged. */
+  .game .thesis { display:-webkit-box; -webkit-line-clamp:4; -webkit-box-orient:vertical;
                   overflow:hidden; font-size:.88rem; line-height:1.4;
                   margin:.2rem 0 0; font-weight:400; }
   .game .tags { display:block; margin:.15rem 0 0; }

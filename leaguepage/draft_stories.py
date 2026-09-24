@@ -1,7 +1,8 @@
 """Rule-based draft story candidates.
 
 Consumes draft_analysis output and emits scored, evidence-backed candidates
-for the Story Board. Scores are editorial-interest heuristics (documented in
+for the draft review page's Story Board. Scores are editorial-interest
+heuristics (documented in
 each candidate's `why`), never presented as objective quality judgments.
 
 candidate_id values are stable across reruns — commissioner decisions key on

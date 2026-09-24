@@ -219,7 +219,14 @@ def _ends_sentence(text: str, i: int) -> bool:
     return not (len(word) == 1 or word.lower() in _ABBREV)
 
 
-def _first_sentences(text: str, *, minimum: int = 70, cap: int = 260) -> str:
+def _mentions(text: str, names: tuple[str, ...]) -> bool:
+    """Does this span name either side of the game it belongs to."""
+    low = text.lower()
+    return any(n and n.lower() in low for n in names)
+
+
+def _first_sentences(text: str, *, minimum: int = 70, cap: int = 200,
+                     names: tuple[str, ...] = ()) -> str:
     """The opening sentence or two of a paragraph, whole and unaltered.
 
     This selects; it never rewrites, summarises or truncates mid-sentence.
@@ -227,6 +234,19 @@ def _first_sentences(text: str, *, minimum: int = 70, cap: int = 260) -> str:
     short opener takes the next sentence with it rather than standing alone
     on a card, and the pair stops at the first sentence boundary past the
     cap rather than cutting one in half.
+
+    `names` is the two teams playing, and it is what makes the length
+    rule mean something. The card exists so that the preview says
+    something about THIS game, and a character count cannot tell whether
+    it does: Disco's feature card stopped at 154 characters on "Here is
+    the number worth your attention before anything else. Across Disco's
+    twelve rosters there are 33 players carrying an injury designation
+    this week" -- a true sentence about the other eleven teams, with the
+    sentence that named Corn-Fed Fatties cut off behind it. He opens with
+    a framing line often enough that this will happen again. So the
+    minimum is length AND a team named, and the cap still ends it either
+    way, because a card is not the place to lose an argument about what
+    counts as on-topic.
     """
     depth = quote = 0
     straight = False
@@ -249,12 +269,15 @@ def _first_sentences(text: str, *, minimum: int = 70, cap: int = 260) -> str:
             # characters inserted into text this function promises never to
             # alter, because an ellipsis is three terminators in a row.
             end = i + 1
-            if end >= minimum or end >= cap:
+            long_enough = end >= minimum and (not names
+                                              or _mentions(text[:end], names))
+            if long_enough or end >= cap:
                 return text[:end].strip()
     return (text[:end].strip() if end else text.strip())
 
 
-def excerpt_of(body: str, *, minimum: int = 70, cap: int = 260) -> str | None:
+def excerpt_of(body: str, *, minimum: int = 70, cap: int = 200,
+               names: tuple[str, ...] = ()) -> str | None:
     """The card's display line, taken verbatim from the published preview.
 
     The first paragraph that is prose rather than markup: a published body
@@ -271,7 +294,7 @@ def excerpt_of(body: str, *, minimum: int = 70, cap: int = 260) -> str | None:
         if len(text) < 25:
             continue
         return _strip_inline_markdown(_first_sentences(text, minimum=minimum,
-                                                       cap=cap))
+                                                       cap=cap, names=names))
     return None
 
 

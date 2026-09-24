@@ -38,7 +38,7 @@ def _clamp01(x: float) -> float:
 
 
 def construction_items(profile: dict, names: dict[int, str], *,
-                       superflex: bool, week: int | None = None) -> list[dict]:
+                       superflex: bool) -> list[dict]:
     """Rosters built lopsided: a top-two room beside a bottom-two room.
 
     The Superflex twist is real and league-specific: a bottom QB room costs
@@ -86,7 +86,16 @@ def construction_items(profile: dict, names: dict[int, str], *,
                          f"{bot_pos} #{bot_rank} of {n}",
                          f"basis: {profile.get('stage')}"],
             "sections": ["forceflow", "tracks"],
-            "source": "signal", "kind": "construction", "week": week,
+            # No week, deliberately. The rule the ranker applies is that a
+            # week closes when the issue about it ships, and that is a
+            # claim about EVENTS: a game, a trade, a bye. A roster built
+            # lopsided is not an event of week 2, it is the shape of the
+            # roster as it stands, and it is still true the morning after
+            # the week-2 issue goes out. Stamping the observation week on
+            # it had the paper's own publication retire a hole that is
+            # still there. Recurrence is handled where it belongs, by the
+            # repetition penalty on the lane.
+            "source": "signal", "kind": "construction",
         })
     return out
 

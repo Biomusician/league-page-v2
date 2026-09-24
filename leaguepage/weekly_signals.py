@@ -1,4 +1,4 @@
-"""Weekly editorial signals: Story Board candidates, Tracks of Interest,
+"""Weekly editorial signals: story candidates, Tracks of Interest,
 Fades, Force Flow, and Black Box detection.
 
 All deterministic, all evidence-backed, all honest about sample size. Nothing
@@ -20,13 +20,29 @@ NOTABLE_DROP_SEARCH_RANK = 120
 
 
 def _cand(cid, category, headline, *, teams=None, players=None, facts=None,
-          ev=None, why="", sections=None, confidence=None):
+          ev=None, why="", sections=None, confidence=None, week=None):
+    """One story candidate.
+
+    `week` is the week the candidate is ABOUT, and it has to survive the
+    trip to the ranker: the temporal model demotes a story once the issue
+    covering its week has shipped, and an item with no week is read as
+    "the state of the league right now", which is always current. This
+    function used to have no `week` parameter at all, so every candidate
+    arrived week-less -- including the force-flow rows, half of which are
+    last week's moves by construction, and the transaction candidates,
+    whose ids literally read "txn:Week 1: ...". Twenty-two of forty-seven
+    live items were about a week whose issue had already published and
+    every one of them scored as current news.
+
+    Leave it None only when the candidate genuinely has no week: a trend
+    over the season so far, an open take, a standings position.
+    """
     return {
         "candidate_id": cid, "category": category, "headline": headline,
         "teams": teams or [], "players": players or [],
         "facts": facts or [], "evidence": ev or [], "why": why,
         "recommended_sections": sections or [],
-        "confidence": confidence,
+        "confidence": confidence, "week": week,
     }
 
 
@@ -97,7 +113,7 @@ def force_flow_candidates(storage: Storage, league: League, week: int,
                 teams=sorted(set(teams)), players=sorted(set(players)),
                 facts=facts, ev=[f"sleeper:transaction:{tid}"],
                 why="; ".join(sorted(set(reasons))),
-                sections=["force-flow"],
+                sections=["force-flow"], week=w,
             ))
     return out
 
@@ -232,14 +248,16 @@ def black_box_events(storage: Storage, league: League, week: int, analysis: dict
                 f"blackbox:season-high:{week}:{rid}", "black-box",
                 f"Season-high score: {slug_of.get(rid)} put up {pts:g}",
                 teams=[slug_of.get(rid)], facts=[f"Highest single-week score of {population}."],
-                ev=ev, why="New season high.", sections=["black-box"], confidence=population,
+                ev=ev, why="New season high.", sections=["black-box"],
+                confidence=population, week=week,
             ))
         if pts <= season_low:
             events.append(_cand(
                 f"blackbox:season-low:{week}:{rid}", "black-box",
                 f"Season-low score: {slug_of.get(rid)} managed {pts:g}",
                 teams=[slug_of.get(rid)], facts=[f"Lowest single-week score of {population}."],
-                ev=ev, why="New season low.", sections=["black-box"], confidence=population,
+                ev=ev, why="New season low.", sections=["black-box"],
+                confidence=population, week=week,
             ))
     # margins this week vs season
     margins = []
@@ -264,7 +282,8 @@ def black_box_events(storage: Storage, league: League, week: int, analysis: dict
                 f"Largest margin of the season: {big:g}",
                 teams=[t["team_slug"] for t in m["teams"]],
                 facts=[f"Population: {population}."], ev=m["evidence"],
-                why="Blowout record.", sections=["black-box"], confidence=population,
+                why="Blowout record.", sections=["black-box"],
+                confidence=population, week=week,
             ))
         if season_margins and small <= min(season_margins):
             events.append(_cand(
@@ -272,7 +291,8 @@ def black_box_events(storage: Storage, league: League, week: int, analysis: dict
                 f"Narrowest margin of the season: {small:g}",
                 teams=[t["team_slug"] for t in m2["teams"]],
                 facts=[f"Population: {population}."], ev=m2["evidence"],
-                why="Photo-finish record.", sections=["black-box"], confidence=population,
+                why="Photo-finish record.", sections=["black-box"],
+                confidence=population, week=week,
             ))
     for slug, t in analysis["teams"].items():
         streak = t.get("streak")
@@ -282,12 +302,13 @@ def black_box_events(storage: Storage, league: League, week: int, analysis: dict
                 f"{slug} is on a {streak} streak",
                 teams=[slug], facts=[f"Population: {population}."],
                 ev=[evidence.roster_ref(league.league_id, t["roster_id"])],
-                why="Streak of 4+.", sections=["black-box"], confidence=population,
+                why="Streak of 4+.", sections=["black-box"],
+                confidence=population, week=week,
             ))
     return events
 
 
-# ---------------------------------------------------------- Weekly Story Board
+# ------------------------------------------------------- Weekly candidates
 
 def weekly_story_candidates(
     storage: Storage,
@@ -297,7 +318,7 @@ def weekly_story_candidates(
     *,
     coalitions: dict | None = None,
 ) -> list[dict]:
-    """The full weekly Story Board: matchup-derived + results + transactions +
+    """The full weekly candidate stream: matchup-derived + results + transactions +
     trends + records + takes + coalition storylines."""
     analysis = computed_week["analysis"]
     season = analysis["season"]
@@ -309,10 +330,16 @@ def weekly_story_candidates(
         return " vs ".join(t.get("display_name") or t.get("team_name")
                            or t["team_slug"] for t in m["teams"])
 
-    # matchup interest tops (link into Matchup Lab rather than duplicating it)
+    # Every game, not the top three. CI+SV still orders them, because it
+    # is the model that knows what a matchup is -- but it no longer
+    # decides which ones the shared ranking is allowed to see. Cutting
+    # here made it a gatekeeper upstream of "one ranking": half of each
+    # week's games never reached significance at all, so it could
+    # neither promote nor demote them, and the Command Brief printed a
+    # MATCHUPS TO WATCH row for a game the stream had never scored.
     ranked = sorted(computed_week["scored"],
                     key=lambda s: -(s["competitive_importance"]["score"] + s["story_value"]["score"]))
-    for s in ranked[:3]:
+    for s in ranked:
         m = s["matchup"]
         candidates.append(_cand(
             f"story:matchup:{m['matchup_slug']}", "matchup",
@@ -322,7 +349,7 @@ def weekly_story_candidates(
             facts=[c["label"] for c in s["competitive_importance"]["components"][:3]],
             ev=m["evidence"],
             why="Top combined editorial interest this week (heuristic, components visible).",
-            sections=["ctp", "lowdown"],
+            sections=["ctp", "lowdown"], week=week,
         ))
 
     # played-week results
@@ -339,23 +366,26 @@ def weekly_story_candidates(
             _cand(f"story:blowout:{week}", "result",
                   f"Blowout: {_mlabel(big)} decided by {margin(big):g}",
                   teams=[t["team_slug"] for t in big["teams"]], ev=big["evidence"],
-                  why="Largest margin of the week.", sections=["lowdown", "ctp"]),
+                  why="Largest margin of the week.", sections=["lowdown", "ctp"],
+                  week=week),
             _cand(f"story:photo-finish:{week}", "result",
                   f"Photo finish: {_mlabel(close)} decided by {margin(close):g}",
                   teams=[t["team_slug"] for t in close["teams"]], ev=close["evidence"],
-                  why="Narrowest margin of the week.", sections=["lowdown", "ctp"]),
+                  why="Narrowest margin of the week.", sections=["lowdown", "ctp"],
+                  week=week),
             _cand(f"story:high-score:{week}", "result",
                   f"Week-high score: "
                   f"{high.get('display_name') or high['team_slug']} with {high['points']:g}",
                   teams=[high["team_slug"]],
                   ev=[evidence.roster_ref(league.league_id, high["roster_id"])],
-                  why="Highest score of the week.", sections=["lowdown"]),
+                  why="Highest score of the week.", sections=["lowdown"], week=week),
             _cand(f"story:low-score:{week}", "result",
                   f"Week-low score: "
                   f"{low.get('display_name') or low['team_slug']} with {low['points']:g}",
                   teams=[low["team_slug"]],
                   ev=[evidence.roster_ref(league.league_id, low["roster_id"])],
-                  why="Lowest score of the week.", sections=["lowdown", "awards"]),
+                  why="Lowest score of the week.", sections=["lowdown", "awards"],
+                  week=week),
         ]
 
     candidates += force_flow_candidates(storage, league, week, team_slugs)
@@ -392,7 +422,7 @@ def weekly_story_candidates(
                     facts=["Both confirmed coalition teams meet head to head."],
                     ev=[f"editorial:coalition:{c['key']}" for c in hit] + m["evidence"],
                     why="The league's confirmed coalition rivalry is on the schedule.",
-                    sections=["ctp", "lowdown"],
+                    sections=["ctp", "lowdown"], week=week,
                 ))
             elif len(hit) == 1:
                 candidates.append(_cand(
@@ -401,7 +431,7 @@ def weekly_story_candidates(
                     teams=[t["team_slug"] for t in m["teams"]],
                     facts=[], ev=[f"editorial:coalition:{hit[0]['key']}"] + m["evidence"],
                     why="Confirmed coalition team plays this week.",
-                    sections=["ctp"],
+                    sections=["ctp"], week=week,
                 ))
 
     # analytics layer: playoff swings, movers, streaks, divergence (empty
@@ -417,7 +447,7 @@ def weekly_story_candidates(
                 c["candidate_id"], c["category"], c["headline"],
                 facts=c["facts"], ev=c["evidence"],
                 why="analytics delta vs persisted weekly snapshot",
-                sections=c["recommended_sections"]))
+                sections=c["recommended_sections"], week=c.get("week", week)))
     except Exception:
         pass
 
@@ -430,7 +460,8 @@ def weekly_story_candidates(
             candidates.append(_cand(
                 c["candidate_id"], "transaction", c["headline"],
                 facts=c["support"], ev=[],
-                why=c["angle"], sections=["forceflow", "tracks"]))
+                why=c["angle"], sections=["forceflow", "tracks"],
+                week=c.get("week")))
     except Exception:
         pass
 

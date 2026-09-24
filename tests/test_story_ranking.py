@@ -182,3 +182,81 @@ def test_an_item_the_commissioner_ignored_is_not_a_story():
     finally:
         ci.build_inbox = real
     assert [s["headline"] for s in out] == ["C"]
+
+
+# ------------------------------------------- what publication actually closes
+#
+# These are the joints. Everything above tests `horizon_of` against a dict
+# somebody typed; what went wrong in production was the wiring around it.
+
+
+def test_publishing_this_weeks_issue_closes_this_week():
+    """The week closes when the issue ships, not when Sleeper rolls over.
+
+    `horizon_of` used to ask `week >= current_week` before it ever looked
+    at what had published, so a week could only close once a sync recorded
+    a new current_week -- age decay wearing the model's clothes. Both
+    leagues had shipped their week-2 issue while current_week was still 2,
+    and both inboxes still led with week-2 results under an open heading.
+    """
+    ctx2 = ctx(current_week=2, covered_weeks={1, 2})
+    horizon, why = horizon_of(item(week=2), ctx2)
+    assert horizon == HISTORICAL
+    assert "week 2 issue" in why
+
+
+def test_an_unpublished_current_week_is_still_current():
+    """The other half of the same rule, so the fix cannot be "demote
+    everything": week 2 with only week 1 published is this week's news."""
+    assert horizon_of(item(week=2), ctx(current_week=2,
+                                        covered_weeks={1}))[0] == CURRENT
+
+
+def test_a_lagging_current_week_no_longer_switches_the_model_off():
+    """`build_inbox` falls back to current_week=1 when no sync has run.
+
+    Under the old ordering that made every week of the season current,
+    however many issues were on disk -- silently, with the symptom (old
+    stories ranked as current) looking exactly like the model working.
+    """
+    late = ctx(current_week=1, covered_weeks={1, 2, 3, 4})
+    for wk in (1, 2, 3, 4):
+        assert horizon_of(item(week=wk), late)[0] == HISTORICAL, wk
+
+
+def test_a_live_consequence_still_beats_publication():
+    """Order matters between these two, and this is the way round the
+    product wants: the waiver claim whose player is starting today is this
+    week's story even though last week's issue mentioned the claim."""
+    hot = item(week=1, live_consequence="he is in this week's lineup")
+    assert horizon_of(hot, ctx(current_week=2, covered_weeks={1}))[0] == CURRENT
+
+
+def test_the_demotion_is_the_same_proportion_whatever_the_raw_score():
+    """It is documented as "a covered week is worth a fraction of what it
+    was", and it was not: the share came off the unclamped positive
+    subtotal, so an item whose raw total ran past 100 kept the overshoot.
+    Two items both displaying 100 landed 22 points apart once covered, and
+    the one that landed higher was the one with the bigger hidden total.
+    """
+    big = dict(magnitude=1.0, consequence=1.0, rarity=1.0, history=1.0,
+               receipt=1.0, cost=1.0)
+    small = dict(magnitude=0.8)
+    drops = []
+    for over in (small, big):
+        live = significance.score_item(item(week=2, **over), ctx())["score"]
+        old = significance.score_item(item(week=1, **over), ctx())["score"]
+        assert live > 0
+        drops.append((live - old) / live)
+    assert max(drops) - min(drops) < 0.05, f"drops differ: {drops}"
+
+
+def test_a_covered_item_cannot_reach_the_strong_band():
+    """Which is the point of the demotion. At the ceiling it used to land
+    on 62 -- inside "Strong", the band the Command Brief's cut does not
+    filter on -- so a fortnight-old game could still be written into
+    PREP.md as one of the week's stories."""
+    ceiling = significance.score_item(
+        item(week=1, magnitude=1.0, consequence=1.0, rarity=1.0, history=1.0,
+             receipt=1.0, cost=1.0), ctx())
+    assert ceiling["score"] < 60, ceiling["score"]

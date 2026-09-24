@@ -212,3 +212,56 @@ def test_a_terminator_inside_a_quote_does_not_end_the_sentence():
 def test_a_body_with_no_prose_has_no_excerpt():
     assert excerpt_of("") is None
     assert excerpt_of('<p class="prov">AI</p>') is None
+
+
+# ------------------------------------------- the card has to be about the game
+
+FRAMED = ("Here is the number worth your attention before anything else. "
+          "Across Disco's twelve rosters there are 33 players carrying an "
+          "injury designation this week. Corn-Fed Fatties owns zero of them. "
+          "No questionable, no IR, nothing on PUP.")
+
+
+def test_the_excerpt_keeps_going_until_it_names_one_of_the_two_teams():
+    """A character count cannot tell whether a card is about its own game.
+
+    This stopped at 154 characters on the live Disco feature card, on two
+    true sentences about the other eleven teams, with the sentence naming
+    Corn-Fed Fatties cut off behind them. He opens with a framing line
+    often enough that the length rule alone will do it again.
+    """
+    ex = excerpt_of(FRAMED, names=("VHS Cowboys", "Corn-Fed Fatties"))
+    assert "Corn-Fed Fatties owns zero of them." in ex
+
+
+def test_it_still_stops_at_the_first_boundary_once_a_team_is_named():
+    """Not the whole paragraph. The rule adds a condition to the minimum;
+    it does not remove the minimum."""
+    ex = excerpt_of(FRAMED, names=("VHS Cowboys", "Corn-Fed Fatties"))
+    assert "No questionable" not in ex
+
+
+def test_a_preview_that_names_a_team_immediately_is_unchanged():
+    body = ("Double TDs is 0-2. He set the best lineup in Disco, one point "
+            "off the theoretical maximum, and finished last in scoring anyway.")
+    assert (excerpt_of(body, names=("Statistical Anomalies", "Double TDs"))
+            == excerpt_of(body))
+
+
+def test_a_preview_that_names_neither_team_is_bounded_by_the_cap():
+    """It describes the game in other terms -- "Ninth meets eighth, both
+    0-1" -- which is fine, and a card is not the place to lose an argument
+    about what counts as on-topic."""
+    body = " ".join(f"Sentence number {i} about nobody in particular."
+                    for i in range(40))
+    ex = excerpt_of(body, names=("Swanson", "Dave"))
+    assert ex and len(ex) <= 260
+    assert ex in body
+
+
+def test_the_excerpt_is_still_never_rewritten():
+    """The whole rule is selection. Whatever it returns is a span of what
+    he typed, names or no names."""
+    for names in ((), ("Corn-Fed Fatties",), ("Nobody At All",)):
+        ex = excerpt_of(FRAMED, names=names)
+        assert ex and ex in FRAMED, names

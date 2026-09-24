@@ -489,6 +489,17 @@ def _published_module_sections(snaps: list[dict], module_key: str) -> list[dict]
     return out
 
 
+def _name_forms(names: dict, roster_id) -> str:
+    """The public name a preview would use for this roster.
+
+    The board's label carries the manager in parentheses -- "Corn-Fed
+    Fatties (Babe)" -- and his prose does not, so the parenthetical is
+    dropped before matching.
+    """
+    name = (names.get(roster_id) or {}).get("name") or ""
+    return name.split("(")[0].strip()
+
+
 def build_league(
     storage: Storage,
     league: League,
@@ -652,7 +663,9 @@ def build_league(
                 # His own opening sentence, selected and never rewritten, so
                 # the card says something about this game instead of naming
                 # the two teams twice.
-                "excerpt": matchup_identity.excerpt_of(text) if approved else None,
+                "excerpt": (matchup_identity.excerpt_of(
+                    text, names=tuple(_name_forms(names, t["roster_id"])
+                                      for t in (a, b))) if approved else None),
                 # The disclosure the issue page makes about this same prose.
                 # The excerpt strips the banner, so the mark travels with it
                 # rather than the card quietly claiming an authorship the

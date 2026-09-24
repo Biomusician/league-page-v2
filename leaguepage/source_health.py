@@ -27,6 +27,7 @@ import hashlib
 from pathlib import Path
 
 from leaguepage import research_sources as rs
+from leaguepage import ingest
 from leaguepage.config import League
 from leaguepage.storage import Storage
 
@@ -36,7 +37,10 @@ ERROR = "ERROR"
 # Sleeper is the spine: every other number in the product is derived from
 # it, so its window is the tightest.
 SYNC_STALE_HOURS = 20
-PLAYERS_STALE_HOURS = 24
+# The refresher's own window, read from the refresher. A separate 24 here
+# left a four-hour band where the ingest considered the dictionary due
+# and this table still called it CURRENT.
+PLAYERS_STALE_HOURS = ingest.PLAYERS_REFRESH_INTERVAL.total_seconds() / 3600
 # A reference board is a preseason artifact by nature and ages in days.
 REFERENCE_STALE_DAYS = 21
 

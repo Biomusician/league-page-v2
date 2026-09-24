@@ -52,8 +52,8 @@ SCALES = {
     "score_extreme": 40.0,     # points beyond the previous season extreme
 }
 
-# Destinations offered on an inbox item, matching the Story Board's existing
-# vocabulary exactly so both surfaces write the same story_decisions.route.
+# Destinations offered on an inbox item. One vocabulary, so every surface
+# writes the same story_decisions.route.
 ROUTE_CHOICES = [
     ("lowdown", "Lowdown"), ("matchup", "Matchup"), ("awards", "Award consideration"),
     ("tracks", "Tracks of Interest"), ("fades", "Fades"),
@@ -110,7 +110,17 @@ def published_weeks(league: League, season: str) -> set[int]:
     the snapshot on disk is the thing that is actually public: a row can say
     published while the file it points at was never written, and the reader
     only ever sees the file.
+
+    Which means the file has to be read, not just counted. Checking the
+    name alone was a weaker guarantee than the docstring claimed, and it
+    put this function and the site build on opposite sides of the same
+    failure: `publish_assembled_issue` writes with a plain `write_text`,
+    so a crash or a full disk leaves a truncated file behind, and that
+    file closed the week for the ranker while `site_build` could not
+    render the issue at all.
     """
+    import json
+
     from leaguepage.config import PUBLISHED_DIR
 
     out: set[int] = set()
@@ -118,9 +128,15 @@ def published_weeks(league: League, season: str) -> set[int]:
     if not root.exists():
         return out
     for p in root.glob("week-*.json"):
-        m = re.match(r"week-(\d+)", p.stem)
-        if m:
-            out.add(int(m.group(1)))
+        m = re.match(r"week-(\d+)$|week-(\d+)\.r\d+$", p.stem)
+        if not m:
+            continue
+        try:
+            snap = json.loads(p.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if isinstance(snap, dict) and snap.get("published_at"):
+            out.add(int(m.group(1) or m.group(2)))
     return out
 
 
@@ -141,7 +157,7 @@ def signal_items(storage: Storage, league: League, season: str, week: int,
         profile = positional_profile(storage, league)
         positions = (storage.get_league(league.league_id) or {}).get("roster_positions") or []
         superflex = any(p in ("SUPER_FLEX", "SUPERFLEX", "QB/RB/WR/TE") for p in positions)
-        out = construction_items(profile, names, superflex=superflex, week=week)
+        out = construction_items(profile, names, superflex=superflex)
         out += availability_items(storage, league, week, profile, names, season)[0]
         return out
     except Exception:
@@ -484,12 +500,22 @@ def _starting_now(storage: Storage, league: League, current_week: int,
     if not adds or not current_week:
         return None
     rows = storage.get_matchups(league.league_id, current_week) or []
-    starters = {str(p) for r in rows for p in (r.get("starters") or [])}
-    if not starters:
+    # Per roster, not pooled. Pooled, this fired whenever ANY team started
+    # a player the move had touched, and then printed the roster from the
+    # transaction rather than the one actually starting him -- routine
+    # waiver churn (claimed in week N-1, dropped, picked up by somebody
+    # else) producing a sentence that attributed a player to the wrong
+    # team, which is the exact defect the pipeline's own QA list names.
+    # It was worse than a wrong sentence: `live_consequence` is what keeps
+    # a closed week's item at full score, so a false one bought a covered
+    # transaction immunity from the demotion.
+    starters = {r.get("roster_id"): {str(p) for p in (r.get("starters") or [])}
+                for r in rows}
+    if not any(starters.values()):
         return None
     named = []
     for pid, rid in adds.items():
-        if str(pid) in starters:
+        if str(pid) in starters.get(rid, ()):
             p = storage.get_player(pid) or {}
             named.append(f"{p.get('full_name') or pid} "
                          f"({storage_names.get(rid, f'Roster {rid}')})")
@@ -537,9 +563,18 @@ def transaction_items(storage: Storage, league: League, before: dict, after: dic
             # and "the quarterback he paid 25 FAAB for starts today".
             live = _starting_now(storage, league, current_week, t.get("adds") or {},
                                  storage_names=names) if wk < current_week else None
+            # Whose move it was, first. The de-dupe keeps THIS row over
+            # the force-flow candidate because this one carries the FAAB
+            # share and a before/after -- but the fix that put the
+            # manager in the headline landed on the row being dropped,
+            # so the merge was choosing the better-scored row and the
+            # worse-named one. "Waiver claim for 25 FAAB: Drew Lock"
+            # does not say who paid.
+            who = ", ".join(sorted(set(teams))[:2])
+            what = ", ".join(sorted(set(adds))[:3]) or "roster move"
             out.append(_item(
                 f"change:txn:{tid}", "transaction",
-                f"{label}: {', '.join(sorted(set(adds))[:3]) or 'roster move'}",
+                f"{who} — {label}: {what}" if who else f"{label}: {what}",
                 what_changed=label,
                 before=None,
                 after=f"{', '.join(sorted(set(teams)))} added {', '.join(sorted(set(adds))[:3])}",
@@ -611,7 +646,7 @@ def receipt_items(storage: Storage, league: League, after: dict,
 # ------------------------------------------------------------------ inbox
 
 def build_inbox(storage: Storage, league: League, season: str,
-                *, include_candidates: bool = True, limit: int = 40) -> dict:
+                *, include_candidates: bool = True, limit: int = 200) -> dict:
     """The Change Inbox for one league: ranked items, decisions applied, and
     enough context for the Desk to render without recomputing anything."""
     from leaguepage import significance
@@ -632,10 +667,12 @@ def build_inbox(storage: Storage, league: League, season: str,
             it["fresh"] = True
 
     if include_candidates:
-        # When there is no baseline the diff produced nothing, so the result
-        # candidates are the only coverage of the week and must not be dropped.
+        # A result candidate is dropped only when the diff really did
+        # produce the item that covers it, which is why the ids go in
+        # rather than a boolean. With no baseline the diff produced
+        # nothing at all and the candidates are the week's only coverage.
         items += _candidate_items(storage, league, season, week,
-                                  drop_duplicates=bool(latest and baseline))
+                                  diff_ids={i["item_id"] for i in items})
         # The two families the Command Brief used to score for itself. They
         # arrive here so that one ranking exists rather than two that
         # disagree; what each surface shows from it is presentation.
@@ -677,20 +714,33 @@ def build_inbox(storage: Storage, league: League, season: str,
             it["what_changed"] = (f"Saved in week {held} and still true. "
                                   + (it.get("what_changed") or "")).strip()
 
-    open_items = [i for i in ranked if i["decision"] is None]
+    # Counted over what is RETURNED, never over the full ranked list. The
+    # header read "42 open of 42" beside forty rendered rows, so two real
+    # Surfeit items sat on no group and could not be triaged from the page
+    # at all -- against a commit whose own defence of the collapsed groups
+    # was "an item he cannot see is one he cannot choose".
+    #
+    # The cap that caused it was there to keep the page from becoming a
+    # wall of equal rows. Grouping solved that a different way, and it
+    # scales: everything below Needs attention is collapsed whether there
+    # are ten rows or a hundred. So the cap is now a backstop rather than
+    # a page-length control, and `hidden` says so out loud when it bites.
+    shown = ranked[:limit]
+    open_items = [i for i in shown if i["decision"] is None]
     return {
         "league": league.slug, "season": season, "week": week,
         "issue_key": issue_key,
-        "groups": group_items(ranked[:limit]),
+        "groups": group_items(shown),
         "baseline_at": (baseline or {}).get("taken_at"),
         "latest_at": (latest or {}).get("taken_at"),
         "has_baseline": bool(latest and baseline),
-        "items": ranked[:limit],
+        "items": shown,
         "open_count": len(open_items),
+        "hidden": len(ranked) - len(shown),
         "counts": {
-            "total": len(ranked),
-            "lead": sum(1 for i in ranked if i["significance"]["band"] == "Lead story"),
-            "decided": sum(1 for i in ranked if i["decision"]),
+            "total": len(shown),
+            "lead": sum(1 for i in shown if i["significance"]["band"] == "Lead story"),
+            "decided": sum(1 for i in shown if i["decision"]),
         },
     }
 
@@ -746,15 +796,44 @@ def group_items(items: list[dict]) -> list[dict]:
             for name in GROUP_ORDER if buckets[name]]
 
 
-# Result candidates the snapshot diff already covers, and covers better,
-# because the diff carries before/after and a real magnitude.
-DUPLICATED_BY_DIFF = ("story:blowout:", "story:photo-finish:",
-                      "story:high-score:", "story:low-score:",
-                      # the analytics stream restates what the snapshot diff
-                      # already said, with a flat magnitude and no
-                      # before/after, so the same fact was triaged twice
-                      "analytics:standings:", "analytics:odds:",
-                      "analytics:pos:")
+# Result candidates the snapshot diff covers better, because the diff
+# carries before/after and a real magnitude -- PAIRED WITH the diff id that
+# has to actually be on the board before the candidate is dropped.
+#
+# It used to drop them on the assumption that the diff had produced a
+# replacement. It had not. A Disco week where every margin sat between the
+# narrow floor of 5 and the blowout floor of 35 produced no diff result at
+# all, and the scoring extremes short-circuit whenever either side of the
+# comparison is None -- which is every first-of-season baseline, taken
+# before a game was played. So the Commissioner opened his only triage
+# surface and the week's games were not on it: four real week-2 stories
+# dropped for a covering item that was never emitted. It was survivable
+# while the Story Board still rendered the undropped list; deleting that
+# page made this load-bearing.
+#
+# `None` means the covering id carries no week, so any one of them counts.
+DUPLICATED_BY_DIFF = {
+    "story:blowout:": "change:blowout:{week}:",
+    "story:photo-finish:": "change:narrow:{week}:",
+    "story:high-score:": "change:season-high:",
+    "story:low-score:": "change:season-low:",
+    # the analytics stream restates what the snapshot diff already said,
+    # with a flat magnitude and no before/after, so the same fact was
+    # triaged twice
+    "analytics:standings:": "change:standings:",
+    "analytics:odds:": "change:playoff",
+    "analytics:pos:": "change:pos:",
+}
+
+
+def _is_covered(cid: str, week: int, diff_ids: set[str]) -> bool:
+    """True when the snapshot diff really did produce the covering item."""
+    for prefix, covering in DUPLICATED_BY_DIFF.items():
+        if not cid.startswith(prefix):
+            continue
+        want = covering.format(week=int(week))
+        return any(d.startswith(want) for d in diff_ids)
+    return False
 
 # Two producers describe the same transaction: the snapshot diff, which has
 # the FAAB share and a before/after, and the force-flow candidate, which has
@@ -799,7 +878,7 @@ def _candidate_magnitude(c: dict) -> tuple[float, str, dict]:
 
 
 def _candidate_items(storage: Storage, league: League, season: str, week: int,
-                     *, drop_duplicates: bool = True) -> list[dict]:
+                     *, diff_ids: set[str] | None = None) -> list[dict]:
     """The existing weekly Story Board, converted into inbox items. These are
     'what is true this week'; the diff items above are 'what changed'.
 
@@ -828,7 +907,7 @@ def _candidate_items(storage: Storage, league: League, season: str, week: int,
     out = []
     for c in cands:
         cid = c["candidate_id"]
-        if drop_duplicates and cid.startswith(DUPLICATED_BY_DIFF):
+        if _is_covered(cid, week, diff_ids or set()):
             continue
         cat = {"result": "result", "matchup": "matchup", "force-flow": "transaction",
                "transaction": "transaction", "take": "receipt",
@@ -851,6 +930,12 @@ def _candidate_items(storage: Storage, league: League, season: str, week: int,
             "teams": c.get("teams") or [], "facts": c.get("facts") or [],
             "evidence": c.get("evidence") or [],
             "sections": c.get("recommended_sections") or ["lowdown"],
+            # The week the candidate is about, which the ranker needs to
+            # know whether the paper has already covered it. The producer
+            # dropped this on the floor until it was threaded through
+            # `weekly_signals._cand`; `None` here now means the candidate
+            # genuinely has no week, not that nobody passed one.
+            "week": c.get("week"),
             "source": "candidate", "fresh": False, **extra,
         })
     return out

@@ -27,6 +27,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
+from leaguepage import significance
 from leaguepage.config import League
 from leaguepage.storage import Storage
 
@@ -36,8 +37,13 @@ from leaguepage.storage import Storage
 # that can disagree with itself -- the Desk home saying fresh while the
 # source table beside it said stale.
 from leaguepage.source_health import SYNC_STALE_HOURS
-# An inbox item at or above this significance is worth a look now.
-WORTH_A_LOOK = 60
+# An inbox item at or above this significance is worth a look now: the
+# floor of significance's own "Strong" band, read from it rather than
+# restated. A literal here was a threshold calibrated to the hand-rolled
+# 40-100 scores the consolidation replaced, and it survived the change
+# that moved the scale under it.
+WORTH_A_LOOK = next(floor for floor, label in significance.BANDS
+                    if label == "Strong")
 
 
 def _last_change(storage: Storage, league_slug: str) -> dict | None:
