@@ -68,6 +68,10 @@
             two is out of date the moment the game ends. Once there is a
             score, the score is the line. #}
         <span class="line">{% if c.final %}<b>{{ c.score }}</b>{% else %}{{ c.records }}{% endif %}</span>
+        {#  His own opening sentence out of the published issue, selected
+            whole and never rewritten. A card that only names the two teams
+            says nothing the standings table has not already said. #}
+        {% if c.excerpt %}<span class="thesis">{{ c.excerpt }}</span>{% endif %}
         {% if c.tags %}<span class="tags">{% for t in c.tags %}<span class="tag">{{ t }}</span>{% endfor %}</span>{% endif %}
         <span class="more">{% if c.preview_html %}His preview{% else %}Scout view{% endif %} →</span>
       </a>

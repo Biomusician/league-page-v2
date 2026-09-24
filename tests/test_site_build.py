@@ -455,3 +455,152 @@ def test_team_draft_recap_never_headlines_a_kicker(site_env):
             headline = page.split("Biggest Reach")[1][:400]
             assert ">K<" not in headline and ">DEF<" not in headline
             assert "Headline Reach and Steal cover QB/RB/WR/TE" in page
+
+
+# ------------------------------------------------- the board's authority rule
+
+def _publish_with_previews(db, tmp_path, league: League, issue_key: str,
+                           preview: str):
+    """Publish an issue whose Common Tactical Picture carries real previews."""
+    from leaguepage.matchup_packet import compute_week
+
+    with Storage(db) as s:
+        for key in ("hardware", "power", "tracks", "fades", "forceflow",
+                    "blackbox", "false-assumptions", "branches", "draft-capsules"):
+            s.set_issue_module(league_slug=league.slug, season=SEASON, issue_key=issue_key,
+                               module_key=key, included=0)
+        wk = int(issue_key.removeprefix("week-"))
+        idir = tmp_path / "editorial" / SEASON / league.slug / issue_key
+        ldir = idir / "lowdown"
+        ldir.mkdir(parents=True, exist_ok=True)
+        (ldir / "lowdown.md").write_text("# The Lowdown\n\nWords.", encoding="utf-8")
+        approve(s, league_slug=league.slug, season=SEASON, issue_key=issue_key,
+                module_key="lowdown", base_dir=tmp_path / "editorial")
+
+        computed = compute_week(s, league, wk)
+        for sm in computed["scored"]:
+            mdir = idir / "matchups" / sm["matchup"]["matchup_slug"]
+            mdir.mkdir(parents=True, exist_ok=True)
+            (mdir / "draft.md").write_text(preview, encoding="utf-8")
+        approve(s, league_slug=league.slug, season=SEASON, issue_key=issue_key,
+                module_key="ctp", base_dir=tmp_path / "editorial")
+        return publish_assembled_issue(s, league, SEASON, issue_key, week=wk,
+                                       published_dir=tmp_path / "published",
+                                       base_dir=tmp_path / "editorial")
+
+
+PREVIEW = ("The loser of this one owns the doghouse. "
+           "Both of these rosters have a hole in them somewhere.")
+
+
+def _cards(html: str) -> list[str]:
+    return re.findall(r'<a class="game.*?</a>', html, re.S)
+
+
+def test_before_publication_the_board_shows_the_machine_fallback(site_env):
+    """Nothing has shipped, so there is nothing of his to show."""
+    db, tmp = site_env
+    _build(db, tmp)
+    home = (tmp / "dist" / "surfeit" / "index.html").read_text(encoding="utf-8")
+    cards = _cards(home)
+    assert cards, "the board renders"
+    assert all("Scout view" in c for c in cards)
+    assert not any("His preview" in c for c in cards)
+
+
+def test_after_publication_the_board_shows_what_he_published(site_env):
+    """The defect this exists to prevent: all eleven real cards said "Scout
+    view" while 14,637 characters of his previews were already public inside
+    the issue, because the board asked Desk workflow state instead of the
+    published issue."""
+    db, tmp = site_env
+    _publish_with_previews(db, tmp, TEST_SURFEIT, "week-01", PREVIEW)
+    _build(db, tmp)
+    home = (tmp / "dist" / "surfeit" / "index.html").read_text(encoding="utf-8")
+    cards = _cards(home)
+    assert cards
+    assert all("His preview" in c for c in cards), cards[0][:400]
+    assert "owns the doghouse" in home, "his own sentence reaches the card"
+
+
+def test_the_card_quotes_him_and_does_not_rewrite_him(site_env):
+    """No summarisation at build time and no generated replacement copy:
+    the excerpt is a literal run of sentences out of the published preview."""
+    db, tmp = site_env
+    prose = (PREVIEW + "\n\nA whole paragraph that must not appear on a card.")
+    _publish_with_previews(db, tmp, TEST_SURFEIT, "week-01", prose)
+    _build(db, tmp)
+    home = (tmp / "dist" / "surfeit" / "index.html").read_text(encoding="utf-8")
+    found = re.search(r'class="thesis">(.*?)</span>', home, re.S)
+    assert found, home[:500]
+    text = found.group(1).replace("&#39;", "'").replace("&amp;", "&")
+    assert text.startswith("The loser of this one owns the doghouse.")
+    assert "whole paragraph" not in text
+    assert text in " ".join(prose.split()), "the card text is verbatim"
+
+
+def test_desk_workflow_state_no_longer_decides_what_readers_see(site_env):
+    """matchup_state is Desk state: publishing never advances it, and its
+    key churns when a team is named. Moving every row to a status that used
+    to mean "not ready", and churning the slug, must not take his published
+    writing off the page."""
+    db, tmp = site_env
+    _publish_with_previews(db, tmp, TEST_SURFEIT, "week-01", PREVIEW)
+    with Storage(db) as s:
+        s._conn.execute(
+            "UPDATE matchup_state SET status='packet_ready', "
+            "matchup_slug=matchup_slug||'-churned' "
+            "WHERE league_slug=? AND season=? AND week=?",
+            (TEST_SURFEIT.slug, SEASON, 1))
+        s._conn.commit()
+    _build(db, tmp)
+    home = (tmp / "dist" / "surfeit" / "index.html").read_text(encoding="utf-8")
+    assert all("His preview" in c for c in _cards(home))
+    assert "owns the doghouse" in home
+
+
+def test_publication_freezes_which_game_each_heading_is_about(site_env):
+    """So a rename six weeks later cannot reach an issue that already
+    shipped, and no build ever has to match a heading he typed against
+    whatever the teams are called that day."""
+    db, tmp = site_env
+    path = _publish_with_previews(db, tmp, TEST_SURFEIT, "week-01", PREVIEW)
+    frozen = json.loads(path.read_text(encoding="utf-8"))["matchups"]
+    assert len(frozen) == 5, frozen
+    for m in frozen:
+        assert m["heading"] and len(m["roster_ids"]) == 2
+        assert m["key"] == f"1:{m['roster_ids'][0]}:{m['roster_ids'][1]}"
+    assert len({tuple(m["roster_ids"]) for m in frozen}) == 5, "every game once"
+
+
+def test_a_published_issue_is_never_written_back_to(site_env):
+    """Reading previews out of the snapshot must not touch it."""
+    db, tmp = site_env
+    path = _publish_with_previews(db, tmp, TEST_SURFEIT, "week-01", PREVIEW)
+    original = path.read_bytes()
+    _build(db, tmp)
+    _build(db, tmp)
+    assert path.read_bytes() == original
+
+
+def test_a_rename_after_publication_does_not_move_his_words(site_env):
+    """The churn that stranded two of The Surfeit's week-1 state rows, run
+    against the board: rename every team in the league and his published
+    previews stay attached to the games they were written about. The names
+    in the heading are frozen at publication, so nothing later has to guess.
+    """
+    db, tmp = site_env
+    _publish_with_previews(db, tmp, TEST_SURFEIT, "week-01", PREVIEW)
+    _build(db, tmp)
+    before = (tmp / "dist" / "surfeit" / "index.html").read_text(encoding="utf-8")
+    assert before.count("His preview") == 5
+
+    with Storage(db) as s:
+        for rid in range(1, 11):
+            s.set_public_team_name("surfeit", rid, f"Renamed Squad {rid}")
+    _build(db, tmp)
+    after = (tmp / "dist" / "surfeit" / "index.html").read_text(encoding="utf-8")
+
+    assert "Renamed Squad" in after, "the rename did reach the page"
+    assert after.count("His preview") == 5, "and took none of his writing with it"
+    assert "owns the doghouse" in after

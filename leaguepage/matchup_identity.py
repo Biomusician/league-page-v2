@@ -1,0 +1,304 @@
+"""One immutable name for a matchup, and the published prose that belongs to it.
+
+A matchup has been identified three different ways in this product and two
+of them move. The packet slug (`vhs-cowboys-vs-roster-10`) is built from
+display names before public names resolve, so it changes the moment a team
+is named: The Surfeit's week 1 holds seven `matchup_state` rows for five
+games, because `roster-6-vs-swifty-mahomey` and `wild-seekats-vs-roster-10`
+were stranded when rosters 6 and 10 got names. The public anchor is built
+from the resolved names, so it changes when the Commissioner renames a
+team. Both are display strings doing the work of a key.
+
+The two roster ids do not move. A game is the two teams that played it in a
+given week, and that is what everything here keys on. Display names stay
+where they belong, on the page.
+
+This module also answers the question the public board needs to ask after
+an issue ships: *what did he actually write about this game?* The answer
+lives in the published snapshot, which is immutable and is the only record
+of what was approved -- not in `matchup_state`, which the publish pipeline
+never advances (Disco's week-2 rows still read `packet_ready`, stamped nine
+seconds before the issue published) and which loses rows to slug churn.
+"""
+from __future__ import annotations
+
+import re
+import unicodedata
+
+CTP_MODULE = "ctp"
+
+# The Common Tactical Picture is one markdown section with a heading per
+# game. Every heading across the four published issues is `###`, but the
+# level is not the load-bearing part -- the split is on any heading.
+_HEADING_RE = re.compile(r"^(#{1,6})[ \t]+(.+?)[ \t]*$", re.M)
+
+# " vs " and " vs. " both appear, the second only in The Surfeit's week 2.
+_VS_RE = re.compile(r"\s+(?:vs\.?|v\.)\s+", re.I)
+
+# A heading side may carry the team's record, in either of the two shapes
+# the issues use: "Name (Callsign; 1-0)" and "Name (0-1)".
+_RECORD_RE = re.compile(r"[;,]?\s*\d+-\d+(?:-\d+)?\s*", re.I)
+
+
+def matchup_key(week: int, roster_ids) -> str:
+    """`week:lo:hi` -- the one identifier for a game that never churns.
+
+    League and season are not in the key because every store that uses it
+    is already scoped to one league-season: the published snapshot is a
+    file at `<league>/<season>/`, and the state table has both as columns.
+    Putting them in the string again would only invite them to disagree
+    with the container.
+    """
+    a, b = sorted(int(r) for r in roster_ids)
+    return f"{int(week)}:{a}:{b}"
+
+
+def key_of_matchup(week: int, matchup: dict) -> str | None:
+    """The key for an `analyze_week` matchup, or None if it is not a pair."""
+    rids = [t.get("roster_id") for t in (matchup.get("teams") or [])]
+    rids = [r for r in rids if r is not None]
+    if len(rids) != 2:
+        return None
+    return matchup_key(week, rids)
+
+
+# --------------------------------------------------------------- name match
+
+def _fold(s: str) -> str:
+    """Compare names the way a reader would: case, accents and punctuation
+    are not identity. The corpus needs every one of those -- curly
+    apostrophes in "Goff'n", an accent in "L'entente", an emoji in
+    "SHACtin' a Fool".
+    """
+    s = unicodedata.normalize("NFKD", s or "")
+    s = "".join(c for c in s if not unicodedata.combining(c))
+    return re.sub(r"[^a-z0-9]+", "", s.lower())
+
+
+def _candidates(side: str) -> list[str]:
+    """The strings a heading side might be matching, widest first.
+
+    A published heading is prose he typed, so it carries whatever he felt
+    like adding that week: the callsign, the record, both, or neither.
+    """
+    side = side.strip().strip("*_ ")
+    out = [side]
+    # drop a trailing record, with or without the parenthetical around it
+    no_rec = re.sub(r"\(\s*" + _RECORD_RE.pattern + r"\)\s*$", "", side).strip()
+    inner = re.sub(r"(\([^)]*?)" + _RECORD_RE.pattern + r"\)", r"\1)", side)
+    inner = inner.replace("( ", "(").replace(" )", ")").replace("(;", "(")
+    inner = re.sub(r"\(\s*\)", "", inner).strip()
+    out += [no_rec, inner]
+    # and the bare name before any parenthetical at all
+    out.append(re.sub(r"\s*\([^)]*\)\s*$", "", side).strip())
+    seen, uniq = set(), []
+    for c in out:
+        if c and c not in seen:
+            seen.add(c)
+            uniq.append(c)
+    return uniq
+
+
+def resolve_side(side: str, names: dict[int, str]) -> int | None:
+    """Which roster a heading side names, or None when it is not certain.
+
+    Ambiguity is None, never a guess. Two teams whose names fold to the
+    same string is a real possibility in a league that lets a manager pick
+    the name, and picking one of them would attach his writing about one
+    game to another.
+    """
+    full = {rid: _fold(nm) for rid, nm in names.items()}
+    # The stored name usually carries the callsign ("Statistical Anomalies
+    # (McLovin)") and a heading sometimes does not, so both sides get the
+    # parenthetical stripped before the widest comparison.
+    bare = {rid: _fold(re.sub(r"\s*\([^)]*\)\s*$", "", nm or ""))
+            for rid, nm in names.items()}
+    for folded in (full, bare):
+        for cand in _candidates(side):
+            f = _fold(cand)
+            if not f:
+                continue
+            hits = [rid for rid, fn in folded.items() if fn == f]
+            if len(hits) == 1:
+                return hits[0]
+            if len(hits) > 1:
+                return None
+    # last resort: the heading side starts with exactly one team's name.
+    # "Swanson (0-1)" against "Swanson" is already handled above; this
+    # catches a name he extended rather than annotated.
+    f_side = _fold(side)
+    hits = [rid for rid, fn in folded.items() if fn and f_side.startswith(fn)]
+    if len(hits) == 1:
+        return hits[0]
+    return None
+
+
+# ------------------------------------------------------- published previews
+
+def split_ctp(content_md: str) -> list[tuple[str, str]]:
+    """[(heading, body)] for one published Common Tactical Picture section.
+
+    Prose before the first heading is the section's own opening and belongs
+    to no game, so it is dropped rather than attached to the first one.
+    """
+    if not content_md:
+        return []
+    out: list[tuple[str, str]] = []
+    marks = list(_HEADING_RE.finditer(content_md))
+    for i, m in enumerate(marks):
+        end = marks[i + 1].start() if i + 1 < len(marks) else len(content_md)
+        body = content_md[m.end():end].strip()
+        if body:
+            out.append((m.group(2).strip(), body))
+    return out
+
+
+def previews_from_snapshot(snapshot: dict, week: int,
+                           names: dict[int, str]) -> tuple[dict[str, dict], list[str]]:
+    """(key -> {heading, body}, unmapped headings) for a published issue.
+
+    Two routes, in order. A snapshot published from now on carries a frozen
+    `matchups` list pairing each heading with the roster ids that played,
+    resolved while the names were still current -- read that and no name
+    matching happens at all. An issue published before that existed is
+    immutable, so its headings are matched against today's public names,
+    and a heading that cannot be resolved to exactly one pair is returned
+    as unmapped rather than attached to a game on a guess.
+    """
+    section = next((s for s in (snapshot.get("sections") or [])
+                    if s.get("module_key") == CTP_MODULE), None)
+    if not section:
+        return {}, []
+    blocks = split_ctp(section.get("content_md") or "")
+    frozen = {(m.get("heading") or "").strip(): m.get("roster_ids")
+              for m in (snapshot.get("matchups") or [])}
+
+    out: dict[str, dict] = {}
+    unmapped: list[str] = []
+    for heading, body in blocks:
+        rids = frozen.get(heading)
+        if not rids:
+            sides = _VS_RE.split(heading)
+            if len(sides) == 2:
+                pair = [resolve_side(s, names) for s in sides]
+                rids = pair if all(p is not None for p in pair) else None
+        if not rids or len(set(rids)) != 2:
+            unmapped.append(heading)
+            continue
+        out[matchup_key(week, rids)] = {"heading": heading, "body": body}
+    return out, unmapped
+
+
+# A published body can open with the provenance banner the issue builder
+# injects, which is markup rather than writing.
+_BANNER_RE = re.compile(r"\A(?:\s*<(p|div)\b[^>]*>.*?</\1>\s*)+", re.S | re.I)
+_BLOCK_MARKUP_RE = re.compile(r"\A\s*(?:<[^>]+>|[#>*\-\d.|`]+\s)")
+# A terminator ends a sentence only outside brackets and quotes. The same
+# rule receipts.py needs, for the same reason: a quoted exclamation is not
+# the end of anything.
+_TERMINATORS = ".!?"
+
+# A period after one of these is not the end of a sentence. Kept small and
+# concrete rather than general: this is a football newsletter, and the
+# abbreviations that actually break it are player names. Without the guard
+# a card read "The Dude has Amon-Ra St." and stopped there.
+_ABBREV = {"st", "jr", "sr", "dr", "mr", "mrs", "ms", "no", "vs", "etc",
+           "inc", "co", "ft", "mt", "approx", "est"}
+_ABBREV_RE = re.compile(r"(?:^|[^A-Za-z])([A-Za-z]{1,6})\Z")
+
+
+def _ends_sentence(text: str, i: int) -> bool:
+    """Is the terminator at `text[i]` really the end of one?"""
+    if text[i] != ".":
+        return True
+    m = _ABBREV_RE.search(text[:i])
+    if not m:
+        return True
+    word = m.group(1)
+    # a single letter is an initial: "A.J. Brown", "D.K. Metcalf"
+    return not (len(word) == 1 or word.lower() in _ABBREV)
+
+
+def _first_sentences(text: str, *, minimum: int = 70, cap: int = 260) -> str:
+    """The opening sentence or two of a paragraph, whole and unaltered.
+
+    This selects; it never rewrites, summarises or truncates mid-sentence.
+    A thesis of five words is a real thing he writes -- "Eek." -- so a very
+    short opener takes the next sentence with it rather than standing alone
+    on a card, and the pair stops at the first sentence boundary past the
+    cap rather than cutting one in half.
+    """
+    depth = quote = 0
+    straight = False
+    out: list[str] = []
+    start = 0
+    for i, ch in enumerate(text):
+        if ch in "([":
+            depth += 1
+        elif ch in ")]":
+            depth = max(0, depth - 1)
+        elif ch == '"':
+            straight = not straight
+        elif ch == "“":
+            quote += 1
+        elif ch == "”":
+            quote = max(0, quote - 1)
+        elif (ch in _TERMINATORS and not (depth or quote or straight)
+              and _ends_sentence(text, i)):
+            out.append(text[start:i + 1].strip())
+            start = i + 1
+            joined = " ".join(out)
+            if len(joined) >= minimum or len(joined) >= cap:
+                return joined
+    joined = " ".join(out).strip()
+    return joined or text.strip()
+
+
+def excerpt_of(body: str, *, minimum: int = 70, cap: int = 260) -> str | None:
+    """The card's display line, taken verbatim from the published preview.
+
+    The first paragraph that is prose rather than markup: a published body
+    can open with the provenance banner, and a card that led with "AI
+    AI-generated - Commish edited" would be showing the reader the
+    scaffolding instead of the writing.
+    """
+    body = _BANNER_RE.sub("", body or "").strip()
+    for para in re.split(r"\n\s*\n", body):
+        para = para.strip()
+        if not para or _BLOCK_MARKUP_RE.match(para):
+            continue
+        text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", para)).strip()
+        if len(text) < 25:
+            continue
+        return _first_sentences(text, minimum=minimum, cap=cap)
+    return None
+
+
+def frozen_matchups(week: int, ctp_md: str, names: dict[int, str]) -> list[dict]:
+    """What publication freezes so a later build never has to name-match.
+
+    The resolution happens here, at the one moment the names in the heading
+    and the names in the league are certainly the same. Recorded beside the
+    prose it describes, for the same reason section provenance is: the claim
+    "this heading is that game" is only true of the names in force when it
+    was written, and a rename six weeks later must not be able to reach it.
+
+    A heading that cannot be placed is simply absent, which leaves the
+    reader to try name matching and, failing that, to fall back to Scout
+    View. Publication is never blocked on this.
+    """
+    out = []
+    for heading, _body in split_ctp(ctp_md or ""):
+        sides = _VS_RE.split(heading)
+        if len(sides) != 2:
+            continue
+        rids = [resolve_side(s, names) for s in sides]
+        if any(r is None for r in rids) or len(set(rids)) != 2:
+            continue
+        out.append({
+            "heading": heading,
+            "key": matchup_key(week, rids),
+            "roster_ids": sorted(int(r) for r in rids),
+            "names": [names.get(int(r)) or f"Roster {r}" for r in rids],
+        })
+    return out

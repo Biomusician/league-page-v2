@@ -31,7 +31,8 @@ from leaguepage.config import (DIST_DIR, LEAGUES, PUBLISHED_DIR, SITE_URL, STATI
                                TEMPLATES_DIR, League)
 from leaguepage.privacy import (ALWAYS_FORBIDDEN, MIN_HANDLE_LEN, PRIVATE_PATTERNS,
                                 handle_re, published_matcher)
-from leaguepage import archive as _archive, prose, provenance
+from leaguepage import (archive as _archive, matchup_identity, prose,
+                       provenance, publish)
 from leaguepage.draft_value import SKILL_POSITIONS
 from leaguepage.editorial import load_coalitions
 from leaguepage.matchup_analysis import (COMPLETE, IN_PROGRESS, all_play, analyze_week,
@@ -236,6 +237,23 @@ def _redirect_html(href: str) -> str:
             f'<title>This issue moved</title></head><body>'
             f'<p>This issue moved. <a href="{safe}">Open it here</a>.</p>'
             f'</body></html>\n')
+
+
+def _published_previews(league: League, season: str, week: int,
+                        names: dict, published_dir: Path) -> tuple[dict, list[str]]:
+    """(matchup key -> published preview, headings that could not be placed).
+
+    Reads the LATEST revision, so a correction reaches the board the same
+    way it reaches the issue page. Nothing is written back and nothing in
+    the snapshot is altered: this only reads what shipped.
+    """
+    issue_key = f"week-{week:02d}"
+    family = publish.snapshot_family(published_dir, league.slug, season, issue_key)
+    if not family:
+        return {}, []
+    snap = json.loads(family[-1].read_text(encoding="utf-8"))
+    plain = {rid: (v.get("name") or f"Roster {rid}") for rid, v in (names or {}).items()}
+    return matchup_identity.previews_from_snapshot(snap, week, plain)
 
 
 def _load_snapshots(league: League, published_dir: Path) -> list[dict]:
@@ -584,19 +602,30 @@ def build_league(
     computed = compute_week(storage, league, week)
     cards = []
     if computed:
-        root = week_dir(league, season, week, editorial_dir)
         order = ("FEATURE", "MAJOR", "STANDARD", "CAPSULE")
+        # What he wrote is what the published issue says he wrote. This used
+        # to ask `matchup_state.status`, which is Desk workflow state: the
+        # publish pipeline never advances it (Disco's week-2 rows still read
+        # `packet_ready`, stamped nine seconds before that issue published),
+        # and it is keyed on a display slug that churns when a team is named,
+        # which stranded two of The Surfeit's week-1 rows. So all eleven
+        # week-2 cards showed a machine-written Scout View while 14,637
+        # characters of his previews were already public inside the issue.
+        #
+        # The published snapshot is immutable, it is the record of what was
+        # approved, and it is keyed on the two roster ids, which do not move.
+        previews, unmapped = _published_previews(league, season, week, names,
+                                                 published_dir)
+        for h in unmapped:
+            warnings.append(
+                f"{league.slug}: published week {week} preview '{h[:60]}' could not "
+                f"be matched to a game; that card falls back to Scout View")
         for sm in computed["scored"]:
             m = sm["matchup"]
-            from leaguepage import prose_store
-
-            text = prose_store.repository(base_dir=root.parent.parent.parent).get(
-                prose_store.ProseKey.matchup(
-                    league.slug, season, f"week-{week:02d}",
-                    m["matchup_slug"])).text
-            status = matchup_status(sm["state"], bool(text))
-            approved = (status in ("approved", "locked") and text
-                        and not any(b in text for b in BLOCKED_MARKERS))
+            key = matchup_identity.key_of_matchup(week, m)
+            pub = previews.get(key) if key else None
+            text = (pub or {}).get("body") or ""
+            approved = bool(text) and not any(b in text for b in BLOCKED_MARKERS)
             a, b = m["teams"]
             names_line = " vs ".join(
                 names[t["roster_id"]]["name"] or f"Roster {t['roster_id']}" for t in (a, b))
@@ -620,6 +649,10 @@ def build_league(
                 "tags": sm["tags"],
                 "prominence": (sm["state"] or {}).get("prominence_override") or sm["recommended_prominence"],
                 "preview_html": _render_md(text) if approved else None,
+                # His own opening sentence, selected and never rewritten, so
+                # the card says something about this game instead of naming
+                # the two teams twice.
+                "excerpt": matchup_identity.excerpt_of(text) if approved else None,
             })
         cards.sort(key=lambda c: order.index(c["prominence"]))
     # The Common Tactical Picture page renders further down, once the

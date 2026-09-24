@@ -118,6 +118,36 @@ def _prose_only(sections: list[dict] | None) -> list[dict]:
             for s in (sections or [])]
 
 
+def names_for_snapshot(storage, league) -> dict:
+    """roster_id -> the public name, as it stands at publication."""
+    from leaguepage.team_names import resolve_public_names
+
+    try:
+        return {rid: (v.get("name") or f"Roster {rid}")
+                for rid, v in resolve_public_names(storage, league).items()}
+    except Exception:
+        return {}
+
+
+def _frozen_matchups(sections: list[dict], week, names: dict) -> list[dict]:
+    """Each Common Tactical Picture heading paired with the rosters it is
+    about. Best effort: a draft issue has no week and no such section, and
+    an issue whose headings cannot be placed still publishes its prose."""
+    from leaguepage import matchup_identity
+
+    if not week:
+        return []
+    ctp = next((s for s in sections
+                if s.get("module_key") == matchup_identity.CTP_MODULE), None)
+    if not ctp:
+        return []
+    try:
+        return matchup_identity.frozen_matchups(
+            int(week), ctp.get("content_md") or "", names)
+    except Exception:
+        return []
+
+
 def publish_assembled_issue(
     storage: Storage,
     league: League,
@@ -184,6 +214,14 @@ def publish_assembled_issue(
         "issue_label": issue_key.replace("week-", "Week ").replace("draft", "Draft Issue"),
         "published_at": utcnow_iso(),
         "sections": sections,
+        # Which game each Common Tactical Picture heading is about, resolved
+        # while the names in the heading are still the names in force. The
+        # public board reads his preview out of this file rather than out of
+        # Desk workflow state, and without this it would have to match a
+        # heading he typed against whatever the teams are called on the day
+        # of the build. Two issues already shipped without it and are
+        # immutable, so the reader falls back to name matching for those.
+        "matchups": _frozen_matchups(sections, week, names_for_snapshot(storage, league)),
     }
     snap_path = ((published_dir or PUBLISHED_DIR) / league.slug / season
                  / f"{issue_key}.json")
