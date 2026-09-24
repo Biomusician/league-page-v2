@@ -48,7 +48,6 @@ LABELS = {
     "draft": "Boldest Call", "value": "Best Value",
 }
 FORM_LABELS = {"hot": "Running Hot", "trouble": "In Trouble"}
-TAGS = {"draft": ["REACH"], "value": ["STEAL"], "receipt": ["RECEIPT"]}
 
 # Families whose story is one roster's, so the link is that team's page.
 _TEAM_PAGE = {"watch", "availability", "room", "standings", "form", "record"}
@@ -79,7 +78,8 @@ def _href(kind: str, item: dict, roster_ids: list[int], slugs: dict[int, str],
     if kind in _TEAM_PAGE and len(roster_ids) == 1 and slugs.get(roster_ids[0]):
         return f"team/{slugs[roster_ids[0]]}/index.html", "Team page"
     if kind in _RESULT:
-        wk = item.get("week")
+        # The issue that recaps the game, which is the one after its week.
+        wk = item.get("covered_week") or item.get("week")
         if wk is not None and int(wk) in issue_hrefs:
             return issue_hrefs[int(wk)], "The issue"
         return "standings/index.html", "Standings"
@@ -107,6 +107,23 @@ def _headline(kind: str, item: dict) -> str:
         if quote:
             return f"“{quote}”" if item.get("verbatim", True) else quote
     return str(item.get("headline") or "").strip()
+
+
+def _sentence(text: str) -> str:
+    """One line of briefing copy: capitalised, and ended."""
+    text = " ".join(str(text or "").split())
+    if not text:
+        return ""
+    text = text[0].upper() + text[1:]
+    return text if text[-1] in ".!?\u2026\u201d\"" else text + "."
+
+
+def _detail(kind: str, item: dict) -> str:
+    if kind == "receipt":
+        # His ruling, as the ledger states it for readers; the inbox row's
+        # own line is the engine's reading and is for him.
+        return _sentence(item.get("public_status") or "")
+    return _sentence(item.get("what_changed") or "")
 
 
 def public_items(items: list[dict], *, slugs: dict[int, str],
@@ -137,10 +154,9 @@ def public_items(items: list[dict], *, slugs: dict[int, str],
             "kind": kind,
             "label": label,
             "headline": _headline(kind, item),
-            "detail": str(item.get("what_changed") or "").strip(),
+            "detail": _detail(kind, item),
             "href": href,
             "cta": cta,
-            "tags": list(TAGS.get(kind, [])),
             "score": int(sig.get("score") or 0),
             "band": sig.get("band") or "Minor",
             "horizon": sig.get("horizon") or "current",

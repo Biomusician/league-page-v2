@@ -347,3 +347,12 @@ def test_a_lowercased_private_handle_still_blocks():
     c = ctx(private_handles=["ConfedFatties"])
     fs = check("confedfatties had a night.", c=c)
     assert only(fs, pubqa.PRIVACY) and only(fs, pubqa.PRIVACY)[0].severity == BLOCKER
+
+
+def test_a_heading_that_overlaps_two_teams_equally_names_neither():
+    """'Statistical Bandidos' shares one token with Statistical Anomalies and
+    one with Los Bandidos. It used to resolve to whichever came first."""
+    rid, toks = pubqa._resolve_team_heading("Statistical Bandidos", ctx())
+    assert rid is None and toks == {"statistical", "bandidos"}
+    rid, _ = pubqa._resolve_team_heading("Statistical Anomalies", ctx())
+    assert rid == 3

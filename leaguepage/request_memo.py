@@ -8,8 +8,9 @@ are just not told they are on the same page.
 
 This is that message. A Desk GET opens a scope; inside it, a decorated read
 computes once per distinct argument and hands the same result back after
-that. Outside a scope (scripts, the site build, tests that do not open
-one) nothing is cached and nothing changes. Writes never open a scope: a
+that. The site build opens one of its own for the same reason. Outside
+a scope (scripts, tests that do not open one) nothing is cached and
+nothing changes. Writes never open a scope: a
 POST that changes intent and then reads it back must see its own write,
 so only GET requests are memoised, and the scope ends with the request.
 
@@ -77,4 +78,9 @@ def cached(key_fn: Callable[..., Any]):
 
 
 def db_of(storage) -> str:
-    return str(getattr(storage, "db_path", ""))
+    """The database as a key: one spelling of the path, so a relative and
+    an absolute path to the same file are one entry, not a miss."""
+    import os
+
+    path = str(getattr(storage, "db_path", "") or "")
+    return os.path.abspath(path) if path and path != ":memory:" else path

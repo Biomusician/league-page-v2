@@ -168,3 +168,34 @@ def test_the_draft_review_route_fixes_the_roster_too(env):
                           "winner": "Team 2", "note": ""}, follow_redirects=False)
     assert r.status_code == 303, r.text
     assert _decision(db, "biggest-reach", workflow="draft")["winner_roster_id"] == 2
+
+
+def test_a_winner_that_only_starts_with_a_team_name_is_nobody(env):
+    """The heading resolver accepts a name he extended; a winner box does
+    not, because a player whose name starts with a team's is a player."""
+    db, _tmp = env
+    client = TestClient(create_app(db_path=db))
+    _decide(client, "escape-artist", "Team 3 Superfan")
+    assert _decision(db, "escape-artist")["winner_roster_id"] is None
+    _decide(client, "galaxy-brain", "Team 3")
+    assert _decision(db, "galaxy-brain")["winner_roster_id"] == 3
+
+
+def test_a_legacy_award_that_names_no_team_is_reported_by_the_build(env):
+    """A pre-roster row whose text is a slug from a name since changed sits
+    on no team page. The build says so instead of dropping it in silence."""
+    db, tmp = env
+    with Storage(db) as s:
+        s.set_award_decision(league_slug="surfeit", season=SEASON, workflow="week-01",
+                             award_key="hard-luck-bastard", decision="awarded",
+                             winner="stafford-son")
+        # a player is a legitimate winner and names no team on purpose
+        s.set_award_decision(league_slug="surfeit", season=SEASON, workflow="week-01",
+                             award_key="waiver-wire-heist", decision="manual",
+                             winner="James Conner")
+    _publish_week_one(db, tmp)
+    out = _build(db, tmp)
+    hit = [w for w in out["warnings"] if "stafford-son" in w]
+    assert len(hit) == 1 and "no team page" in hit[0], out["warnings"]
+    assert AWARD_NAMES["hard-luck-bastard"] in hit[0]
+    assert not [w for w in out["warnings"] if "James Conner" in w]

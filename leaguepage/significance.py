@@ -98,8 +98,14 @@ def horizon_of(item: dict, ctx: dict | None = None) -> tuple[str, str | None]:
     # the model off. `build_inbox` falls back to 1 when no sync has run,
     # and under the old order that made every week of the season current
     # however many issues were on disk.
-    if int(wk) in {int(w) for w in (ctx.get("covered_weeks") or ())}:
-        return HISTORICAL, f"the week {int(wk)} issue has already published"
+    # What covers an item is the issue about its week unless the item
+    # says otherwise: a result carries `covered_week` = its week + 1,
+    # because the week-N issue previews week N's games and recaps week
+    # N-1's. Without that, shipping the week-2 issue retired week 2's
+    # results before the issue that would recap them existed.
+    covering = int(item.get("covered_week") or wk)
+    if covering in {int(w) for w in (ctx.get("covered_weeks") or ())}:
+        return HISTORICAL, f"the week {covering} issue has already published"
     current = ctx.get("current_week")
     if current is None or int(wk) >= int(current):
         return CURRENT, None
@@ -210,13 +216,16 @@ def score_item(item: dict, ctx: dict | None = None, weights: dict = WEIGHTS) -> 
 
 
 def rank(items: list[dict], ctx_for=None, weights: dict = WEIGHTS) -> list[dict]:
-    """Score every item and return them ranked, highest first. Ties break on
-    category then id so ordering is stable across runs and testable."""
+    """Score every item and return them ranked, highest first. Ties on the
+    rounded score break on the raw magnitude, then category, then id, so
+    two items an integer apart are ordered by the fact and not the
+    alphabet, and ordering is stable across runs."""
     out = []
     for it in items:
         ctx = ctx_for(it) if ctx_for else {}
         out.append({**it, "significance": score_item(it, ctx, weights)})
     out.sort(key=lambda i: (-i["significance"]["score"],
+                            -float(i.get("magnitude") or 0.0),
                             i.get("category", ""), i.get("item_id", "")))
     return out
 

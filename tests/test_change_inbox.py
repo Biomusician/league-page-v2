@@ -778,3 +778,101 @@ def test_the_header_never_counts_rows_the_page_does_not_render(league_env):
     with Storage(db) as s:
         full = ci.build_inbox(s, league, SEASON)
     assert board["hidden"] == len(full["items"]) - len(rendered)
+
+
+# ------------------------------------------------ what critics 1 and 3 found
+
+def test_reopen_clears_the_decision(desk):
+    """The Reopen button posts an empty decision. The store refused it with
+    a ValueError, so the one undo the page offered was a 500."""
+    client, league, db = desk
+    data = {"item_id": "change:upset:1:5", "issue_key": "week-02", "route": "", "note": ""}
+    client.post(f"/commissioner/{league.slug}/{SEASON}/inbox/decide",
+                data={**data, "decision": "save"}, follow_redirects=False)
+    with Storage(db) as s:
+        assert "change:upset:1:5" in s.get_story_decisions(league.slug, SEASON, "week-02")
+    r = client.post(f"/commissioner/{league.slug}/{SEASON}/inbox/decide",
+                    data={**data, "decision": ""}, follow_redirects=False)
+    assert r.status_code == 303, r.text
+    with Storage(db) as s:
+        assert "change:upset:1:5" not in s.get_story_decisions(league.slug, SEASON, "week-02")
+
+
+def test_an_upset_needs_seeds_that_mean_something():
+    """At 0-0 the standings are roster-id order, so 'was 9th going in'
+    would be a fact about Sleeper's numbering. The blowout stands."""
+    items = _diff({"weeks_played": 0}, {"results": {"1:1": [9, 150.0, 2, 100.0]}})
+    assert _by_id(items, "change:upset") is None
+    assert _by_id(items, "change:blowout") is not None
+    assert _by_id(_diff({}, {"results": {"5:1": [9, 150.0, 2, 100.0]}}),
+                  "change:upset") is not None
+
+
+def test_a_side_at_zero_is_not_a_result_whatever_the_snapshot_says():
+    """A snapshot stored before capture_state skipped weeks under way
+    still pairs a 59.82 with a 0.00; the diff refuses it too."""
+    items = _diff({}, {"results": {"2:2": [8, 59.82, 5, 0.0]}})
+    assert not any(i["item_id"].startswith(("change:blowout", "change:upset", "change:narrow"))
+                   for i in items), [i["item_id"] for i in items]
+
+
+def test_a_result_says_which_issue_covers_it():
+    """The week-N issue previews week N and recaps N-1, so a week-5 result
+    is covered by the week-6 issue, and links there."""
+    items = _diff({}, {"results": {"5:1": [9, 130.0, 2, 100.0]}})
+    assert _by_id(items, "change:upset")["covered_week"] == 6
+
+
+def test_a_half_played_week_is_not_a_result_yet(league_env):
+    """Thursday night: two rosters have scored and eight sit at 0.00. The
+    snapshot used to pair them and report an upset over a game the loser
+    had not played."""
+    db, league, _tmp = league_env
+    with Storage(db) as s:
+        before = ci.capture_state(s, league, SEASON, 1)
+        assert any(k.startswith("1:") for k in before["results"])
+        populate_matchups(s, league, week=2, teams=N, scores={1: 100.0, 2: 90.0})
+        s.set_meta("current_week", "2")
+        partial = ci.capture_state(s, league, SEASON, 2)
+        assert not any(k.startswith("2:") for k in partial["results"]), partial["results"]
+        populate_matchups(s, league, week=2, teams=N,
+                          scores={rid: 100.0 + rid for rid in range(1, N + 1)})
+        done = ci.capture_state(s, league, SEASON, 2)
+        assert any(k.startswith("2:") for k in done["results"])
+
+
+def test_the_room_signals_are_profiled_with_the_weeks_played(league_env, monkeypatch):
+    """One definition of room strength on the board: the signals used to
+    profile at weeks_played=0 beside change items profiled at the real
+    count, so from week 3 they would have read different rooms."""
+    import leaguepage.team_analytics as ta
+
+    seen = []
+    real = ta.positional_profile
+
+    def recording(storage, league, **kw):
+        seen.append(kw.get("weeks_played"))
+        return real(storage, league, **kw)
+
+    monkeypatch.setattr(ta, "positional_profile", recording)
+    db, league, _tmp = league_env
+    with Storage(db) as s:
+        ci.signal_items(s, league, SEASON, 2, ci._names(s, league))
+    assert seen and all(w == 1 for w in seen), seen
+
+
+def test_a_take_is_found_by_its_roster_when_its_slug_has_moved(league_env):
+    from leaguepage.matchup_packet import compute_week
+    from leaguepage.takes import create_take
+    from leaguepage.weekly_signals import weekly_story_candidates
+
+    db, league, _tmp = league_env
+    with Storage(db) as s:
+        tid = create_take(s, league, SEASON, quote="Roster three is a fraud.",
+                          issue_key="week-01", section="lowdown", week=1,
+                          subject_type="team", subject_roster_id=3,
+                          subject="a-slug-from-before-the-rename", subject_name="Team 3")
+        cands = weekly_story_candidates(s, league, 1, compute_week(s, league, 1))
+    take = next(c for c in cands if c["candidate_id"] == f"story:take:{tid}")
+    assert take["teams"] == ["team-3"]
+    assert "Team 3" in take["headline"]

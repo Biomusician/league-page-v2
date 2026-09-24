@@ -70,7 +70,7 @@ def test_public_families_and_their_labels(item_id, kind, label):
     out = public([inbox(item_id, roster_ids=[7])])
     assert len(out) == 1
     assert out[0]["kind"] == kind and out[0]["label"] == label
-    assert out[0]["tags"] == {"draft": ["REACH"], "value": ["STEAL"]}.get(kind, [])
+    assert "tags" not in out[0], "the label is the tag"
 
 
 def test_form_is_labelled_by_its_direction():
@@ -90,7 +90,7 @@ def test_his_decisions_are_reused_not_second_guessed():
 def test_only_the_whitelisted_fields_leave():
     out = public([inbox("signal:construction:7", 41, roster_ids=[7], featured=True)])[0]
     assert set(out) == {"item_id", "kind", "label", "headline", "detail", "href", "cta",
-                        "tags", "score", "band", "horizon", "featured", "roster_ids", "week"}
+                        "score", "band", "horizon", "featured", "roster_ids", "week"}
     assert not any(k in out for k in PRIVATE)
     assert "secret" not in repr(out) and "his note" not in repr(out)
 
@@ -131,9 +131,32 @@ def test_a_receipt_is_his_words_whole_and_only_when_the_ledger_allows():
     assert public([inbox("change:receipt:3", **base)]) == [], "not cleared"
     out = public([inbox("change:receipt:3", public_receipt=True, verbatim=True, **base)])[0]
     assert out["headline"] == f"“{quote}”"
-    assert out["href"] == "2026/draft/index.html" and out["tags"] == ["RECEIPT"]
+    assert out["href"] == "2026/draft/index.html"
     para = public([inbox("change:receipt:3", public_receipt=True, verbatim=False, **base)])[0]
     assert para["headline"] == quote, "a paraphrase is never inside quotation marks"
     # no provenance, no publication
     assert public([inbox("change:receipt:3", public_receipt=True, roster_ids=[1],
                          quote=quote, href=None)]) == []
+
+
+def test_the_detail_is_one_finished_sentence():
+    out = public([inbox("change:upset:1:1", roster_ids=[7], what_changed="why it moved")])
+    assert out[0]["detail"] == "Why it moved."
+    out = public([inbox("change:upset:1:1", roster_ids=[7], what_changed="Decided by 2.")])
+    assert out[0]["detail"] == "Decided by 2."
+
+
+def test_a_receipts_detail_is_his_ruling_not_the_engines_reading():
+    quote = "Tight end was optional until round 14."
+    out = public([inbox("change:receipt:3", public_receipt=True, verbatim=True,
+                        public_status="Holding up", what_changed="evidence is moving against it",
+                        roster_ids=[1], quote=quote, href="2026/draft/index.html")])[0]
+    assert out["detail"] == "Holding up."
+
+
+def test_a_result_links_to_the_issue_that_recaps_it():
+    """A week-1 result is recapped by the week-2 issue; with no week-3
+    issue a week-2 result goes to the standings."""
+    href = lambda item_id, **kw: (lambda o: (o["href"], o["cta"]))(public([inbox(item_id, **kw)])[0])  # noqa: E731
+    assert href("change:upset:1:2", week=1, covered_week=2, roster_ids=[2, 7]) == (ISSUES[2], "The issue")
+    assert href("change:upset:2:2", week=2, covered_week=3, roster_ids=[2, 7]) == ("standings/index.html", "Standings")

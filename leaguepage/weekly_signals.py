@@ -20,7 +20,8 @@ NOTABLE_DROP_SEARCH_RANK = 120
 
 
 def _cand(cid, category, headline, *, teams=None, players=None, facts=None,
-          ev=None, why="", sections=None, confidence=None, week=None):
+          ev=None, why="", sections=None, confidence=None, week=None,
+          covered_week=None):
     """One story candidate.
 
     `week` is the week the candidate is ABOUT, and it has to survive the
@@ -43,6 +44,9 @@ def _cand(cid, category, headline, *, teams=None, players=None, facts=None,
         "facts": facts or [], "evidence": ev or [], "why": why,
         "recommended_sections": sections or [],
         "confidence": confidence, "week": week,
+        # A result is covered by the issue AFTER its week: the week-N issue
+        # previews week N's games and recaps week N-1's.
+        **({"covered_week": int(covered_week)} if covered_week is not None else {}),
     }
 
 
@@ -367,25 +371,26 @@ def weekly_story_candidates(
                   f"Blowout: {_mlabel(big)} decided by {margin(big):g}",
                   teams=[t["team_slug"] for t in big["teams"]], ev=big["evidence"],
                   why="Largest margin of the week.", sections=["lowdown", "ctp"],
-                  week=week),
+                  week=week, covered_week=week + 1),
             _cand(f"story:photo-finish:{week}", "result",
                   f"Photo finish: {_mlabel(close)} decided by {margin(close):g}",
                   teams=[t["team_slug"] for t in close["teams"]], ev=close["evidence"],
                   why="Narrowest margin of the week.", sections=["lowdown", "ctp"],
-                  week=week),
+                  week=week, covered_week=week + 1),
             _cand(f"story:high-score:{week}", "result",
                   f"Week-high score: "
                   f"{high.get('display_name') or high['team_slug']} with {high['points']:g}",
                   teams=[high["team_slug"]],
                   ev=[evidence.roster_ref(league.league_id, high["roster_id"])],
-                  why="Highest score of the week.", sections=["lowdown"], week=week),
+                  why="Highest score of the week.", sections=["lowdown"], week=week,
+                  covered_week=week + 1),
             _cand(f"story:low-score:{week}", "result",
                   f"Week-low score: "
                   f"{low.get('display_name') or low['team_slug']} with {low['points']:g}",
                   teams=[low["team_slug"]],
                   ev=[evidence.roster_ref(league.league_id, low["roster_id"])],
                   why="Lowest score of the week.", sections=["lowdown", "awards"],
-                  week=week),
+                  week=week, covered_week=week + 1),
         ]
 
     candidates += force_flow_candidates(storage, league, week, team_slugs)
@@ -393,14 +398,19 @@ def weekly_story_candidates(
     candidates += tracks + fades
     candidates += black_box_events(storage, league, week, analysis)
 
-    # open takes touching this week's teams
+    # open takes touching this week's teams: by the roster the take was
+    # fixed to when it was tracked, and by slug only for a take older than
+    # that, since a slug moves with a rename and the roster does not
     for t in storage.open_takes(league.slug):
-        subj_slugs = set(team_slugs.values())
-        if t["subject"] in subj_slugs:
+        rid = t.get("subject_roster_id")
+        subject = team_slugs.get(rid) if rid is not None else None
+        if subject is None and t["subject"] in set(team_slugs.values()):
+            subject = t["subject"]
+        if subject:
             candidates.append(_cand(
                 f"story:take:{t['take_id']}", "take",
-                f"Open take on {t['subject']}: \"{t['quote'][:60]}\"",
-                teams=[t["subject"]],
+                f"Open take on {t.get('subject_name') or subject}: \"{t['quote'][:60]}\"",
+                teams=[subject],
                 facts=[f"Tracked {t['context'] or '?'} {t['season']}; status {t['status']}."],
                 ev=[evidence.take_ref(t["take_id"])],
                 why="A tracked take involves a team in action this week.",

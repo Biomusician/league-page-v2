@@ -242,7 +242,7 @@ Record {{ team.record }} · standings #{{ team.standing }} · PF {{ team.pf }}
 {% if key == "awards" and team.awards %}
 <section class="module">
   <h2 class="section-label">Award Cabinet</h2>
-  <ul>{% for a in team.awards %}<li><strong>{{ a.name }}</strong> — {{ a.issue }}</li>{% endfor %}</ul>
+  <ul>{% for a in team.awards %}<li><strong>{{ a.name }}</strong> · {{ a.issue }}</li>{% endfor %}</ul>
 </section>
 {% endif %}
 

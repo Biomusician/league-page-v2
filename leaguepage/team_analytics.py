@@ -380,6 +380,11 @@ def remaining_schedule(storage: Storage, league_id: str, first_week: int,
     return out
 
 
+# Deterministic (seeded on league and weeks played) and 130-200 ms a call
+# once the gate opens in week 3; the build and a Desk GET each ask four to
+# six times.
+@request_memo.cached(lambda storage, league, through_week, sims=SIMS: (
+    request_memo.db_of(storage), league.slug, int(through_week), int(sims)))
 def playoff_outlook(storage: Storage, league: League, through_week: int,
                     sims: int = SIMS) -> dict:
     """Transparent Monte Carlo on OBSERVED scoring only (no consensus ranks:

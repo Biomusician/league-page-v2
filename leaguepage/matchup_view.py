@@ -107,13 +107,11 @@ class MatchupView:
 
     def as_card(self, *, render_md) -> dict:
         """The dict the public templates read. Same keys as the board always
-        had, plus the identity the templates never needed but the build now
-        joins on."""
+        had, plus the key the build joins on; the view itself keeps the
+        roster ids and the Desk's slug for the code that asks by id."""
         text = self.approved_text
         return {
             "key": self.key,
-            "roster_ids": self.roster_ids,
-            "packet_slug": self.packet_slug,
             "anchor": self.anchor,
             "names": self.names,
             "records": self.records,

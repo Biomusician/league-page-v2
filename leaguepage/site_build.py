@@ -118,10 +118,10 @@ def _home_description(league, front: dict | None, latest: dict | None,
     lead = ((front or {}).get("lead") or {})
     hook = (lead.get("headline") or "").strip()
     if hook:
-        return f"{hook} \u2014 {league.display_name}, {_through(weeks_played)}."
+        return f"{hook} \u00b7 {league.display_name}, {_through(weeks_played)}."
     head = ((latest or {}).get("headline") or "").strip()
     if head:
-        return f"{head} \u2014 {league.display_name}."
+        return f"{head} \u00b7 {league.display_name}."
     return (f"{league.display_name}: the week read through synced data, "
             f"{_through(weeks_played)}.")
 
@@ -359,8 +359,11 @@ def _live_strip(cards: list[dict], week: int, final: bool) -> dict | None:
     if not cards:
         return None
     return {"week": int(week), "final": bool(final),
+            # A score only once the game is over; a Thursday-night partial
+            # beside "in progress" reads as a final to a reader.
             "cards": [{"anchor": c["anchor"], "names": c["names"],
-                       "records": c["records"], "score": c["score"]} for c in cards]}
+                       "records": c["records"],
+                       "score": c["score"] if c.get("final") else None} for c in cards]}
 
 
 def _issue_ctx(snap: dict, *, preview: bool = False, live: dict | None = None) -> dict:
@@ -735,6 +738,25 @@ def build_league(
                     })
                 break
     ranking_source = None
+    _read: dict[int, dict[int, str]] = {}
+
+    def _reading_names(snap: dict) -> dict[int, str]:
+        """The names an issue's prose is read with -- its own frozen ones,
+        else the admissible subset of today's -- warned once per issue when
+        a roster is read on the legacy allowance. Every reader of
+        historical prose on this build (the published ranking, mentions)
+        takes its names from here and nowhere else."""
+        if id(snap) not in _read:
+            then, legacy_rids = matchup_identity.reading_names(snap, names)
+            if legacy_rids:
+                warnings.append(
+                    f"{league.slug}: {snap['issue_label']} froze no team identity and "
+                    f"roster(s) {', '.join(str(r) for r in legacy_rids)} are read with "
+                    "today's names, whose confirmation is later than the issue; "
+                    "republish it as a correction to freeze identity")
+            _read[id(snap)] = then
+        return _read[id(snap)]
+
     if not ranking_ctx:
         # He publishes the ranking as prose in the Draft Issue and nothing
         # ever put it in the power_rankings table, so the page showed the
@@ -747,7 +769,7 @@ def build_league(
         for snap in snaps:
             # The names this issue knew, not today's: a rename after it
             # shipped must not re-attribute its rows.
-            then = matchup_identity.snapshot_names(snap, names) or pub_names
+            then = _reading_names(snap)
             toks = {rid: {t.strip("()'\u2019.,").lower() for t in nm.split()}
                     for rid, nm in then.items()}
             found = extract_ranking(snap["sections"], league_slug=league.slug,
@@ -789,6 +811,25 @@ def build_league(
                 published_awards.append({"award_key": key, "winner": dec.get("winner"),
                                          "winner_roster_id": dec.get("winner_roster_id"),
                                          "issue": f"{snap['season']} {snap['issue_label']}"})
+    # An award decided before decisions fixed the roster matches by text
+    # against today's slug or name. One that matches neither -- a slug from
+    # a name since changed -- sits on no team page, and the build says so
+    # rather than dropping it in silence.
+    for a in published_awards:
+        if a.get("winner_roster_id") is not None or not a.get("winner"):
+            continue
+        # Slug-shaped text only: a player or free text names no team on
+        # purpose (Most Likely to Age Badly went to a player).
+        if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", a["winner"]):
+            continue
+        if not any(a["winner"] in (slugs.get(r), names[r].get("name") or f"Roster {r}")
+                   for r in names):
+            warnings.append(
+                f"{league.slug}: award {AWARD_NAMES.get(a['award_key'], a['award_key'])} "
+                f"({a['issue']}) names '{a['winner']}', which is no team's current name "
+                "or slug, so it is on no team page; re-decide it on the awards page "
+                "to fix the roster")
+
     scores = weekly_scores(storage, league.league_id, MAX_SCAN_WEEK)
     ap = all_play(scores)
 
@@ -999,11 +1040,11 @@ def build_league(
                    if v["name"]}
 
     def _tokens_for(snap: dict) -> dict[int, set[str]]:
-        """The tokens a historical issue's prose should be read with: its
-        own frozen names, or the admissible subset of today's."""
-        then = matchup_identity.snapshot_names(snap, names)
-        return ({rid: _norm_tokens(nm) for rid, nm in then.items()}
-                if then else name_tokens)
+        """The tokens a historical issue's prose is read with: its own
+        frozen names, or the admissible subset of today's. Never today's
+        table as a whole: a roster with no name for that issue has no
+        mentions in it."""
+        return {rid: _norm_tokens(nm) for rid, nm in _reading_names(snap).items()}
     # Tracked takes first, archive-derived receipts after; receipts_for_team
     # applies that order and caps the list.
     from leaguepage.receipts import receipts_for_team
@@ -1578,14 +1619,25 @@ def build_site(
     pages: list[str] = []
     warnings: list[str] = []
     published_names: set[str] = set()
-    for league in (leagues or LEAGUES):
-        for v in resolve_public_names(storage, league).values():
-            if v.get("name"):
-                published_names.add(v["name"])
-        build_league(storage, league, env, out, pages, warnings,
-                     published_dir=published_dir or PUBLISHED_DIR,
-                     editorial_dir=editorial_dir,
-                     preview_issue=(preview_issues or {}).get(league.slug))
+    # One build, one computation of each read, the same way a Desk GET
+    # gets it: the build asked for the week, the positional profile and the
+    # draft analysis several times per league (once for the pages, again
+    # for the inbox behind the front page). Measured on live data: 25,465
+    # SQL statements to 3,927, every page byte-identical.
+    from leaguepage import request_memo
+
+    token = request_memo.begin()
+    try:
+        for league in (leagues or LEAGUES):
+            for v in resolve_public_names(storage, league).values():
+                if v.get("name"):
+                    published_names.add(v["name"])
+            build_league(storage, league, env, out, pages, warnings,
+                         published_dir=published_dir or PUBLISHED_DIR,
+                         editorial_dir=editorial_dir,
+                         preview_issue=(preview_issues or {}).get(league.slug))
+    finally:
+        request_memo.end(token)
     _write(out, "index.html",
            env.get_template("public/root.html").render(site_url=SITE_URL), pages)
     from leaguepage.desk_site import read_about

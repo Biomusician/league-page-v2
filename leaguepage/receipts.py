@@ -519,9 +519,10 @@ def live_receipts(storage: Storage, league: League, season: str, week: int,
     from leaguepage import matchup_identity
 
     def _tokens_for(snap: dict) -> dict[int, set[str]]:
-        then = matchup_identity.snapshot_names(snap, names)
-        return ({rid: _norm_tokens(nm) for rid, nm in then.items()} if then
-                else {rid: _norm_tokens(nm) for rid, nm in public.items()})
+        # The issue's own names, or the admissible ones; the legacy
+        # allowance is the same one the site build warns about.
+        then, _legacy = matchup_identity.reading_names(snap, names)
+        return {rid: _norm_tokens(nm) for rid, nm in then.items()}
 
     claims = extract_claims(snaps, league.slug,
                             {rid: _norm_tokens(nm) for rid, nm in public.items()},

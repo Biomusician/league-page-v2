@@ -73,8 +73,10 @@ _RESULT_KINDS = {"standings", "leader", "cellar", "form", "upset", "blowout",
                  "narrow", "record"}
 # The promotional slots. A team is named here for being interesting, not
 # for anything that happened, and the author does not headline his own
-# newsletter: same rule as FEATURE prominence on matchups.
-_PROMOTIONAL_KINDS = {"watch", "form"}
+# newsletter: same rule as FEATURE prominence on matchups. His own picks
+# are not the boldest call or the best value on his own front page either;
+# a move he made is still news and may ride along.
+_PROMOTIONAL_KINDS = {"watch", "form", "draft", "value"}
 
 
 def season_state(weeks_played: int, week: int, playoff_week_start: int | None) -> str:

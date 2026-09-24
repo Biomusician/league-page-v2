@@ -168,3 +168,56 @@ def test_a_write_inside_a_scope_is_not_hidden_by_the_memo(tmp_path):
         after = mp.compute_week(s, LG, 1)
         assert next(x for x in after["scored"]
                     if x["matchup"]["key"] == sm["matchup"]["key"])["state"]["prominence_override"] == "FEATURE"
+
+
+def test_no_get_mutates_a_memoised_value(env, monkeypatch):
+    """The cached object is the object. The draft review used to rename
+    the teams on the memoised draft analysis in place, so any other reader
+    of it in the same request would have seen public names or Sleeper
+    names depending on who ran first."""
+    import copy
+
+    client, _meter, _db = env
+    filled: list[tuple] = []
+
+    class Recording(dict):
+        def __setitem__(self, key, value):
+            filled.append((key, value, copy.deepcopy(value)))
+            super().__setitem__(key, value)
+
+    monkeypatch.setattr(request_memo, "begin",
+                        lambda: request_memo._memo.set(Recording()))
+    for path in (ROOM, f"/commissioner/surfeit/{SEASON}/draft-review",
+                 "/commissioner/inbox?league=surfeit"):
+        filled.clear()
+        assert client.get(path).status_code == 200, path
+        assert filled, f"{path} memoised nothing"
+        changed = sorted({key[1] for key, value, before in filled if value != before})
+        assert not changed, f"{path} mutated memoised {changed}"
+
+
+def test_the_site_build_computes_each_read_once_and_renders_the_same_pages(env, monkeypatch, tmp_path):
+    """The build pays what the Desk stopped paying: the inbox behind the
+    front page recomputes the week the pages already computed. One scope
+    around the build, every page byte-identical."""
+    from leaguepage.site_build import build_site
+
+    _client, meter, db = env
+
+    def build(out):
+        with Storage(db) as s:
+            build_site(s, out_dir=out, published_dir=tmp_path / "published",
+                       editorial_dir=tmp_path / "editorial", leagues=[LG])
+        return {p.relative_to(out).as_posix(): p.read_bytes()
+                for p in out.rglob("*") if p.is_file()}
+
+    monkeypatch.setattr(request_memo, "ENABLED", False)
+    meter.reset()
+    cold = build(tmp_path / "dist_cold")
+    cold_sql = meter.sql
+    monkeypatch.setattr(request_memo, "ENABLED", True)
+    meter.reset()
+    warm = build(tmp_path / "dist_warm")
+    assert cold and warm.keys() == cold.keys()
+    assert all(warm[k] == cold[k] for k in cold), [k for k in cold if warm[k] != cold[k]]
+    assert meter.sql < cold_sql / 2, f"memoised {meter.sql} vs cold {cold_sql}"

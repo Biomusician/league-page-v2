@@ -262,3 +262,99 @@ def test_publication_freezes_every_rosters_public_identity(tmp_path, monkeypatch
     assert (second["public_name"], second["source"], second["confirmed_at"]) \
         == ("Team 2", "sleeper-team-name", None)
     assert "Manager" not in json.dumps(teams), "no owner display name reaches a snapshot"
+
+
+# --------------------------------------------- the date, and the allowance
+
+def test_a_re_saved_name_keeps_its_confirmation_date(tmp_path):
+    """The date is when THIS name came into force. Every save used to
+    overwrite it, which made August names inadmissible for September
+    issues on the live data: the draft rankings were only attributable
+    through rosters whose 'confirmation' post-dated the issue."""
+    from leaguepage.storage import Storage
+
+    with Storage(tmp_path / "t.sqlite3") as s:
+        s.set_public_team_name("surfeit", 2, "Swanson")
+        s._conn.execute("UPDATE team_names SET confirmed_at=? WHERE roster_id=2", (BEFORE,))
+        s._conn.commit()
+        s.set_public_team_name("surfeit", 2, "Swanson")            # a re-save
+        assert s.get_public_team_name_rows("surfeit")[2]["confirmed_at"] == BEFORE
+        s.set_public_team_name("surfeit", 2, "Reserve Stuff")      # a rename
+        assert s.get_public_team_name_rows("surfeit")[2]["confirmed_at"] != BEFORE
+
+
+def test_a_legacy_issue_is_read_with_todays_names_where_none_is_admissible_and_says_which():
+    """The allowance the four legacy issues live on until they are
+    republished as corrections. Reported, never silent, and never for an
+    issue that froze its own identity."""
+    from leaguepage import matchup_identity as mi
+
+    today = {**IN_FORCE, 5: meta("Gary", AFTER)}
+    names, legacy = mi.reading_names(snapshot(), today)
+    assert names[5] == "Gary" and legacy == [5]
+    assert names[2] == "Swanson"
+
+    frozen = snapshot(teams=[{"roster_id": 2, "public_name": "Swanson"}])
+    assert mi.reading_names(frozen, today) == ({2: "Swanson"}, [])
+
+
+def test_the_allowance_never_makes_two_rosters_out_of_one_name():
+    """Roster 1 took Bandit after the issue shipped while 7 kept it. Filling
+    1 with today's name would put two Bandits in the issue; the one that
+    carried it at the freeze stays alone."""
+    from leaguepage import matchup_identity as mi
+
+    today = {**IN_FORCE, 1: meta("Bandit", AFTER)}
+    names, legacy = mi.reading_names(snapshot(), today)
+    assert 1 not in names and legacy == []
+
+
+def test_the_allowance_is_a_flag_and_off_it_is_strict(monkeypatch):
+    from leaguepage import matchup_identity as mi
+
+    monkeypatch.setattr(mi, "LEGACY_NAME_MATCHING", False)
+    today = {**IN_FORCE, 5: meta("Gary", AFTER)}
+    names, legacy = mi.reading_names(snapshot(), today)
+    assert 5 not in names and legacy == []
+
+
+def test_the_build_names_the_rosters_an_old_issue_reads_with_todays_names(tmp_path, monkeypatch):
+    import leaguepage.issue_builder as ib
+    import leaguepage.matchup_packet as mp
+    from leaguepage.storage import Storage
+    from fixtures import populate_league, populate_matchups
+
+    monkeypatch.setattr(ib, "EDITORIAL_DIR", tmp_path / "editorial")
+    monkeypatch.setattr(mp, "EDITORIAL_DIR", tmp_path / "editorial")
+    monkeypatch.setattr(mp, "load_managers", lambda: {})
+    monkeypatch.setattr(mp, "load_coalitions",
+                        lambda: {"identities": {}, "coalitions": [], "relationships": []})
+    db = tmp_path / "t.sqlite3"
+    with Storage(db) as s:
+        populate_league(s, SURFEIT, teams=10, rounds=3, picks="complete", season="2027")
+        s.set_meta("current_week", "1")
+        populate_matchups(s, SURFEIT, week=1, teams=10,
+                          scores={rid: 90.0 + rid for rid in range(1, 11)})
+        # Every override is confirmed today; the legacy issue below shipped
+        # long before that, so nothing is admissible for it.
+        for rid in range(1, 11):
+            s.set_public_team_name("surfeit", rid, f"Team {rid}")
+    pdir = tmp_path / "published" / "surfeit" / "2027"
+    pdir.mkdir(parents=True)
+    (pdir / "week-01.json").write_text(json.dumps({
+        "league": "surfeit", "season": "2027", "issue_key": "week-01",
+        "issue_label": "Week 1", "published_at": "2026-01-01T00:00:00+00:00",
+        "headline": "Old words", "week": 1,
+        "sections": [{"module_key": "lowdown", "title": "The Lowdown",
+                      "content_md": "Team 3 looked sharp all afternoon, and nobody "
+                                    "else in the league came close."}],
+        "matchups": [], "inputs": {}}), encoding="utf-8")
+    with Storage(db) as s:
+        out = site_build.build_site(s, out_dir=tmp_path / "dist",
+                                    published_dir=tmp_path / "published",
+                                    editorial_dir=tmp_path / "editorial",
+                                    leagues=[SURFEIT])
+    legacy = [w for w in out["warnings"] if "froze no team identity" in w]
+    assert len(legacy) == 1, out["warnings"]
+    assert "Week 1" in legacy[0] and "republish it as a correction" in legacy[0]
+    assert all(str(r) in legacy[0] for r in range(1, 11))

@@ -152,11 +152,19 @@ def signal_items(storage: Storage, league: League, season: str, week: int,
     from leaguepage.story_signals import (availability_items, construction_items,
                                           cutline_item, draft_items, form_items)
 
+    from leaguepage.matchup_analysis import weekly_scores
+
+    # The same weeks_played the standings and the snapshot use. Profiling
+    # at the default of zero read every room off preseason consensus once
+    # the season had started: a second definition of room strength, on
+    # the board beside the first.
+    scores = weekly_scores(storage, league.league_id, week)
+    weeks_played = max((len(v) for v in scores.values()), default=0)
     out: list[dict] = []
     try:
         from leaguepage.team_analytics import positional_profile
 
-        profile = positional_profile(storage, league)
+        profile = positional_profile(storage, league, weeks_played=weeks_played)
         positions = (storage.get_league(league.league_id) or {}).get("roster_positions") or []
         superflex = any(p in ("SUPER_FLEX", "SUPERFLEX", "QB/RB/WR/TE") for p in positions)
         out += construction_items(profile, names, superflex=superflex)
@@ -182,10 +190,6 @@ def signal_items(storage: Storage, league: League, season: str, week: int,
     try:
         from leaguepage.adp import load_adp_for_league
         from leaguepage.draft_analysis import analyze_league_draft
-        from leaguepage.matchup_analysis import weekly_scores
-
-        scores = weekly_scores(storage, league.league_id, week)
-        weeks_played = max((len(v) for v in scores.values()), default=0)
         out += draft_items(analyze_league_draft(storage, league, managers={},
                                                 adp=load_adp_for_league(league)),
                            names, weeks_played=weeks_played)
@@ -202,7 +206,9 @@ def capture_state(storage: Storage, league: League, season: str, week: int,
 
     `profile` and `outlook` are accepted so a caller that already computed
     them (the sync job does) pays for them once."""
-    from leaguepage.matchup_analysis import all_play, derived_records, weekly_scores
+    from leaguepage.matchup_analysis import (
+        COMPLETE, all_play, derived_records, week_states, weekly_scores,
+    )
     from leaguepage.team_analytics import playoff_outlook, positional_profile, scoring_streaks
 
     scores = weekly_scores(storage, league.league_id, max(week, 1))
@@ -220,7 +226,14 @@ def capture_state(storage: Storage, league: League, season: str, week: int,
     ap = all_play(scores)
 
     results: dict[str, list] = {}
+    # A result is a finished game. A week under way -- Thursday night,
+    # Sunday afternoon -- has scores on some rosters and 0.00 on the rest,
+    # and pairing those reported "Upset: X beat Y" over a game Y had not
+    # played yet.
+    states = week_states(storage, league.league_id, max(week, 1))
     for wk in range(1, max(week, 1) + 1):
+        if states.get(wk) != COMPLETE:
+            continue
         rows = [r for r in storage.get_matchups(league.league_id, wk)
                 if r.get("matchup_id") is not None]
         by_mid: dict[int, list] = {}
@@ -345,7 +358,17 @@ def diff_snapshots(before: dict, after: dict, names: dict[int, str],
     new_results = {k: v for k, v in (after.get("results") or {}).items()
                    if k not in (before.get("results") or {})}
     b_stand = before.get("standings") or {}
+    # Seeds mean nothing before a game has been played: the standings at
+    # 0-0 are roster-id order, so "was 8th going in" would be a fact about
+    # Sleeper's numbering. Blowouts and photo finishes need no seed.
+    seeds_meaningful = (before.get("weeks_played") or 0) > 0
     for key, (rid_a, pts_a, rid_b, pts_b) in sorted(new_results.items()):
+        if pts_a <= 0 or pts_b <= 0:
+            # A side at 0.00 has not played. `capture_state` no longer
+            # stores such a pair, but a snapshot stored before it learned
+            # that is the baseline until the next sync, and this is the
+            # line that read one as a 59.82-point blowout.
+            continue
         wk = key.split(":")[0]
         win_rid, win_pts, lose_rid, lose_pts = (
             (rid_a, pts_a, rid_b, pts_b) if pts_a >= pts_b else (rid_b, pts_b, rid_a, pts_a))
@@ -353,7 +376,7 @@ def diff_snapshots(before: dict, after: dict, names: dict[int, str],
         ev = [f"sleeper:matchup:{league_id}:{wk}:{key.split(':')[1]}"] if league_id else []
         seed_w, seed_l = _get(b_stand, win_rid), _get(b_stand, lose_rid)
         # upset: the lower-seeded team won, scaled by the seed gap it closed
-        if seed_w and seed_l and seed_w - seed_l >= 2:
+        if seeds_meaningful and seed_w and seed_l and seed_w - seed_l >= 2:
             gap = seed_w - seed_l
             items.append(_item(
                 f"change:upset:{key}", "result",
@@ -373,7 +396,7 @@ def diff_snapshots(before: dict, after: dict, names: dict[int, str],
                 rarity_label=f"{gap} seeds of upset",
                 expectation=_clamp01(gap / spread),
                 expectation_label=f"{gap} seeds of upset",
-                week=int(wk),
+                week=int(wk), covered_week=int(wk) + 1,
                 magnitude_label=f"{gap} seeds"))
         if margin >= FLOORS["margin_blowout"]:
             items.append(_item(
@@ -385,7 +408,7 @@ def diff_snapshots(before: dict, after: dict, names: dict[int, str],
                 teams=[nm(win_rid), nm(lose_rid)], roster_ids=[win_rid, lose_rid],
                 facts=[f"Week {wk} margin of {margin:g}."], evidence=ev,
                 rarity=_clamp01((margin - FLOORS["margin_blowout"]) / 40.0),
-                week=int(wk),
+                week=int(wk), covered_week=int(wk) + 1,
                 magnitude_label=f"{margin:g} points"))
         elif margin <= FLOORS["margin_narrow"]:
             items.append(_item(
@@ -396,7 +419,7 @@ def diff_snapshots(before: dict, after: dict, names: dict[int, str],
                 magnitude=(FLOORS["margin_narrow"] - margin) / FLOORS["margin_narrow"],
                 teams=[nm(win_rid), nm(lose_rid)], roster_ids=[win_rid, lose_rid],
                 facts=[f"Week {wk} margin of {margin:g}."], evidence=ev,
-                rarity=0.4, week=int(wk),
+                rarity=0.4, week=int(wk), covered_week=int(wk) + 1,
                 magnitude_label=f"{margin:g}-point margin"))
 
     # ---- scoring extremes
@@ -609,7 +632,7 @@ def transaction_items(storage: Storage, league: League, before: dict, after: dic
             what = ", ".join(sorted(set(adds))[:3]) or "roster move"
             out.append(_item(
                 f"change:txn:{tid}", "transaction",
-                f"{who} — {label}: {what}" if who else f"{label}: {what}",
+                f"{who} \u00b7 {label}: {what}" if who else f"{label}: {what}",
                 what_changed=label,
                 before=None,
                 after=f"{', '.join(sorted(set(teams)))} added {', '.join(sorted(set(adds))[:3])}",
@@ -644,11 +667,18 @@ def receipt_items(storage: Storage, league: League, after: dict,
     rather than the take table alone."""
     from leaguepage import takes as takes_mod
 
+    from leaguepage.team_names import public_slugs
+
+    # A take tracked before it carried a roster names its subject by slug.
+    # The reverse lookup here used to run that slug against display names,
+    # which a slug never is, so every such take reached the page with no
+    # roster to link.
+    by_slug = {v: k for k, v in public_slugs(storage, league).items()}
     out = []
     for t in storage.open_takes(league.slug):
         rid = t.get("subject_roster_id")
         if rid is None:
-            rid = {v: k for k, v in names.items()}.get(t.get("subject") or "")
+            rid = by_slug.get(t.get("subject") or "")
         name = names.get(rid) or t.get("subject_name") or t.get("subject") or "the league"
         rec_status = t.get("recommended_status")
         evidence_lines = t.get("evidence") or []
@@ -663,6 +693,7 @@ def receipt_items(storage: Storage, league: League, after: dict,
         direction = ("evidence supports it" if rec_status in
                      (takes_mod.LEANING_RIGHT, takes_mod.RESOLVED_RIGHT)
                      else "evidence is moving against it")
+        pr = takes_mod.public_receipt(t, names=names)
         out.append(_item(
             f"change:receipt:{t['take_id']}", "receipt",
             f"Receipt ready on {name}",
@@ -680,7 +711,12 @@ def receipt_items(storage: Storage, league: League, after: dict,
             # ledger already lets this claim be public at all.
             quote=t.get("quote"), verbatim=bool(t.get("verbatim", True)),
             href=t.get("href"),
-            public_receipt=takes_mod.public_receipt(t, names=names) is not None,
+            public_receipt=pr is not None,
+            # His ruling, as the public page states it. The direction in
+            # `what_changed` is the engine's reading and is for him: the
+            # page was printing "evidence is moving against it" under a
+            # claim he had ruled right.
+            public_status=(pr or {}).get("status"),
             receipt=0.95, receipt_label="a tracked claim now has evidence either way",
             history=0.4, magnitude_label="a claim the Commissioner made is testable"))
     return out
@@ -734,7 +770,9 @@ def build_inbox(storage: Storage, league: League, season: str,
 
     # Which weeks the paper has already covered. A week closes when the
     # issue about it publishes, not when the games end: an unpublished week
-    # is still live editorial material however old it is.
+    # is still live editorial material however old it is. A result is
+    # covered by the issue after its week (the week-N issue previews week
+    # N and recaps N-1) and says so with `covered_week`.
     covered = published_weeks(league, season)
 
     def ctx_for(item):
@@ -752,11 +790,9 @@ def build_inbox(storage: Storage, league: League, season: str,
         it["why"] = significance.explain(it)
         it["anchor"] = anchor_for(league.slug, it["item_id"])
         it["matters"] = it.get("matters") or _matters(it)
-        held = saved.get(it["item_id"])
-        it["saved_week"] = held
-        if held and it["decision"] is None:
-            it["what_changed"] = (f"Saved in week {held} and still true. "
-                                  + (it.get("what_changed") or "")).strip()
+        # Shown by the row's own line in the template. It used to be
+        # prepended to `what_changed`, which the public page prints.
+        it["saved_week"] = saved.get(it["item_id"])
 
     # Counted over what is RETURNED, never over the full ranked list. The
     # header read "42 open of 42" beside forty rendered rows, so two real

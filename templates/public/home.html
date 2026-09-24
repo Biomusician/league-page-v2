@@ -209,7 +209,6 @@
   {% set lead = front.lead %}
   <div class="card lead">
     <span class="label">{{ lead.label }}</span>
-    {% for t in lead.tags %}<span class="tag {% if t == 'QUESTIONABLE MOVE' %}warn{% endif %}">{{ t }}</span>{% endfor %}
     <span class="headline">{{ lead.headline }}</span>
     <p class="detail">{{ lead.detail }}</p>
     <a class="more" href="{{ lroot }}{{ lead.href }}">{{ lead.cta }} →</a>
@@ -219,7 +218,6 @@
     {% for i in front.secondary %}
     <div class="card">
       <span class="label">{{ i.label }}</span>
-      {% for t in i.tags %}<span class="tag {% if t == 'QUESTIONABLE MOVE' %}warn{% endif %}">{{ t }}</span>{% endfor %}
       <span class="headline">{{ i.headline }}</span>
       <p class="detail">{{ i.detail }}</p>
       <a class="more" href="{{ lroot }}{{ i.href }}">{{ i.cta }} →</a>

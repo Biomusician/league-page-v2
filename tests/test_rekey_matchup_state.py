@@ -102,3 +102,37 @@ def test_a_row_whose_angle_already_matches_is_left_alone(rekey, tmp_path):
                      "2027-09-05T00:00:00")])
         rows, _ = rekey.plan(s)
         assert rows[0]["selected_angle_id"] == "team-5-vs-team-6:service"
+
+
+def test_a_draft_on_disk_claims_a_row_under_its_own_slug(rekey, tmp_path):
+    """A row is minted when the packet builds or a preview is approved. A
+    draft written under a slug before either happened has no row, so the
+    next rename computes a new slug and the Desk opens an empty file
+    beside his words. Every Surfeit week-2 draft on the live machine."""
+    db = tmp_path / "t.sqlite3"
+    root = tmp_path / "editorial" / SEASON / LG.slug / "week-01" / "matchups"
+    for slug in ("team-1-vs-team-2",          # today's spelling
+                 "roster-3-vs-old-name",      # one side still resolves
+                 "roster-5-vs-roster-6",      # the row exists under a slug with no draft
+                 "nobody-vs-nothing"):        # an orphan
+        (root / slug).mkdir(parents=True)
+        (root / slug / "draft.md").write_text("Words.\n", encoding="utf-8")
+    with Storage(db) as s:
+        populate_league(s, LG, teams=10, rounds=3, picks="complete", season=SEASON)
+        populate_matchups(s, LG, week=1, teams=10)
+        s.set_matchup_state(league_slug=LG.slug, season=SEASON, week=1, roster_ids=(5, 6),
+                            slug="team-5-vs-team-6", selected_angle_id="team-5-vs-team-6:wildcard")
+        rows, orphans = rekey.plan_claims(s)
+        assert [(r["action"], r["roster_lo"], r["roster_hi"], r["slug"]) for r in rows] == [
+            ("mint", 3, 4, "roster-3-vs-old-name"),
+            ("reslug", 5, 6, "roster-5-vs-roster-6"),
+            ("mint", 1, 2, "team-1-vs-team-2")]
+        assert [o[3] for o in orphans] == ["nobody-vs-nothing"]
+        rekey.apply_claims(s, rows)
+        states = s.list_matchup_states(LG.slug, SEASON, 1)
+        by_pair = {(v["roster_lo"], v["roster_hi"]): v for v in states.values()}
+        assert by_pair[(1, 2)]["slug"] == "team-1-vs-team-2"
+        assert by_pair[(3, 4)]["slug"] == "roster-3-vs-old-name"
+        assert by_pair[(5, 6)]["slug"] == "roster-5-vs-roster-6"
+        assert by_pair[(5, 6)]["selected_angle_id"] == "roster-5-vs-roster-6:wildcard"
+        assert rekey.plan_claims(s) == ([], orphans), "claimed once, planned never again"

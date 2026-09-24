@@ -98,8 +98,7 @@ def construction_items(profile: dict, names: dict[int, str], *,
             "item_id": f"signal:construction:{rid}",
             "category": "strength",
             "headline": f"{nm}: #{top_rank} at {top_pos}, #{bot_rank} of {n} at {bot_pos}",
-            "what_changed": "A roster built to win at one position and lose at "
-                            f"another.{twist}",
+            "what_changed": f"Best room and worst room {gap} places apart.{twist}",
             "before": None, "after": None,
             # The whole spread is the story. A #1 room beside a #12 is a
             # different roster from a #2 beside an #11.
@@ -166,8 +165,8 @@ def availability_items(storage: Storage, league: League, week: int | None,
                     "item_id": f"signal:availability:{rid}:{pid}",
                     "category": "strength",
                     "headline": f"{nm} is starting {name} ({tag}) on a #{rank} {pos} room",
-                    "what_changed": "A strength on paper with a hole in it on Sunday; "
-                                    "the room rank still counts him.",
+                    "what_changed": f"The #{rank} {pos} room counts {name}, who is "
+                                    f"{tag} this week.",
                     "before": None, "after": None,
                     # The better the room, the more the rank is overstating it.
                     "magnitude": _clamp01(1.0 - (rank - 1) / max(1, n - 1)),
@@ -218,9 +217,7 @@ def form_items(form: dict[int, dict] | None, names: dict[int, str]) -> list[dict
             "item_id": f"signal:form:{rid}", "category": "standings",
             "headline": (f"{nm}: #{rank} scoring over the last {window}" if hot
                          else f"{nm}: #{rank} of {n} over the last {window}"),
-            "what_changed": ("Scoring, not record; the two disagree more often "
-                             "than anyone admits." if hot
-                             else "Bottom of the league on points over the recent window."),
+            "what_changed": f"Averaging {f.get('avg')} per week over the last {window}.",
             "before": None, "after": f"{f.get('avg')} per week",
             "magnitude": _clamp01(mag), "magnitude_label": f"#{rank} of {n} on points",
             "teams": [nm], "roster_ids": [rid],
@@ -295,8 +292,8 @@ def draft_items(analysis: dict | None, names: dict[int, str], *,
             "headline": f"{nm} took {p.get('name')}" if reach else f"{nm} got {p.get('name')}",
             "what_changed": (f"{dv.get('label') or f'{off} picks early'} against the "
                              "consensus board." if reach
-                             else f"{dv.get('label') or f'{off} picks late'}; the biggest "
-                                  "thing the room let fall."),
+                             else f"{dv.get('label') or f'{off} picks late'} against the "
+                                  "consensus board."),
             "before": f"consensus {p.get('adp')}", "after": f"pick {p.get('pick_no')}",
             "magnitude": share, "magnitude_label": f"{off} picks off the consensus board",
             "expectation": share,

@@ -260,3 +260,23 @@ def test_a_covered_item_cannot_reach_the_strong_band():
         item(week=1, magnitude=1.0, consequence=1.0, rarity=1.0, history=1.0,
              receipt=1.0, cost=1.0), ctx())
     assert ceiling["score"] < 60, ceiling["score"]
+
+
+def test_a_result_is_covered_by_the_issue_after_its_week():
+    """The week-N issue previews week N's games and recaps week N-1's. A
+    result that says so (`covered_week`) stays open until the recap
+    ships; an item that does not say keeps the week-closes-the-week rule."""
+    result = item(week=2, covered_week=3)
+    assert horizon_of(result, ctx(current_week=3, covered_weeks={1, 2}))[0] == RECENT
+    horizon, why = horizon_of(result, ctx(current_week=3, covered_weeks={1, 2, 3}))
+    assert horizon == HISTORICAL and "week 3 issue" in why
+    assert horizon_of(item(week=2), ctx(current_week=2, covered_weeks={2}))[0] == HISTORICAL
+
+
+def test_ties_break_on_the_fact_not_the_alphabet():
+    """Two items an integer apart used to order by category then id."""
+    a = {"item_id": "z:last", "category": "result", "headline": "A", "magnitude": 0.5001}
+    b = {"item_id": "a:first", "category": "result", "headline": "B", "magnitude": 0.5}
+    ranked = significance.rank([b, a])
+    assert ranked[0]["significance"]["score"] == ranked[1]["significance"]["score"]
+    assert [r["item_id"] for r in ranked] == ["z:last", "a:first"]

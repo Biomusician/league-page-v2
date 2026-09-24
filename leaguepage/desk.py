@@ -20,6 +20,7 @@ from leaguepage.adp import load_adp_for_league
 from leaguepage import auth, editorial_store, prose, prose_store
 from leaguepage.config import DB_PATH, LEAGUES, TEMPLATES_DIR, get_league, week_of
 from leaguepage.matchup_interest import PROMINENCE_LEVELS
+from leaguepage.publish import is_published
 from leaguepage.draft_analysis import analyze_league_draft
 from leaguepage.draft_awards import draft_award_nominations
 from leaguepage.draft_stories import draft_story_candidates
@@ -445,9 +446,12 @@ def create_app(db_path: Path | str = DB_PATH) -> FastAPI:
             # commissioner overrides from the team_names table
             resolved = resolve_public_names(s, league)
             if analysis:
-                for t in analysis["teams"]:
-                    t["team_name"] = (resolved.get(t["roster_id"], {}).get("name")
-                                      or t["team_name"] or f"Roster {t['roster_id']}")
+                # A copy, never a write: the analysis is memoised for the
+                # request and every other reader of it gets the same object.
+                analysis = {**analysis, "teams": [
+                    {**t, "team_name": (resolved.get(t["roster_id"], {}).get("name")
+                                        or t["team_name"] or f"Roster {t['roster_id']}")}
+                    for t in analysis["teams"]]}
             candidates = (
                 draft_story_candidates(analysis, storage=s, managers=managers, coalitions=coalitions)
                 if analysis else []
@@ -589,7 +593,10 @@ def create_app(db_path: Path | str = DB_PATH) -> FastAPI:
                 wk = int(s.get_meta("current_week") or 1)
                 week_issue = s.get_issue(league.slug, season, f"week-{wk:02d}")
                 extra[league.slug] = {
-                    "week_issue_status": week_issue["status"] if week_issue else "not started",
+                    # Published is the directory's answer, everywhere.
+                    "week_issue_status": (
+                        "published" if is_published(league.slug, season, f"week-{wk:02d}")
+                        else week_issue["status"] if week_issue else "not started"),
                     "season": season,
                     "current_week": wk,
                     "league_status": league_data.get("status"),
@@ -597,7 +604,9 @@ def create_app(db_path: Path | str = DB_PATH) -> FastAPI:
                     "picks": picks,
                     "story_decisions": decided,
                     "award_decisions": awards_decided,
-                    "issue_status": issue["status"] if issue else "not started",
+                    "issue_status": (
+                        "published" if is_published(league.slug, season, "draft")
+                        else issue["status"] if issue else "not started"),
                 }
             last_sync = s.get_meta(sync_jobs.LAST_SYNC_KEY)
             # What to do next, computed rather than left to be inferred from
@@ -637,15 +646,26 @@ def create_app(db_path: Path | str = DB_PATH) -> FastAPI:
                 board["league_obj"] = lg
                 boards.append(board)
             last_sync = s.get_meta(sync_jobs.LAST_SYNC_KEY)
+        from leaguepage.front_page import LEAD_FLOOR
+        from leaguepage.significance import HISTORICAL
+
         return templates.TemplateResponse(request, "desk/inbox.html", {
             "boards": boards, "last_sync": last_sync, "elapsed": elapsed,
             "route_choices": route_choices,
-            "surfeit_only": ci.SURFEIT_ONLY_ROUTES})
+            "surfeit_only": ci.SURFEIT_ONLY_ROUTES,
+            # The feature box is offered only where the front page could
+            # honour it: an item that may lead. The same floor and the
+            # same horizon the page applies, so the box never promises
+            # what curation then refuses.
+            "lead_floor": LEAD_FLOOR, "historical": HISTORICAL})
 
     @app.post("/commissioner/{league_slug}/{season}/inbox/decide")
     def inbox_decide(
         request: Request, league_slug: str, season: str,
-        item_id: str = Form(...), decision: str = Form(...),
+        # `decision` defaults empty: Reopen posts an empty value, which a
+        # required form field reads as missing (422) before the handler
+        # ever runs.
+        item_id: str = Form(...), decision: str = Form(""),
         route: str = Form(""), issue_key: str = Form(...), note: str = Form(""),
         featured: str = Form(""),
     ):
@@ -663,11 +683,18 @@ def create_app(db_path: Path | str = DB_PATH) -> FastAPI:
             raise HTTPException(
                 400, "a matchup is on the front-page board already; feature something else")
         with _editorial().action(actor=auth.actor_of(request)) as act:
-            act.state.set_story_decision(
-                league=league_slug, season=season, workflow=issue_key,
-                candidate_id=item_id, decision=decision,
-                route=route.strip() or None, note=note.strip() or None,
-                featured=(decision == "include" and bool(featured)))
+            if not decision.strip():
+                # Reopen. The row goes and the item is undecided again;
+                # this used to reach the store as decision="" and 500.
+                act.state.clear_story_decision(
+                    league=league_slug, season=season, workflow=issue_key,
+                    candidate_id=item_id)
+            else:
+                act.state.set_story_decision(
+                    league=league_slug, season=season, workflow=issue_key,
+                    candidate_id=item_id, decision=decision,
+                    route=route.strip() or None, note=note.strip() or None,
+                    featured=(decision == "include" and bool(featured)))
         # Land back on the row just decided, not at the top of a nine-screen
         # board. The Draft Review's identical handler has always redirected
         # to an anchor (see decide_story below) and has 22 decisions in it;
@@ -722,7 +749,10 @@ def create_app(db_path: Path | str = DB_PATH) -> FastAPI:
             names = resolve_public_names(s, league)
             slugs = public_slugs(s, league, names)
         plain = {rid: v["name"] for rid, v in names.items() if v.get("name")}
-        rid = matchup_identity.resolve_side(winner, plain)
+        # Exact forms only. The heading resolver also accepts a name he
+        # extended ("Swanson's Army" for Swanson); a winner box holding a
+        # player whose name starts with a team's is not that.
+        rid = matchup_identity.resolve_side(winner, plain, extend=False)
         if rid is not None:
             return rid
         by_slug = [r for r, sl in slugs.items() if sl == winner.lower()]
@@ -1028,7 +1058,8 @@ def create_app(db_path: Path | str = DB_PATH) -> FastAPI:
             ("ISSUE", f"{len(blocking)} blocking warning(s)" if blocking
                       else (f"{len(warnings)} warning(s)" if warnings else "assembles clean"),
              f"/commissioner/{league_slug}/{season}/issue/{issue_key}/builder"),
-            ("PUBLISH", (issue_row or {}).get("status") or "not started",
+            ("PUBLISH", ("published" if is_published(league_slug, season, issue_key)
+                         else (issue_row or {}).get("status") or "not started"),
              f"/commissioner/{league_slug}/{season}/issue/{issue_key}/builder"),
         ]
         return {
@@ -1097,7 +1128,7 @@ def create_app(db_path: Path | str = DB_PATH) -> FastAPI:
         # Canonical keys only. `week-3` would save under one directory and
         # refresh the briefs of `week-03`; a season of `..` would put a
         # private file outside the gitignored editorial tree.
-        week = ct.week_of(issue_key)
+        week = _week_of(issue_key)
         if (week is None or issue_key != f"week-{week:02d}"
                 or not _re.fullmatch(r"[0-9]{4}", season)):
             return JSONResponse({"ok": False, "error": "only a weekly issue "

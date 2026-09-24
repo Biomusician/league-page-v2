@@ -167,6 +167,8 @@ def test_the_author_never_leads_and_never_takes_a_promotional_slot():
         item("watch", 60, item_id="me", roster_ids=[1]),
         item("watch", 50, item_id="them", roster_ids=[3]),
         item("form", 45, roster_ids=[1]),
+        item("value", 44, roster_ids=[1]),     # nor Best Value on his own page
+        item("draft", 43, roster_ids=[1]),     # nor the Boldest Call
         item("move", 42, roster_ids=[1])]))
     assert front["lead"]["item_id"] == "them"
     assert kinds(front) == ["watch", "move"]

@@ -93,7 +93,7 @@
     <span class="score">{{ it.significance.score }}</span>
     <b>{{ it.headline }}</b>
   </div>
-  <div class="cat">{{ it.significance.band }} · {{ it.category }}{% if it.source == "change" %} · changed{% endif %}{% if it.saved_week %} · saved in week {{ it.saved_week }}{% endif %}</div>
+  <div class="cat">{{ it.significance.band }} · {{ it.category }}{% if it.source == "change" %} · changed{% endif %}{% if it.saved_week %} · saved in week {{ it.saved_week }}{% if not it.decision %}, still true{% endif %}{% endif %}</div>
   {% if it.matters %}<div class="matters">{{ it.matters }}</div>{% endif %}
 
   {% if it.before or it.after %}
@@ -135,7 +135,10 @@
       {% endfor %}
     </select>
     <input type="text" name="note" placeholder="why (optional)" maxlength="200">
-    {% if not it.item_id.startswith("story:matchup:") %}<label class="meta"><input type="checkbox" name="featured" value="1"{% if it.featured %} checked{% endif %}> Feature on the front page</label>{% endif %}
+    {#  Offered only where the front page could honour it: an item that
+        may lead. Below the floor or already covered, the box would promise
+        what curation then refuses. #}
+    {% if not it.item_id.startswith("story:matchup:") and it.significance.horizon != historical and it.significance.score >= lead_floor %}<label class="meta"><input type="checkbox" name="featured" value="1"{% if it.featured %} checked{% endif %}> Feature on the front page</label>{% endif %}
     <button name="decision" value="include" class="primary">Add to Issue</button>
     <button name="decision" value="save">Save for Later</button>
     <button name="decision" value="ignore">Ignore This Week</button>

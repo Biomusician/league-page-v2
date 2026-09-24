@@ -106,6 +106,9 @@ class EditorialState(Protocol):
                            route: str | None = None,
                            featured: bool | None = None) -> None: ...
 
+    def clear_story_decision(self, *, league: str, season: str, workflow: str,
+                             candidate_id: str) -> None: ...
+
     def set_award_decision(self, *, league: str, season: str, workflow: str,
                            award_key: str, decision: str,
                            winner: str | None = None,
@@ -330,6 +333,12 @@ class SqliteEditorialState:
             league_slug=league, season=season, workflow=workflow,
             candidate_id=candidate_id, decision=decision, note=note, route=route,
             featured=featured)
+
+    def clear_story_decision(self, *, league: str, season: str, workflow: str,
+                             candidate_id: str) -> None:
+        self._s.clear_story_decision(
+            league_slug=league, season=season, workflow=workflow,
+            candidate_id=candidate_id)
 
     def set_award_decision(self, *, league: str, season: str, workflow: str,
                            award_key: str, decision: str,
@@ -698,6 +707,13 @@ class PostgresEditorialState:
             "decided_at=now()",
             (league, season, workflow, candidate_id, decision, note, route, feat, feat))
 
+    def clear_story_decision(self, *, league: str, season: str, workflow: str,
+                             candidate_id: str) -> None:
+        self._cur.execute(
+            "delete from story_decisions where league_slug=%s and season=%s "
+            "and workflow=%s and candidate_id=%s",
+            (league, season, workflow, candidate_id))
+
     def set_award_decision(self, *, league: str, season: str, workflow: str,
                            award_key: str, decision: str,
                            winner: str | None = None,
@@ -810,7 +826,9 @@ class PostgresEditorialState:
             "insert into team_names (league_slug, roster_id, public_name, "
             "confirmed_at) values (%s,%s,%s, now()) "
             "on conflict (league_slug, roster_id) do update "
-            "set public_name=excluded.public_name, confirmed_at=now()",
+            "set public_name=excluded.public_name, "
+            "confirmed_at=case when team_names.public_name=excluded.public_name "
+            "then team_names.confirmed_at else now() end",
             (league, roster_id, name))
 
     def clear_team_name(self, league: str, roster_id: int) -> None:

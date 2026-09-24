@@ -113,7 +113,7 @@ def test_the_card_keeps_the_keys_the_templates_read():
                                   previews=PREVIEWS, final=False)[0].as_card(render_md=str)
     assert set(card) >= {"anchor", "names", "records", "score", "final", "tags",
                          "prominence", "preview_html", "excerpt", "prov"}
-    assert card["key"] == "2:1:2" and card["roster_ids"] == [1, 2]
+    assert card["key"] == "2:1:2" and "roster_ids" not in card, "the view answers by id; the card is what templates read"
 
 
 def test_nothing_computed_is_nothing_shown():
@@ -218,3 +218,15 @@ def test_every_surface_reads_one_view(env):
     team = (tmp / "dist" / "surfeit" / "team" / "team-1" / "index.html").read_text(
         encoding="utf-8")
     assert any(a in team for a in home_anchors)
+
+
+def test_the_live_strip_shows_a_score_only_when_the_game_is_over():
+    """A Thursday-night 39.8 - 0 beside 'in progress' reads as a final."""
+    from leaguepage.site_build import _live_strip
+
+    cards = [{"anchor": "a", "names": "A vs B", "records": "0-0 vs 0-0",
+              "score": "39.8 \u2013 0", "final": False},
+             {"anchor": "b", "names": "C vs D", "records": "1-0 vs 0-1",
+              "score": "101 \u2013 90", "final": True}]
+    strip = _live_strip(cards, 2, False)
+    assert [c["score"] for c in strip["cards"]] == [None, "101 \u2013 90"]

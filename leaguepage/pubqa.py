@@ -364,17 +364,20 @@ def _resolve_team_heading(raw: str, ctx: QAContext) -> tuple[int | None, set[str
     A shortened form of the current name is fine — "The Dude" for "The Dude
     Abides (The Dude)". What is not fine is a token that appears in no
     current team name at all: that is a stale handle, an old nickname, or
-    somebody else's team."""
+    somebody else's team. A heading that overlaps two names equally names
+    neither: it used to take whichever roster came first."""
     cand = _HEAD_SCORE_RE.sub("", _HEAD_NUM_RE.sub("", raw)).strip()
     toks = _norm_tokens(cand)
     if not toks:
         return None, set()
-    best_rid, best_overlap = None, 0
+    best_rid, best_overlap, tied = None, 0, False
     for rid, name_toks in ctx.name_tokens.items():
         overlap = len(toks & name_toks)
         if overlap > best_overlap:
-            best_rid, best_overlap = rid, overlap
-    if best_rid is None:
+            best_rid, best_overlap, tied = rid, overlap, False
+        elif overlap and overlap == best_overlap:
+            tied = True
+    if best_rid is None or tied:
         return None, toks
     return best_rid, toks - ctx.name_tokens[best_rid]
 
