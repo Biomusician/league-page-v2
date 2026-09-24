@@ -97,6 +97,19 @@ def _blockers(storage: Storage, league: League, season: str,
     return list(result.get("warnings") or [])
 
 
+def _source_health(storage: Storage, league: League, season: str,
+                   week: int | None) -> dict:
+    """The source table, or an empty one. A source that cannot be read is a
+    row saying so, never a Desk home that fails to load."""
+    from leaguepage import source_health
+
+    try:
+        return source_health.report(storage, league, season, week)
+    except Exception as exc:                            # noqa: BLE001
+        return {"rows": [], "worst": source_health.ERROR, "needs_action": [],
+                "error": f"{type(exc).__name__}: {exc}"[:160]}
+
+
 def league_status(storage: Storage, league: League) -> dict:
     """One league's answer to "where am I".
 
@@ -122,6 +135,12 @@ def league_status(storage: Storage, league: League) -> dict:
         "sections": {"total": 0, "written": 0, "empty": 0, "rows": []},
         "blockers": [],
         "next_action": None,
+        # Every source the paper stands on, in the units a person thinks
+        # in. The freshness machinery already existed; what did not exist
+        # was one place showing it, which is how a five-day-old sync and a
+        # month-old reference board both went unnoticed while the week was
+        # being written off them.
+        "sources": _source_health(storage, league, season, week),
     }
     if not season:
         out["next_action"] = {"text": "Sync Sleeper to pick up this league",

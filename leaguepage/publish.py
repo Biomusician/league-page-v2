@@ -148,6 +148,31 @@ def _frozen_matchups(sections: list[dict], week, names: dict) -> list[dict]:
         return []
 
 
+def _frozen_inputs(storage, league, season: str, week) -> dict:
+    """Best effort: an unreadable source must never block publication."""
+    from leaguepage import source_health
+
+    try:
+        return source_health.frozen_inputs(storage, league, season, week)
+    except Exception as exc:
+        return {"error": str(exc)[:200]}
+
+
+def _pin_inbox_baseline(storage, league, season: str) -> str | None:
+    """Publication is the moment he has finished with this week's changes.
+
+    `mark_sync_reviewed` has existed since the inbox shipped and is wired to
+    a button nobody presses: `reviewed_at` was NULL on every row, so the
+    baseline fell through to the season's first snapshot and the week-2
+    queue was diffing against week 1. Shipping the issue IS the statement
+    that the week was handled, so it says so here.
+    """
+    try:
+        return storage.mark_sync_reviewed(league.slug, season)
+    except Exception:
+        return None
+
+
 def publish_assembled_issue(
     storage: Storage,
     league: League,
@@ -222,6 +247,15 @@ def publish_assembled_issue(
         # of the build. Two issues already shipped without it and are
         # immutable, so the reader falls back to name matching for those.
         "matchups": _frozen_matchups(sections, week, names_for_snapshot(storage, league)),
+        # What the world looked like when this was written. Timestamps,
+        # verdicts and content hashes, never the datasets: the question a
+        # later reader asks is "what information was available", and that is
+        # answered by naming the inputs and their state. Every week that
+        # published without this lost its inputs permanently -- the matchup
+        # table is deleted and re-inserted on every sync, rosters and
+        # players keep one row each, and the Disco week-2 board was
+        # overwritten four and a half hours after that issue shipped.
+        "inputs": _frozen_inputs(storage, league, season, week),
     }
     snap_path = ((published_dir or PUBLISHED_DIR) / league.slug / season
                  / f"{issue_key}.json")
@@ -255,6 +289,10 @@ def publish_assembled_issue(
                          encoding="utf-8")
     storage.set_issue_status(league_slug=league.slug, season=season, issue_key=issue_key,
                              status="published", published_path=snap_path.as_posix())
+    # After the snapshot is safely on disk, never before: pinning a baseline
+    # for an issue that failed to write would tell the inbox a week was
+    # handled when nothing shipped.
+    _pin_inbox_baseline(storage, league, season)
     return snap_path
 
 

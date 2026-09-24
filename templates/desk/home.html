@@ -1,7 +1,11 @@
 {% extends "desk/base.html" %}
 {% block content %}
 <style>
-  .bigcta { display:inline-block; padding:.55rem 1.2rem; background:var(--ink); color:var(--paper);
+  /* A call to action a thumb can hit. `.bigcta` rendered at 39px: the
+     padding was doing the sizing and an anchor has no button default
+     to fall back on. */
+  .bigcta { display:inline-flex; align-items:center; min-height:2.75rem;
+            padding:.55rem 1.2rem; background:var(--ink); color:var(--paper);
             border-radius:4px; text-decoration:none; font-weight:bold; letter-spacing:.03em; }
   .bigcta.secondary { background:var(--card); color:var(--ink); border:1px solid var(--ink); }
   .ctarow { display:flex; gap:.7rem; flex-wrap:wrap; margin:.7rem 0 .3rem; }
@@ -21,6 +25,31 @@
                 background:#f0eee8; }
   .mcstats li.flag { background:#fff3cd; }
   .mcstats b { font-size:1.15rem; }
+  /* SOURCE HEALTH. State first, because the verdict is the point; the
+     row reads state, name, age, what it covers, then the one thing to do
+     about it. A colour never carries the meaning on its own -- the word
+     is always there, which is also what keeps it legible in a screen
+     reader and on a phone. */
+  .srcbox { margin:.7rem 0 0; }
+  .srcbox > summary { cursor:pointer; min-height:2.75rem; display:flex;
+                      gap:.5rem; align-items:center; flex-wrap:wrap; }
+  .srclist { list-style:none; margin:.4rem 0 0; padding:0; display:grid; gap:.3rem; }
+  .srclist li { display:flex; gap:.45rem; align-items:baseline; flex-wrap:wrap;
+                padding:.35rem .5rem; border-radius:3px; background:#f0eee8; }
+  .srclist li.stale, .srclist li.error { background:#fff3cd; }
+  .srcstate { font-size:.62rem; letter-spacing:.1em; font-weight:700;
+              padding:.14rem .45rem; border-radius:999px; border:1px solid transparent; }
+  .srcstate.current { background:#e8f2e8; color:#265c26; border-color:#bcd8bc; }
+  .srcstate.stale { background:#fdf3e0; color:#6e4a0a; border-color:#e8d3a6; }
+  .srcstate.unavailable { background:#eee; color:#555; border-color:#ccc; }
+  .srcstate.error { background:#fbe3e3; color:#7a2020; border-color:#e2b4b4; }
+  .srcname { font-weight:600; }
+  .srcwhy { flex:1 1 100%; }
+  .srcdo { font-size:.74rem; text-transform:uppercase; letter-spacing:.06em;
+           font-weight:700; }
+  .srcsync { margin:.5rem 0 0; }
+  /* A <summary> is a control. This one was 15px tall. */
+  summary.tap { min-height:2.75rem; display:flex; align-items:center; }
   .wk { font-size:.62rem; letter-spacing:.12em; text-transform:uppercase;
         padding:.14rem .45rem; border-radius:999px; border:1px solid transparent;
         vertical-align:.12em; }
@@ -86,6 +115,36 @@
       <ul class="facts">{% for b in c.blockers %}<li>{{ b }}</li>{% endfor %}</ul>
     </details>
     {% endif %}
+    {#  SOURCE HEALTH. Every threshold in this product already existed and
+        lived in three different modules; none of them had a surface. This
+        is that surface: one row per source the paper actually reads, with
+        what it covers, how old it is and the one thing to do about it.
+        Open when something needs doing, shut when nothing does, so a
+        healthy week costs one line. #}
+    {% if c.sources and c.sources.rows %}
+    <details class="srcbox"{% if c.sources.needs_action %} open{% endif %}>
+      <summary><span class="srcstate {{ c.sources.worst|lower }}">{{ c.sources.worst }}</span>
+        <span class="meta">sources ·
+          {% if c.sources.needs_action %}{{ c.sources.needs_action|length }} need attention
+          {%- else %}all current{% endif %}</span></summary>
+      <ul class="srclist">
+        {% for s in c.sources.rows %}
+        <li class="{{ s.state|lower }}">
+          <span class="srcstate {{ s.state|lower }}">{{ s.state }}</span>
+          <span class="srcname">{{ s.name }}</span>
+          <span class="meta">{{ s.ago }}{% if s.coverage %} · {{ s.coverage }}{% endif %}</span>
+          {% if s.detail %}<span class="meta srcwhy">{{ s.detail }}</span>{% endif %}
+          {% if s.action %}<span class="srcdo">{{ s.action }}</span>{% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+      {% if c.sources.error %}<p class="meta">{{ c.sources.error }}</p>{% endif %}
+      {#  The action is next to the problem, not three screens away. #}
+      <form method="post" action="/commissioner/sync-start" class="srcsync">
+        <button type="submit">Sync Sleeper now</button>
+      </form>
+    </details>
+    {% endif %}
     {% if c.season %}
     {#  Two rows. The week's work is the Next line above and this first
         row; the second row is the standing screens. The Command Brief,
@@ -138,7 +197,7 @@
     </div>
     {% endfor %}
     {% if sync_job.stages %}
-    <details><summary class="meta">Show Sync Details</summary>
+    <details><summary class="meta tap">Show Sync Details</summary>
       <ul class="facts">
         {% for st in sync_job.stages %}
         <li>{{ st.name }}: {{ st.status }}{% if st.detail %} — {{ st.detail }}{% endif %}</li>
