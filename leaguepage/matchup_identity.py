@@ -166,132 +166,57 @@ def frozen_at(snapshot: dict) -> str | None:
     return snapshot.get("revised_at") or snapshot.get("published_at")
 
 
-def admissible_names(names_meta: dict[int, dict], frozen: str | None) -> dict[int, str]:
-    """Today's names that could have been in a heading frozen at `frozen`.
+def snapshot_names(snapshot: dict) -> dict[int, str]:
+    """roster_id -> name, as this issue knew it: its own frozen `teams`.
 
-    A commissioner override is admissible only if it was confirmed at or
-    before the freeze; one confirmed after cannot be the name in that
-    heading, and matching on it is how two rosters swapping names put his
-    preview of one game on another's card with no warning. A Sleeper name
-    is never admissible here: the users table is overwritten on every sync
-    and carries no date, so it can be set to collide after the fact and
-    nothing would know. With no freeze time nothing is excluded.
+    Readers that interpret historical prose -- receipts, mentions, the
+    published ranking -- take their name tokens from here and never from
+    today's table. A snapshot published since 2026-09-24 froze them at
+    publication; the eleven published before that get them from
+    `published/legacy_identity.json` when the build loads them
+    (`legacy_identity.apply`). Empty means the issue carries no identity
+    at all, which the build reports and nothing guesses at.
     """
-    out: dict[int, str] = {}
-    for rid, v in (names_meta or {}).items():
-        name = (v or {}).get("name")
-        if not name:
-            continue
-        if frozen is None:
-            out[rid] = name
-        elif v.get("source") == "commissioner" and v.get("confirmed_at") \
-                and v["confirmed_at"] <= frozen:
-            out[rid] = name
-    return out
+    return {int(x["roster_id"]): x["public_name"] for x in (snapshot.get("teams") or [])
+            if x.get("public_name")}
 
 
-def snapshot_names(snapshot: dict, names_meta: dict[int, dict] | None) -> dict[int, str]:
-    """roster_id -> name, as this issue knew it.
+def previews_from_snapshot(snapshot: dict, week: int) -> tuple[dict[str, dict], list[str]]:
+    """(key -> {heading, body}, unmapped headings).
 
-    The snapshot's own frozen `teams` when it has them; otherwise the
-    admissible subset of today's names. Readers that interpret historical
-    prose -- receipts, mentions, the published ranking -- take their name
-    tokens from here rather than from today's table.
-    """
-    teams = snapshot.get("teams")
-    if teams:
-        return {int(x["roster_id"]): x["public_name"] for x in teams
-                if x.get("public_name")}
-    return admissible_names(names_meta or {}, frozen_at(snapshot))
-
-
-# The four issues published before snapshots carried `matchups` and `teams`
-# (disco and surfeit, 2026 weeks 1 and 2). They are immutable, so their
-# headings are matched by name for as long as they are on the board; a
-# revision of either would carry the frozen lists and retire this path.
-LEGACY_NAME_MATCHING = True
-
-
-def reading_names(snapshot: dict, names_meta: dict[int, dict] | None,
-                  ) -> tuple[dict[int, str], list[int]]:
-    """(roster_id -> the name this issue's prose is read with, the rosters
-    read with today's name on the legacy allowance).
-
-    The issue's own frozen `teams`, or the admissible subset of today's
-    names (`snapshot_names`). An issue that froze nothing is one of the
-    legacy issues, and a roster with no admissible name for it is read
-    with today's name while LEGACY_NAME_MATCHING stands: reported back,
-    so the build can say which rosters that was, and retired by
-    republishing the issue as a correction, which freezes identity. Three
-    readers used to fall back to today's names silently instead, and the
-    live data showed why that matters: both Draft Power Rankings were
-    attributable only through names whose confirmation date was later
-    than the issue, because a re-save had overwritten the date.
-
-    Never for an issue that froze its own identity, and never a today's
-    name that collides with an admissible one: two rosters that have both
-    carried a name stay the way `admissible_names` left them.
-    """
-    own = snapshot_names(snapshot, names_meta)
-    if snapshot.get("teams") or not LEGACY_NAME_MATCHING:
-        return own, []
-    taken = {_fold(nm) for nm in own.values()}
-    filled, legacy = dict(own), []
-    for rid, v in (names_meta or {}).items():
-        name = (v or {}).get("name")
-        if rid in filled or not name or _fold(name) in taken:
-            continue
-        filled[rid] = name
-        legacy.append(rid)
-    return filled, sorted(legacy)
-
-
-def previews_from_snapshot(snapshot: dict, week: int, names: dict[int, str],
-                           *, names_meta: dict[int, dict] | None = None,
-                           ) -> tuple[dict[str, dict], list[str], bool]:
-    """(key -> {heading, body}, unmapped headings, legacy matching used).
-
-    Three routes, in order. A snapshot published from now on carries a
-    frozen `matchups` list pairing each heading with the roster ids that
-    played, resolved while the names were still current -- read that and
-    no name matching happens at all. Failing that, the snapshot's own
-    frozen `teams` are the names to match against. An issue that has
-    neither is immutable, so its headings are matched against today's
-    names -- only the ones that could have been in it, when `names_meta`
-    says which those are -- and a heading that cannot be resolved to
-    exactly one pair is returned as unmapped rather than attached to a
-    game on a guess.
+    Two routes, in order, and both are the snapshot's own. Its frozen
+    `matchups` list pairs each heading with the roster ids that played,
+    resolved while the names were still current -- read that and no name
+    matching happens at all. A heading that list does not carry (one
+    publication could not place) is matched against the snapshot's own
+    frozen `teams`. Today's names are never consulted: a heading that
+    cannot be resolved to exactly one pair is returned as unmapped rather
+    than attached to a game on a guess, and an issue with no identity at
+    all maps nothing.
     """
     section = next((s for s in (snapshot.get("sections") or [])
                     if s.get("module_key") == CTP_MODULE), None)
     if not section:
-        return {}, [], False
+        return {}, []
     blocks = split_ctp(section.get("content_md") or "")
     frozen = {(m.get("heading") or "").strip(): m.get("roster_ids")
               for m in (snapshot.get("matchups") or [])}
-    if snapshot.get("teams"):
-        match_names = snapshot_names(snapshot, None)
-    elif names_meta is not None:
-        match_names = admissible_names(names_meta, frozen_at(snapshot))
-    else:
-        match_names = names
+    own_names = snapshot_names(snapshot)
 
     out: dict[str, dict] = {}
     unmapped: list[str] = []
-    legacy = False
     for heading, body in blocks:
         rids = frozen.get(heading)
-        if not rids:
-            legacy = legacy or not snapshot.get("teams")
+        if not rids and own_names:
             sides = _VS_RE.split(heading)
             if len(sides) == 2:
-                pair = [resolve_side(s, match_names) for s in sides]
+                pair = [resolve_side(s, own_names) for s in sides]
                 rids = pair if all(p is not None for p in pair) else None
         if not rids or len(set(rids)) != 2:
             unmapped.append(heading)
             continue
         out[matchup_key(week, rids)] = {"heading": heading, "body": body}
-    return out, unmapped, legacy
+    return out, unmapped
 
 
 # A published body can open with the provenance banner the issue builder

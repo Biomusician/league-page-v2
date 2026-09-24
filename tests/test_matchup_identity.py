@@ -31,9 +31,12 @@ NAMES = {1: "Statistical Anomalies (McLovin)", 2: "Swanson", 3: "Wild SeeKats (S
          9: "Swifty Mahomey (Pappie)", 10: "Los Bandidos (Bandit)"}
 
 
-def snapshot(ctp: str, *, matchups=None) -> dict:
+def snapshot(ctp: str, *, matchups=None, names=NAMES) -> dict:
+    """An issue as the build holds it: its own frozen `teams`, and the
+    frozen `matchups` when publication could place the headings."""
     snap = {"league": "surfeit", "season": "2026", "issue_key": "week-02",
             "published_at": "2026-09-18T12:23:00+00:00",
+            "teams": [{"roster_id": rid, "public_name": nm} for rid, nm in names.items()],
             "sections": [{"module_key": "lowdown", "title": "The Lowdown",
                           "content_md": "Not a matchup section."},
                          {"module_key": "ctp", "title": "Common Tactical Picture",
@@ -122,16 +125,15 @@ def test_prose_before_the_first_heading_belongs_to_no_game():
 
 
 def test_a_published_issue_hands_each_game_its_own_preview():
-    got, unmapped, legacy = previews_from_snapshot(snapshot(CTP), 2, NAMES)
-    assert not unmapped
-    assert legacy, "no frozen list: the headings were matched by name"
+    got, unmapped = previews_from_snapshot(snapshot(CTP), 2)
+    assert not unmapped, "no frozen list: the headings were matched by the frozen names"
     assert set(got) == {matchup_key(2, [2, 4]), matchup_key(2, [6, 3])}
     assert "doghouse" in got[matchup_key(2, [2, 4])]["body"]
 
 
 def test_a_heading_that_cannot_be_placed_is_reported_not_guessed():
     ctp = CTP + "\n### Some Ghost Team vs Another Ghost\n\nWords.\n"
-    got, unmapped, _legacy = previews_from_snapshot(snapshot(ctp), 2, NAMES)
+    got, unmapped = previews_from_snapshot(snapshot(ctp), 2)
     assert unmapped == ["Some Ghost Team vs Another Ghost"]
     assert len(got) == 2, "the two real games are unaffected"
 
@@ -144,14 +146,14 @@ def test_a_frozen_matchup_list_beats_name_matching():
               {"heading": "MJS HURT Locker (MJ; 1-0) vs. Wild SeeKats (Seebass/Kats; 1-0)",
                "roster_ids": [6, 3]}]
     renamed = {rid: f"Totally Different {rid}" for rid in NAMES}
-    got, unmapped, legacy = previews_from_snapshot(snapshot(CTP, matchups=frozen), 2, renamed)
-    assert not unmapped and not legacy
+    got, unmapped = previews_from_snapshot(snapshot(CTP, matchups=frozen, names=renamed), 2)
+    assert not unmapped
     assert set(got) == {matchup_key(2, [2, 4]), matchup_key(2, [6, 3])}
 
 
 def test_an_issue_with_no_common_tactical_picture_yields_nothing():
     snap = {"sections": [{"module_key": "lowdown", "content_md": "Words."}]}
-    assert previews_from_snapshot(snap, 2, NAMES) == ({}, [], False)
+    assert previews_from_snapshot(snap, 2) == ({}, [])
 
 
 # ----------------------------------------------------------------- excerpts

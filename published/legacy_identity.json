@@ -1,0 +1,1466 @@
+{
+  "entries": {
+    "disco/2026/draft.json": {
+      "backfilled_at": "2026-09-24T23:40:55+00:00",
+      "evidence": {
+        "1": "commissioner override 'Statistical Anomalies (McLovin)' on roster 1, confirmed 2026-08-29T23:50:28, before the freeze",
+        "10": "names Aaron Rodgers, Carson Beck, drafted by roster 10",
+        "11": "commissioner override 'Double TDs (Double)' on roster 11, confirmed 2026-08-30T00:04:21, before the freeze",
+        "12": "commissioner override 'Secret Asian Man (POP)' on roster 12, confirmed 2026-08-30T16:50:51, before the freeze",
+        "2": "commissioner override 'Tua Girls One Kupp (HOP)' on roster 2, confirmed 2026-08-30T16:24:41, before the freeze",
+        "3": "commissioner override 'VHS Cowboys (Juan)' on roster 3, confirmed 2026-08-29T23:50:28, before the freeze",
+        "4": "commissioner override 'Stafford and Sons (Fingers)' on roster 4, confirmed 2026-08-30T16:50:51, before the freeze",
+        "5": "commissioner override 'Love Sutton Brocks (EMCO)' on roster 5, confirmed 2026-08-29T23:50:28, before the freeze",
+        "6": "names Daniel Jones, Malik Willis, drafted by roster 6",
+        "7": "Sleeper team name on roster 7 in the packet(s) built 2026-08-29, 2026-08-31; no other roster ever carried it",
+        "8": "Sleeper team name on roster 8 in the packet(s) built 2026-08-29, 2026-09-03; no other roster ever carried it",
+        "9": "commissioner override 'Hand me a White Claw (PITCH)' on roster 9, confirmed 2026-08-29T23:51:05, before the freeze"
+      },
+      "frozen_at": "2026-08-30T18:18:42+00:00",
+      "issue_key": "draft",
+      "matchups": [],
+      "method": "scripts/backfill_legacy_identity.py v1",
+      "revision": 1,
+      "sha256": "c71f4ab82bf5d3c4b046c4a1628047784e1834296fa3f3eb1b6ce05051f8f461",
+      "teams": [
+        {
+          "confirmed_at": "2026-08-29T23:50:28+00:00",
+          "public_name": "Statistical Anomalies (McLovin)",
+          "roster_id": 1,
+          "slug": "statistical-anomalies-mclovin",
+          "source": "commissioner"
+        },
+        {
+          "confirmed_at": null,
+          "public_name": "Tua Girls One Kupp (Ethen)",
+          "roster_id": 2,
+          "slug": "tua-girls-one-kupp-ethen",
+          "source": "issue-text"
+        },
+        {
+          "confirmed_at": "2026-08-29T23:50:28+00:00",
+          "public_name": "VHS Cowboys (Juan)",
+          "roster_id": 3,
+          "slug": "vhs-cowboys-juan",
+          "source": "commissioner"
+        },
+        {
+          "confirmed_at": "2026-08-30T16:50:51+00:00",
+          "public_name": "Stafford and Sons (Fingers)",
+          "roster_id": 4,
+          "slug": "stafford-and-sons-fingers",
+          "source": "commissioner"
+        },
+        {
+          "confirmed_at": "2026-08-29T23:50:28+00:00",
+          "public_name": "Love Sutton Brocks (EMCO)",
+          "roster_id": 5,
+          "slug": "love-sutton-brocks-emco",
+          "source": "commissioner"
+        },
+        {
+          "confirmed_at": null,
+          "public_name": "The Dude",
+          "roster_id": 6,
+          "slug": "the-dude",
+          "source": "issue-text"
+        },
+        {
+          "confirmed_at": null,
+          "public_name": "All Barkley No Bite (Sealed)",
+          "roster_id": 7,
+          "slug": "all-barkley-no-bite-sealed",
+          "source": "issue-text"
+        },
+        {
+          "confirmed_at": null,
+          "public_name": "George & Friends (DIP)",
+          "roster_id": 8,
+          "slug": "george-friends-dip",
+          "source": "issue-text"
+        },
+        {
+          "confirmed_at": "2026-08-29T23:51:05+00:00",
+          "public_name": "Hand me a White Claw (PITCH)",
+          "roster_id": 9,
+          "slug": "hand-me-a-white-claw-pitch",
+          "source": "commissioner"
+        },
+        {
+          "confirmed_at": null,
+          "public_name": "Babe (confedfatties)",
+          "roster_id": 10,
+          "slug": "babe-confedfatties",
+          "source": "issue-text"
+        },
+        {
+          "confirmed_at": "2026-08-30T00:04:21+00:00",
+          "public_name": "Double TDs (Double)",
+          "roster_id": 11,
+          "slug": "double-tds-double",
+          "source": "commissioner"
+        },
+        {
+          "confirmed_at": "2026-08-30T16:50:51+00:00",
+          "public_name": "Secret Asian Man (POP)",
+          "roster_id": 12,
+          "slug": "secret-asian-man-pop",
+          "source": "commissioner"
+        }
+      ]
+    },
+    "disco/2026/draft.r2.json": {
+      "backfilled_at": "2026-09-24T23:40:55+00:00",
+      "evidence": {
+        "1": "commissioner override 'Statistical Anomalies (McLovin)' on roster 1, confirmed 2026-08-29T23:50:28, before the freeze",
+        "10": "names Aaron Rodgers, Carson Beck, drafted by roster 10",
+        "11": "commissioner override 'Double TDs (Double)' on roster 11, confirmed 2026-08-30T00:04:21, before the freeze",
+        "12": "commissioner override 'Secret Asian Man (POP)' on roster 12, confirmed 2026-08-30T16:50:51, before the freeze",
+        "2": "commissioner override 'Tua Girls One Kupp (HOP)' on roster 2, confirmed 2026-08-30T16:24:41, before the freeze",
+        "3": "commissioner override 'VHS Cowboys (Juan)' on roster 3, confirmed 2026-08-29T23:50:28, before the freeze",
+        "4": "commissioner override 'Stafford and Sons (Fingers)' on roster 4, confirmed 2026-08-30T16:50:51, before the freeze",
+        "5": "commissioner override 'Love Sutton Brocks (EMCO)' on roster 5, confirmed 2026-08-29T23:50:28, before the freeze",
+        "6": "names Daniel Jones, Malik Willis, drafted by roster 6",
+        "7": "Sleeper team name on roster 7 in the packet(s) built 2026-08-29, 2026-08-31; no other roster ever carried it",
+        "8": "Sleeper team name on roster 8 in the packet(s) built 2026-08-29, 2026-09-03; no other roster ever carried it",
+        "9": "commissioner override 'Hand me a White Claw (PITCH)' on roster 9, confirmed 2026-08-29T23:51:05, before the freeze"
+      },
+      "frozen_at": "2026-09-03T01:57:40+00:00",
+      "issue_key": "draft",
+      "matchups": [],
+      "method": "scripts/backfill_legacy_identity.py v1",
+      "revision": 2,
+      "sha256": "c3c9de3486b3a3a4469fad660953e469dc6f5df2b174435e5fe0e0fc49836ad1",
+      "teams": [
+        {
+          "confirmed_at": "2026-08-29T23:50:28+00:00",
+          "public_name": "Statistical Anomalies (McLovin)",
+          "roster_id": 1,
+          "slug": "statistical-anomalies-mclovin",
+          "source": "commissioner"
+        },
+        {
+          "confirmed_at": null,
+          "public_name": "Tua Girls One Kupp (Ethen)",
+          "roster_id": 2,
+          "slug": "tua-girls-one-kupp-ethen",
+          "source": "issue-text"
+        },
+        {
+          "confirmed_at": "2026-08-29T23:50:28+00:00",
+          "public_name": "VHS Cowboys (Juan)",
+          "roster_id": 3,
+          "slug": "vhs-cowboys-juan",
+          "source": "commissioner"
+        },
+        {
+          "confirmed_at": "2026-08-30T16:50:51+00:00",
+          "public_name": "Stafford and Sons (Fingers)",
+          "roster_id": 4,
+          "slug": "stafford-and-sons-fingers",
+          "source": "commissioner"
+        },
+        {
+          "confirmed_at": "2026-08-29T23:50:28+00:00",
+          "public_name": "Love Sutton Brocks (EMCO)",
+          "roster_id": 5,
+          "slug": "love-sutton-brocks-emco",
+          "source": "commissioner"
+        },
+        {
+          "confirmed_at": null,
+          "public_name": "The Dude",
+          "roster_id": 6,
+          "slug": "the-dude",
+          "source": "issue-text"
+        },
+        {
+          "confirmed_at": null,
+          "public_name": "All Barkley No Bite (Sealed)",
+          "roster_id": 7,
+          "slug": "all-barkley-no-bite-sealed",
+          "source": "issue-text"
+        },
+        {
+          "confirmed_at": null,
+          "public_name": "George & Friends (DIP)",
+          "roster_id": 8,
+          "slug": "george-friends-dip",
+          "source": "issue-text"
+        },
+        {
+          "confirmed_at": "2026-08-29T23:51:05+00:00",
+          "public_name": "Hand me a White Claw (PITCH)",
+          "roster_id": 9,
+          "slug": "hand-me-a-white-claw-pitch",
+          "source": "commissioner"
+        },
+        {
+          "confirmed_at": null,
+          "public_name": "Babe (confedfatties)",
+          "roster_id": 10,
+          "slug": "babe-confedfatties",
+          "source": "issue-text"
+        },
+        {
+          "confirmed_at": "2026-08-30T00:04:21+00:00",
+          "public_name": "Double TDs (Double)",
+          "roster_id": 11,
+          "slug": "double-tds-double",
+          "source": "commissioner"
+        },
+        {
+          "confirmed_at": "2026-08-30T16:50:51+00:00",
+          "public_name": "Secret Asian Man (POP)",
+          "roster_id": 12,
+          "slug": "secret-asian-man-pop",
+          "source": "commissioner"
+        }
+      ]
+    },
+    "disco/2026/draft.r3.json": {
+      "backfilled_at": "2026-09-24T23:40:55+00:00",
+      "evidence": {
+        "1": "commissioner override 'Statistical Anomalies (McLovin)' on roster 1, confirmed 2026-08-29T23:50:28, before the freeze",
+        "10": "commissioner override 'Corn-Fed Fatties (Babe)' on roster 10, confirmed 2026-08-30T16:35:11, before the freeze",
+        "11": "commissioner override 'Double TDs (Double)' on roster 11, confirmed 2026-08-30T00:04:21, before the freeze",
+        "12": "commissioner override 'Secret Asian Man (POP)' on roster 12, confirmed 2026-08-30T16:50:51, before the freeze",
+        "2": "commissioner override 'Tua Girls One Kupp (HOP)' on roster 2, confirmed 2026-08-30T16:24:41, before the freeze",
+        "3": "commissioner override 'VHS Cowboys (Juan)' on roster 3, confirmed 2026-08-29T23:50:28, before the freeze",
+        "4": "commissioner override 'Stafford and Sons (Fingers)' on roster 4, confirmed 2026-08-30T16:50:51, before the freeze",
+        "5": "commissioner override 'Love Sutton Brocks (EMCO)' on roster 5, confirmed 2026-08-29T23:50:28, before the freeze",
+        "6": "names Daniel Jones, Malik Willis, drafted by roster 6",
+        "7": "Sleeper team name on roster 7 in the packet(s) built 2026-08-29, 2026-08-31; no other roster ever carried it",
+        "8": "Sleeper team name on roster 8 in the packet(s) built 2026-08-29, 2026-09-03; no other roster ever carried it",
+        "9": "commissioner override 'Hand me a White Claw (PITCH)' on roster 9, confirmed 2026-08-29T23:51:05, before the freeze"
+      },
+      "frozen_at": "2026-09-03T03:24:00+00:00",
+      "issue_key": "draft",
+      "matchups": [],
+      "method": "scripts/backfill_legacy_identity.py v1",
+      "revision": 3,
+      "sha256": "5305745cdd122503869d4bd2a9913ad758b4c2de94407b2d27ee7d7a94884d27",
+      "teams": [
+        {
+          "confirmed_at": "2026-08-29T23:50:28+00:00",
+          "public_name": "Statistical Anomalies (McLovin)",
+          "roster_id": 1,
+          "slug": "statistical-anomalies-mclovin",
+          "source": "commissioner"
+        },
+        {
+          "confirmed_at": "2026-08-30T16:24:41+00:00",
+          "public_name": "Tua Girls One Kupp (HOP)",
+          "roster_id": 2,
+          "slug": "tua-girls-one-kupp-hop",
+          "source": "commissioner"
+        },
+        {
+          "confirmed_at": "2026-08-29T23:50:28+00:00",
+          "public_name": "VHS Cowboys (Juan)",
+          "roster_id": 3,
+          "slug": "vhs-cowboys-juan",
+          "source": "commissioner"
+        },
+        {
+          "confirmed_at": "2026-08-30T16:50:51+00:00",
+          "public_name": "Stafford and Sons (Fingers)",
+          "roster_id": 4,
+          "slug": "stafford-and-sons-fingers",
+          "source": "commissioner"
+        },
+        {
+          "confirmed_at": "2026-08-29T23:50:28+00:00",
+          "public_name": "Love Sutton Brocks (EMCO)",
+          "roster_id": 5,
+          "slug": "love-sutton-brocks-emco",
+          "source": "commissioner"
+        },
+        {
+          "confirmed_at": null,
+          "public_name": "The Dude",
+          "roster_id": 6,
+          "slug": "the-dude",
+          "source": "issue-text"
+        },
+        {
+          "confirmed_at": null,
+          "public_name": "All Barkley No Bite (Sealed)",
+          "roster_id": 7,
+          "slug": "all-barkley-no-bite-sealed",
+          "source": "issue-text"
+        },
+        {
+          "confirmed_at": null,
+          "public_name": "George & Friends (DIP)",
+          "roster_id": 8,
+          "slug": "george-friends-dip",
+          "source": "issue-text"
+        },
+        {
+          "confirmed_at": "2026-08-29T23:51:05+00:00",
+          "public_name": "Hand me a White Claw (PITCH)",
+          "roster_id": 9,
+          "slug": "hand-me-a-white-claw-pitch",
+          "source": "commissioner"
+        },
+        {
+          "confirmed_at": "2026-08-30T16:35:11+00:00",
+          "public_name": "Corn-Fed Fatties (Babe)",
+          "roster_id": 10,
+          "slug": "corn-fed-fatties-babe",
+          "source": "commissioner"
+        },
+        {
+          "confirmed_at": "2026-08-30T00:04:21+00:00",
+          "public_name": "Double TDs (Double)",
+          "roster_id": 11,
+          "slug": "double-tds-double",
+          "source": "commissioner"
+        },
+        {
+          "confirmed_at": "2026-08-30T16:50:51+00:00",
+          "public_name": "Secret Asian Man (POP)",
+          "roster_id": 12,
+          "slug": "secret-asian-man-pop",
+          "source": "commissioner"
+        }
+      ]
+    },
+    "disco/2026/week-01.json": {
+      "backfilled_at": "2026-09-24T23:40:55+00:00",
+      "evidence": {
+        "1": "commissioner override 'Statistical Anomalies (McLovin)' on roster 1, confirmed 2026-08-29T23:50:28, before the freeze",
+        "10": "commissioner override 'Corn-Fed Fatties (Babe)' on roster 10, confirmed 2026-08-30T16:35:11, before the freeze",
+        "11": "commissioner override 'Double TDs (Double)' on roster 11, confirmed 2026-08-30T00:04:21, before the freeze",
+        "12": "commissioner override 'Secret Asian Man (POP)' on roster 12, confirmed 2026-08-30T16:50:51, before the freeze",
+        "2": "commissioner override 'Tua Girls One Kupp (HOP)' on roster 2, confirmed 2026-08-30T16:24:41, before the freeze",
+        "3": "commissioner override 'VHS Cowboys (Juan)' on roster 3, confirmed 2026-08-29T23:50:28, before the freeze",
+        "4": "commissioner override 'Stafford and Sons (Fingers)' on roster 4, confirmed 2026-08-30T16:50:51, before the freeze",
+        "5": "commissioner override 'Love Sutton Brocks (EMCO)' on roster 5, confirmed 2026-08-29T23:50:28, before the freeze",
+        "6": "commissioner override 'The Dude Abides (The Dude)' on roster 6, confirmed 2026-08-30T16:24:41, before the freeze",
+        "7": "commissioner override 'Goff'n with the Boys (Sealed)' on roster 7, confirmed 2026-09-04T19:55:21, before the freeze",
+        "8": "commissioner override 'Boutte QBs (DIP)' on roster 8, confirmed 2026-09-04T19:55:21, before the freeze",
+        "9": "commissioner override 'Hand me a White Claw (PITCH)' on roster 9, confirmed 2026-08-29T23:51:05, before the freeze"
+      },
+      "frozen_at": "2026-09-05T01:39:04+00:00",
+      "issue_key": "week-01",
+      "matchups": [
+        {
+          "heading": "Corn-Fed Fatties (Babe) vs Double TDs (Double)",
+          "key": "1:10:11",
+          "names": [
+            "Corn-Fed Fatties (Babe)",
+            "Double TDs (Double)"
+          ],
+          "roster_ids": [
+            10,
+            11
+          ]
+        },
+        {
+          "heading": "Statistical Anomalies (McLovin) vs Secret Asian Man (POP)",
+          "key": "1:1:12",
+          "names": [
+            "Statistical Anomalies (McLovin)",
+            "Secret Asian Man (POP)"
+          ],
+          "roster_ids": [
+            1,
+            12
+          ]
+        },
+        {
+          "heading": "Tua Girls One Kupp (HOP) vs VHS Cowboys (Juan)",
+          "key": "1:2:3",
+          "names": [
+            "Tua Girls One Kupp (HOP)",
+            "VHS Cowboys (Juan)"
+          ],
+          "roster_ids": [
+            2,
+            3
+          ]
+        },
+        {
+          "heading": "The Dude Abides (The Dude) vs Goff'n with the Boys (Sealed)",
+          "key": "1:6:7",
+          "names": [
+            "The Dude Abides (The Dude)",
+            "Goff'n with the Boys (Sealed)"
+          ],
+          "roster_ids": [
+            6,
+            7
+          ]
+        },
+        {
+          "heading": "Love Sutton Brocks (EMCO) vs Hand me a White Claw (PITCH)",
+          "key": "1:5:9",
+          "names": [
+            "Love Sutton Brocks (EMCO)",
+            "Hand me a White Claw (PITCH)"
+          ],
+          "roster_ids": [
+            5,
+            9
+          ]
+        },
+        {
+          "heading": "Stafford and Sons (Fingers) vs Boutte QBs (DIP)",
+          "key": "1:4:8",
+          "names": [
+            "Stafford and Sons (Fingers)",
+            "Boutte QBs (DIP)"
+          ],
+          "roster_ids": [
+            4,
+            8
+          ]
+        }
+      ],
+      "method": "scripts/backfill_legacy_identity.py v1",
+      "revision": 1,
+      "sha256": "485bee4ef013f3c667aac705dda419c49bce6c27b1709977b6e7a526ac29abf3",
+      "teams": [
+        {
+          "confirmed_at": "2026-08-29T23:50:28+00:00",
+          "public_name": "Statistical Anomalies (McLovin)",
+          "roster_id": 1,
+          "slug": "statistical-anomalies-mclovin",
+          "source": "commissioner"
+        },
+        {
+          "confirmed_at": "2026-08-30T16:24:41+00:00",
+          "public_name": "Tua Girls One Kupp (HOP)",
+          "roster_id": 2,
+          "slug": "tua-girls-one-kupp-hop",
+          "source": "commissioner"
+        },
+        {
+          "confirmed_at": "2026-08-29T23:50:28+00:00",
+          "public_name": "VHS Cowboys (Juan)",
+          "roster_id": 3,
+          "slug": "vhs-cowboys-juan",
+          "source": "commissioner"
+        },
+        {
+          "confirmed_at": "2026-08-30T16:50:51+00:00",
+          "public_name": "Stafford and Sons (Fingers)",
+          "roster_id": 4,
+          "slug": "stafford-and-sons-fingers",
+          "source": "commissioner"
+        },
+        {
+          "confirmed_at": "2026-08-29T23:50:28+00:00",
+          "public_name": "Love Sutton Brocks (EMCO)",
+          "roster_id": 5,
+          "slug": "love-sutton-brocks-emco",
+          "source": "commissioner"
+        },
+        {
+          "confirmed_at": "2026-08-30T16:24:41+00:00",
+          "public_name": "The Dude Abides (The Dude)",
+          "roster_id": 6,
+          "slug": "the-dude-abides-the-dude",
+          "source": "commissioner"
+        },
+        {
+          "confirmed_at": "2026-09-04T19:55:21+00:00",
+          "public_name": "Goff'n with the Boys (Sealed)",
+          "roster_id": 7,
+          "slug": "goff-n-with-the-boys-sealed",
+          "source": "commissioner"
+        },
+        {
+          "confirmed_at": "2026-09-04T19:55:21+00:00",
+          "public_name": "Boutte QBs (DIP)",
+          "roster_id": 8,
+          "slug": "boutte-qbs-dip",
+          "source": "commissioner"
+        },
+        {
+          "confirmed_at": "2026-08-29T23:51:05+00:00",
+          "public_name": "Hand me a White Claw (PITCH)",
+          "roster_id": 9,
+          "slug": "hand-me-a-white-claw-pitch",
+          "source": "commissioner"
+        },
+        {
+          "confirmed_at": "2026-08-30T16:35:11+00:00",
+          "public_name": "Corn-Fed Fatties (Babe)",
+          "roster_id": 10,
+          "slug": "corn-fed-fatties-babe",
+          "source": "commissioner"
+        },
+        {
+          "confirmed_at": "2026-08-30T00:04:21+00:00",
+          "public_name": "Double TDs (Double)",
+          "roster_id": 11,
+          "slug": "double-tds-double",
+          "source": "commissioner"
+        },
+        {
+          "confirmed_at": "2026-08-30T16:50:51+00:00",
+          "public_name": "Secret Asian Man (POP)",
+          "roster_id": 12,
+          "slug": "secret-asian-man-pop",
+          "source": "commissioner"
+        }
+      ]
+    },
+    "disco/2026/week-01.r2.json": {
+      "backfilled_at": "2026-09-24T23:40:55+00:00",
+      "evidence": {
+        "1": "commissioner override 'Statistical Anomalies (McLovin)' on roster 1, confirmed 2026-08-29T23:50:28, before the freeze",
+        "10": "commissioner override 'Corn-Fed Fatties (Babe)' on roster 10, confirmed 2026-08-30T16:35:11, before the freeze",
+        "11": "commissioner override 'Double TDs (Double)' on roster 11, confirmed 2026-08-30T00:04:21, before the freeze",
+        "12": "commissioner override 'Secret Asian Man (POP)' on roster 12, confirmed 2026-08-30T16:50:51, before the freeze",
+        "2": "commissioner override 'Tua Girls One Kupp (HOP)' on roster 2, confirmed 2026-08-30T16:24:41, before the freeze",
+        "3": "commissioner override 'VHS Cowboys (Juan)' on roster 3, confirmed 2026-08-29T23:50:28, before the freeze",
+        "4": "commissioner override 'Stafford and Sons (Fingers)' on roster 4, confirmed 2026-08-30T16:50:51, before the freeze",
+        "5": "commissioner override 'Love Sutton Brocks (EMCO)' on roster 5, confirmed 2026-08-29T23:50:28, before the freeze",
+        "6": "commissioner override 'The Dude Abides (The Dude)' on roster 6, confirmed 2026-08-30T16:24:41, before the freeze",
+        "7": "commissioner override 'Goff'n with the Boys (Sealed)' on roster 7, confirmed 2026-09-04T19:55:21, before the freeze",
+        "8": "commissioner override 'Boutte QBs (DIP)' on roster 8, confirmed 2026-09-04T19:55:21, before the freeze",
+        "9": "commissioner override 'Hand me a White Claw (PITCH)' on roster 9, confirmed 2026-08-29T23:51:05, before the freeze"
+      },
+      "frozen_at": "2026-09-05T11:00:01+00:00",
+      "issue_key": "week-01",
+      "matchups": [
+        {
+          "heading": "Corn-Fed Fatties (Babe) vs Double TDs (Double)",
+          "key": "1:10:11",
+          "names": [
+            "Corn-Fed Fatties (Babe)",
+            "Double TDs (Double)"
+          ],
+          "roster_ids": [
+            10,
+            11
+          ]
+        },
+        {
+          "heading": "Statistical Anomalies (McLovin) vs Secret Asian Man (POP)",
+          "key": "1:1:12",
+          "names": [
+            "Statistical Anomalies (McLovin)",
+            "Secret Asian Man (POP)"
+          ],
+          "roster_ids": [
+            1,
+            12
+          ]
+        },
+        {
+          "heading": "Tua Girls One Kupp (HOP) vs VHS Cowboys (Juan)",
+          "key": "1:2:3",
+          "names": [
+            "Tua Girls One Kupp (HOP)",
+            "VHS Cowboys (Juan)"
+          ],
+          "roster_ids": [
+            2,
+            3
+          ]
+        },
+        {
+          "heading": "The Dude Abides (The Dude) vs Goff'n with the Boys (Sealed)",
+          "key": "1:6:7",
+          "names": [
+            "The Dude Abides (The Dude)",
+            "Goff'n with the Boys (Sealed)"
+          ],
+          "roster_ids": [
+            6,
+            7
+          ]
+        },
+        {
+          "heading": "Love Sutton Brocks (EMCO) vs Hand me a White Claw (PITCH)",
+          "key": "1:5:9",
+          "names": [
+            "Love Sutton Brocks (EMCO)",
+            "Hand me a White Claw (PITCH)"
+          ],
+          "roster_ids": [
+            5,
+            9
+          ]
+        },
+        {
+          "heading": "Stafford and Sons (Fingers) vs Boutte QBs (DIP)",
+          "key": "1:4:8",
+          "names": [
+            "Stafford and Sons (Fingers)",
+            "Boutte QBs (DIP)"
+          ],
+          "roster_ids": [
+            4,
+            8
+          ]
+        }
+      ],
+      "method": "scripts/backfill_legacy_identity.py v1",
+      "revision": 2,
+      "sha256": "93a4a6a3503f3aaa27a1c221025170b36b89688b7f61b13500c5e04fc3381039",
+      "teams": [
+        {
+          "confirmed_at": "2026-08-29T23:50:28+00:00",
+          "public_name": "Statistical Anomalies (McLovin)",
+          "roster_id": 1,
+          "slug": "statistical-anomalies-mclovin",
+          "source": "commissioner"
+        },
+        {
+          "confirmed_at": "2026-08-30T16:24:41+00:00",
+          "public_name": "Tua Girls One Kupp (HOP)",
+          "roster_id": 2,
+          "slug": "tua-girls-one-kupp-hop",
+          "source": "commissioner"
+        },
+        {
+          "confirmed_at": "2026-08-29T23:50:28+00:00",
+          "public_name": "VHS Cowboys (Juan)",
+          "roster_id": 3,
+          "slug": "vhs-cowboys-juan",
+          "source": "commissioner"
+        },
+        {
+          "confirmed_at": "2026-08-30T16:50:51+00:00",
+          "public_name": "Stafford and Sons (Fingers)",
+          "roster_id": 4,
+          "slug": "stafford-and-sons-fingers",
+          "source": "commissioner"
+        },
+        {
+          "confirmed_at": "2026-08-29T23:50:28+00:00",
+          "public_name": "Love Sutton Brocks (EMCO)",
+          "roster_id": 5,
+          "slug": "love-sutton-brocks-emco",
+          "source": "commissioner"
+        },
+        {
+          "confirmed_at": "2026-08-30T16:24:41+00:00",
+          "public_name": "The Dude Abides (The Dude)",
+          "roster_id": 6,
+          "slug": "the-dude-abides-the-dude",
+          "source": "commissioner"
+        },
+        {
+          "confirmed_at": "2026-09-04T19:55:21+00:00",
+          "public_name": "Goff'n with the Boys (Sealed)",
+          "roster_id": 7,
+          "slug": "goff-n-with-the-boys-sealed",
+          "source": "commissioner"
+        },
+        {
+          "confirmed_at": "2026-09-04T19:55:21+00:00",
+          "public_name": "Boutte QBs (DIP)",
+          "roster_id": 8,
+          "slug": "boutte-qbs-dip",
+          "source": "commissioner"
+        },
+        {
+          "confirmed_at": "2026-08-29T23:51:05+00:00",
+          "public_name": "Hand me a White Claw (PITCH)",
+          "roster_id": 9,
+          "slug": "hand-me-a-white-claw-pitch",
+          "source": "commissioner"
+        },
+        {
+          "confirmed_at": "2026-08-30T16:35:11+00:00",
+          "public_name": "Corn-Fed Fatties (Babe)",
+          "roster_id": 10,
+          "slug": "corn-fed-fatties-babe",
+          "source": "commissioner"
+        },
+        {
+          "confirmed_at": "2026-08-30T00:04:21+00:00",
+          "public_name": "Double TDs (Double)",
+          "roster_id": 11,
+          "slug": "double-tds-double",
+          "source": "commissioner"
+        },
+        {
+          "confirmed_at": "2026-08-30T16:50:51+00:00",
+          "public_name": "Secret Asian Man (POP)",
+          "roster_id": 12,
+          "slug": "secret-asian-man-pop",
+          "source": "commissioner"
+        }
+      ]
+    },
+    "disco/2026/week-02.json": {
+      "backfilled_at": "2026-09-24T23:40:55+00:00",
+      "evidence": {
+        "1": "commissioner override 'Statistical Anomalies (McLovin)' on roster 1, confirmed 2026-08-29T23:50:28, before the freeze",
+        "10": "commissioner override 'Corn-Fed Fatties (Babe)' on roster 10, confirmed 2026-08-30T16:35:11, before the freeze",
+        "11": "commissioner override 'Double TDs (Double)' on roster 11, confirmed 2026-08-30T00:04:21, before the freeze",
+        "12": "commissioner override 'Secret Asian Man (POP)' on roster 12, confirmed 2026-08-30T16:50:51, before the freeze",
+        "2": "commissioner override 'Tua Girls One Kupp (HOP)' on roster 2, confirmed 2026-08-30T16:24:41, before the freeze",
+        "3": "commissioner override 'VHS Cowboys (Juan)' on roster 3, confirmed 2026-08-29T23:50:28, before the freeze",
+        "4": "commissioner override 'Stafford and Sons (Fingers)' on roster 4, confirmed 2026-08-30T16:50:51, before the freeze",
+        "5": "commissioner override 'Love Sutton Brocks (EMCO)' on roster 5, confirmed 2026-08-29T23:50:28, before the freeze",
+        "6": "commissioner override 'The Dude Abides (The Dude)' on roster 6, confirmed 2026-08-30T16:24:41, before the freeze",
+        "7": "commissioner override 'Goff'n with the Boys (Sealed)' on roster 7, confirmed 2026-09-04T19:55:21, before the freeze",
+        "8": "commissioner override 'Boutte QBs (DIP)' on roster 8, confirmed 2026-09-04T19:55:21, before the freeze",
+        "9": "commissioner override 'Hand me a White Claw (PITCH)' on roster 9, confirmed 2026-08-29T23:51:05, before the freeze"
+      },
+      "frozen_at": "2026-09-18T00:16:02+00:00",
+      "issue_key": "week-02",
+      "matchups": [
+        {
+          "heading": "VHS Cowboys (Juan) vs Corn-Fed Fatties (Babe)",
+          "key": "2:3:10",
+          "names": [
+            "VHS Cowboys (Juan)",
+            "Corn-Fed Fatties (Babe)"
+          ],
+          "roster_ids": [
+            3,
+            10
+          ]
+        },
+        {
+          "heading": "Goff'n with the Boys (Sealed) vs Boutte QBs (DIP)",
+          "key": "2:7:8",
+          "names": [
+            "Goff'n with the Boys (Sealed)",
+            "Boutte QBs (DIP)"
+          ],
+          "roster_ids": [
+            7,
+            8
+          ]
+        },
+        {
+          "heading": "Stafford and Sons (Fingers) vs Hand me a White Claw (PITCH)",
+          "key": "2:4:9",
+          "names": [
+            "Stafford and Sons (Fingers)",
+            "Hand me a White Claw (PITCH)"
+          ],
+          "roster_ids": [
+            4,
+            9
+          ]
+        },
+        {
+          "heading": "Statistical Anomalies (McLovin) vs Double TDs (Double)",
+          "key": "2:1:11",
+          "names": [
+            "Statistical Anomalies (McLovin)",
+            "Double TDs (Double)"
+          ],
+          "roster_ids": [
+            1,
+            11
+          ]
+        },
+        {
+          "heading": "The Dude Abides (The Dude) vs Secret Asian Man (POP)",
+          "key": "2:6:12",
+          "names": [
+            "The Dude Abides (The Dude)",
+            "Secret Asian Man (POP)"
+          ],
+          "roster_ids": [
+            6,
+            12
+          ]
+        },
+        {
+          "heading": "Tua Girls One Kupp (HOP) vs Love Sutton Brocks (EMCO)",
+          "key": "2:2:5",
+          "names": [
+            "Tua Girls One Kupp (HOP)",
+            "Love Sutton Brocks (EMCO)"
+          ],
+          "roster_ids": [
+            2,
+            5
+          ]
+        }
+      ],
+      "method": "scripts/backfill_legacy_identity.py v1",
+      "revision": 1,
+      "sha256": "9bcb371e6649a3feb0198ce283b34ba1b5c3c349bbb8be7c5485a17a2ef38b41",
+      "teams": [
+        {
+          "confirmed_at": "2026-08-29T23:50:28+00:00",
+          "public_name": "Statistical Anomalies (McLovin)",
+          "roster_id": 1,
+          "slug": "statistical-anomalies-mclovin",
+          "source": "commissioner"
+        },
+        {
+          "confirmed_at": "2026-08-30T16:24:41+00:00",
+          "public_name": "Tua Girls One Kupp (HOP)",
+          "roster_id": 2,
+          "slug": "tua-girls-one-kupp-hop",
+          "source": "commissioner"
+        },
+        {
+          "confirmed_at": "2026-08-29T23:50:28+00:00",
+          "public_name": "VHS Cowboys (Juan)",
+          "roster_id": 3,
+          "slug": "vhs-cowboys-juan",
+          "source": "commissioner"
+        },
+        {
+          "confirmed_at": "2026-08-30T16:50:51+00:00",
+          "public_name": "Stafford and Sons (Fingers)",
+          "roster_id": 4,
+          "slug": "stafford-and-sons-fingers",
+          "source": "commissioner"
+        },
+        {
+          "confirmed_at": "2026-08-29T23:50:28+00:00",
+          "public_name": "Love Sutton Brocks (EMCO)",
+          "roster_id": 5,
+          "slug": "love-sutton-brocks-emco",
+          "source": "commissioner"
+        },
+        {
+          "confirmed_at": "2026-08-30T16:24:41+00:00",
+          "public_name": "The Dude Abides (The Dude)",
+          "roster_id": 6,
+          "slug": "the-dude-abides-the-dude",
+          "source": "commissioner"
+        },
+        {
+          "confirmed_at": "2026-09-04T19:55:21+00:00",
+          "public_name": "Goff'n with the Boys (Sealed)",
+          "roster_id": 7,
+          "slug": "goff-n-with-the-boys-sealed",
+          "source": "commissioner"
+        },
+        {
+          "confirmed_at": "2026-09-04T19:55:21+00:00",
+          "public_name": "Boutte QBs (DIP)",
+          "roster_id": 8,
+          "slug": "boutte-qbs-dip",
+          "source": "commissioner"
+        },
+        {
+          "confirmed_at": "2026-08-29T23:51:05+00:00",
+          "public_name": "Hand me a White Claw (PITCH)",
+          "roster_id": 9,
+          "slug": "hand-me-a-white-claw-pitch",
+          "source": "commissioner"
+        },
+        {
+          "confirmed_at": "2026-08-30T16:35:11+00:00",
+          "public_name": "Corn-Fed Fatties (Babe)",
+          "roster_id": 10,
+          "slug": "corn-fed-fatties-babe",
+          "source": "commissioner"
+        },
+        {
+          "confirmed_at": "2026-08-30T00:04:21+00:00",
+          "public_name": "Double TDs (Double)",
+          "roster_id": 11,
+          "slug": "double-tds-double",
+          "source": "commissioner"
+        },
+        {
+          "confirmed_at": "2026-08-30T16:50:51+00:00",
+          "public_name": "Secret Asian Man (POP)",
+          "roster_id": 12,
+          "slug": "secret-asian-man-pop",
+          "source": "commissioner"
+        }
+      ]
+    },
+    "surfeit/2026/draft.json": {
+      "backfilled_at": "2026-09-24T23:40:55+00:00",
+      "evidence": {
+        "1": "commissioner override 'Statistical Anomalies (McLovin)' on roster 1, confirmed 2026-08-30T17:04:34, before the freeze",
+        "10": "commissioner override 'Los Bandidos (Bandit)' on roster 10, confirmed 2026-08-31T00:23:12, before the freeze",
+        "2": "names Caleb Williams, drafted by roster 2",
+        "3": "commissioner override 'SHACtin' a Fool 🐻 (SHAC)' on roster 3, confirmed 2026-08-30T17:04:34, before the freeze",
+        "4": "commissioner override 'Dave' on roster 4, confirmed 2026-08-30T23:59:41, before the freeze",
+        "5": "commissioner override 'Gary' on roster 5, confirmed 2026-08-30T23:59:41, before the freeze",
+        "6": "names Amon-Ra St. Brown, Jake Bates, Sam LaPorta, drafted by roster 6",
+        "7": "Sleeper team name on roster 7 in the packet(s) built 2026-08-29, 2026-09-05, 2026-09-18; no other roster ever carried it",
+        "8": "commissioner override 'L’entente Discordiale (Borat/Jack)' on roster 8, confirmed 2026-08-30T17:04:34, before the freeze",
+        "9": "commissioner override 'Swifty Mahomey (Pappie)' on roster 9, confirmed 2026-08-30T17:04:34, before the freeze"
+      },
+      "frozen_at": "2026-08-31T01:31:25+00:00",
+      "issue_key": "draft",
+      "matchups": [],
+      "method": "scripts/backfill_legacy_identity.py v1",
+      "revision": 1,
+      "sha256": "fbd37fe8d37e8479dbe6957f88221ce8b7ad53b4124b550675642f2631085ecc",
+      "teams": [
+        {
+          "confirmed_at": null,
+          "public_name": "Statistical Anomalies",
+          "roster_id": 1,
+          "slug": "statistical-anomalies",
+          "source": "issue-text"
+        },
+        {
+          "confirmed_at": null,
+          "public_name": "Jesse",
+          "roster_id": 2,
+          "slug": "jesse",
+          "source": "issue-text"
+        },
+        {
+          "confirmed_at": null,
+          "public_name": "SHACtin a fool",
+          "roster_id": 3,
+          "slug": "shactin-a-fool",
+          "source": "issue-text"
+        },
+        {
+          "confirmed_at": "2026-08-30T23:59:41+00:00",
+          "public_name": "Dave",
+          "roster_id": 4,
+          "slug": "dave",
+          "source": "commissioner"
+        },
+        {
+          "confirmed_at": "2026-08-30T23:59:41+00:00",
+          "public_name": "Gary",
+          "roster_id": 5,
+          "slug": "gary",
+          "source": "commissioner"
+        },
+        {
+          "confirmed_at": null,
+          "public_name": "MJ",
+          "roster_id": 6,
+          "slug": "mj",
+          "source": "issue-text"
+        },
+        {
+          "confirmed_at": null,
+          "public_name": "Wild SeeKats",
+          "roster_id": 7,
+          "slug": "wild-seekats",
+          "source": "issue-text"
+        },
+        {
+          "confirmed_at": null,
+          "public_name": "L'entente Discordiale",
+          "roster_id": 8,
+          "slug": "l-entente-discordiale",
+          "source": "issue-text"
+        },
+        {
+          "confirmed_at": null,
+          "public_name": "Swifty Mahomey",
+          "roster_id": 9,
+          "slug": "swifty-mahomey",
+          "source": "issue-text"
+        },
+        {
+          "confirmed_at": null,
+          "public_name": "Los Bandidos",
+          "roster_id": 10,
+          "slug": "los-bandidos",
+          "source": "issue-text"
+        }
+      ]
+    },
+    "surfeit/2026/draft.r2.json": {
+      "backfilled_at": "2026-09-24T23:40:55+00:00",
+      "evidence": {
+        "1": "commissioner override 'Statistical Anomalies (McLovin)' on roster 1, confirmed 2026-08-30T17:04:34, before the freeze",
+        "10": "commissioner override 'Los Bandidos (Bandit)' on roster 10, confirmed 2026-08-31T00:23:12, before the freeze",
+        "2": "commissioner override 'Swanson' on roster 2, confirmed 2026-08-30T23:59:41, before the freeze",
+        "3": "commissioner override 'SHACtin' a Fool 🐻 (SHAC)' on roster 3, confirmed 2026-08-30T17:04:34, before the freeze",
+        "4": "commissioner override 'Dave' on roster 4, confirmed 2026-08-30T23:59:41, before the freeze",
+        "5": "commissioner override 'Gary' on roster 5, confirmed 2026-08-30T23:59:41, before the freeze",
+        "6": "names Amon-Ra St. Brown, Jake Bates, Sam LaPorta, drafted by roster 6",
+        "7": "Sleeper team name on roster 7 in the packet(s) built 2026-08-29, 2026-09-05, 2026-09-18; no other roster ever carried it",
+        "8": "commissioner override 'L’entente Discordiale (Borat/Jack)' on roster 8, confirmed 2026-08-30T17:04:34, before the freeze",
+        "9": "commissioner override 'Swifty Mahomey (Pappie)' on roster 9, confirmed 2026-08-30T17:04:34, before the freeze"
+      },
+      "frozen_at": "2026-09-03T03:22:27+00:00",
+      "issue_key": "draft",
+      "matchups": [],
+      "method": "scripts/backfill_legacy_identity.py v1",
+      "revision": 2,
+      "sha256": "576c14c3ba2cc90863a76422f89db2c982b8c366f064e576d0eba4fee3e95c43",
+      "teams": [
+        {
+          "confirmed_at": null,
+          "public_name": "Statistical Anomalies",
+          "roster_id": 1,
+          "slug": "statistical-anomalies",
+          "source": "issue-text"
+        },
+        {
+          "confirmed_at": "2026-08-30T23:59:41+00:00",
+          "public_name": "Swanson",
+          "roster_id": 2,
+          "slug": "swanson",
+          "source": "commissioner"
+        },
+        {
+          "confirmed_at": null,
+          "public_name": "SHACtin a fool",
+          "roster_id": 3,
+          "slug": "shactin-a-fool",
+          "source": "issue-text"
+        },
+        {
+          "confirmed_at": "2026-08-30T23:59:41+00:00",
+          "public_name": "Dave",
+          "roster_id": 4,
+          "slug": "dave",
+          "source": "commissioner"
+        },
+        {
+          "confirmed_at": "2026-08-30T23:59:41+00:00",
+          "public_name": "Gary",
+          "roster_id": 5,
+          "slug": "gary",
+          "source": "commissioner"
+        },
+        {
+          "confirmed_at": null,
+          "public_name": "MJ",
+          "roster_id": 6,
+          "slug": "mj",
+          "source": "issue-text"
+        },
+        {
+          "confirmed_at": null,
+          "public_name": "Wild SeeKats",
+          "roster_id": 7,
+          "slug": "wild-seekats",
+          "source": "issue-text"
+        },
+        {
+          "confirmed_at": null,
+          "public_name": "L'entente Discordiale",
+          "roster_id": 8,
+          "slug": "l-entente-discordiale",
+          "source": "issue-text"
+        },
+        {
+          "confirmed_at": null,
+          "public_name": "Swifty Mahomey",
+          "roster_id": 9,
+          "slug": "swifty-mahomey",
+          "source": "issue-text"
+        },
+        {
+          "confirmed_at": null,
+          "public_name": "Los Bandidos",
+          "roster_id": 10,
+          "slug": "los-bandidos",
+          "source": "issue-text"
+        }
+      ]
+    },
+    "surfeit/2026/draft.r3.json": {
+      "backfilled_at": "2026-09-24T23:40:55+00:00",
+      "evidence": {
+        "1": "commissioner override 'Statistical Anomalies (McLovin)' on roster 1, confirmed 2026-08-30T17:04:34, before the freeze",
+        "10": "commissioner override 'Los Bandidos (Bandit)' on roster 10, confirmed 2026-08-31T00:23:12, before the freeze",
+        "2": "commissioner override 'Swanson' on roster 2, confirmed 2026-08-30T23:59:41, before the freeze",
+        "3": "commissioner override 'SHACtin' a Fool 🐻 (SHAC)' on roster 3, confirmed 2026-08-30T17:04:34, before the freeze",
+        "4": "commissioner override 'Dave' on roster 4, confirmed 2026-08-30T23:59:41, before the freeze",
+        "5": "commissioner override 'Gary' on roster 5, confirmed 2026-08-30T23:59:41, before the freeze",
+        "6": "names Amon-Ra St. Brown, Jake Bates, Sam LaPorta, drafted by roster 6",
+        "7": "Sleeper team name on roster 7 in the packet(s) built 2026-08-29, 2026-09-05, 2026-09-18; no other roster ever carried it",
+        "8": "commissioner override 'L’entente Discordiale (Borat/Jack)' on roster 8, confirmed 2026-08-30T17:04:34, before the freeze",
+        "9": "commissioner override 'Swifty Mahomey (Pappie)' on roster 9, confirmed 2026-08-30T17:04:34, before the freeze"
+      },
+      "frozen_at": "2026-09-03T03:23:31+00:00",
+      "issue_key": "draft",
+      "matchups": [],
+      "method": "scripts/backfill_legacy_identity.py v1",
+      "revision": 3,
+      "sha256": "c3b6aff28154491b95e31906a12592d6cfa439dbdda3abd0accd43f288a5991e",
+      "teams": [
+        {
+          "confirmed_at": null,
+          "public_name": "Statistical Anomalies",
+          "roster_id": 1,
+          "slug": "statistical-anomalies",
+          "source": "issue-text"
+        },
+        {
+          "confirmed_at": "2026-08-30T23:59:41+00:00",
+          "public_name": "Swanson",
+          "roster_id": 2,
+          "slug": "swanson",
+          "source": "commissioner"
+        },
+        {
+          "confirmed_at": null,
+          "public_name": "SHACtin a fool",
+          "roster_id": 3,
+          "slug": "shactin-a-fool",
+          "source": "issue-text"
+        },
+        {
+          "confirmed_at": "2026-08-30T23:59:41+00:00",
+          "public_name": "Dave",
+          "roster_id": 4,
+          "slug": "dave",
+          "source": "commissioner"
+        },
+        {
+          "confirmed_at": "2026-08-30T23:59:41+00:00",
+          "public_name": "Gary",
+          "roster_id": 5,
+          "slug": "gary",
+          "source": "commissioner"
+        },
+        {
+          "confirmed_at": null,
+          "public_name": "MJ",
+          "roster_id": 6,
+          "slug": "mj",
+          "source": "issue-text"
+        },
+        {
+          "confirmed_at": null,
+          "public_name": "Wild SeeKats",
+          "roster_id": 7,
+          "slug": "wild-seekats",
+          "source": "issue-text"
+        },
+        {
+          "confirmed_at": null,
+          "public_name": "L'entente Discordiale",
+          "roster_id": 8,
+          "slug": "l-entente-discordiale",
+          "source": "issue-text"
+        },
+        {
+          "confirmed_at": null,
+          "public_name": "Swifty Mahomey",
+          "roster_id": 9,
+          "slug": "swifty-mahomey",
+          "source": "issue-text"
+        },
+        {
+          "confirmed_at": null,
+          "public_name": "Los Bandidos",
+          "roster_id": 10,
+          "slug": "los-bandidos",
+          "source": "issue-text"
+        }
+      ]
+    },
+    "surfeit/2026/week-01.json": {
+      "backfilled_at": "2026-09-24T23:40:55+00:00",
+      "evidence": {
+        "1": "commissioner override 'Statistical Anomalies (McLovin)' on roster 1, confirmed 2026-08-30T17:04:34, before the freeze",
+        "10": "commissioner override 'Los Bandidos (Bandit)' on roster 10, confirmed 2026-08-31T00:23:12, before the freeze",
+        "2": "commissioner override 'Swanson' on roster 2, confirmed 2026-08-30T23:59:41, before the freeze",
+        "3": "commissioner override 'SHACtin' a Fool 🐻 (SHAC)' on roster 3, confirmed 2026-08-30T17:04:34, before the freeze",
+        "4": "commissioner override 'Dave' on roster 4, confirmed 2026-08-30T23:59:41, before the freeze",
+        "5": "commissioner override 'Gary' on roster 5, confirmed 2026-08-30T23:59:41, before the freeze",
+        "6": "commissioner override 'MJS HURT Locker (MJ)' on roster 6, confirmed 2026-09-04T22:53:54, before the freeze",
+        "7": "commissioner override 'Wild SeeKats (Seebass/Kats)' on roster 7, confirmed 2026-09-05T00:01:37, before the freeze",
+        "8": "commissioner override 'L’entente Discordiale (Borat/Jack)' on roster 8, confirmed 2026-08-30T17:04:34, before the freeze",
+        "9": "commissioner override 'Swifty Mahomey (Pappie)' on roster 9, confirmed 2026-08-30T17:04:34, before the freeze"
+      },
+      "frozen_at": "2026-09-05T10:48:25+00:00",
+      "issue_key": "week-01",
+      "matchups": [
+        {
+          "heading": "Wild SeeKats (Seebass/Kats) vs Los Bandidos (Bandit)",
+          "key": "1:7:10",
+          "names": [
+            "Wild SeeKats (Seebass/Kats)",
+            "Los Bandidos (Bandit)"
+          ],
+          "roster_ids": [
+            7,
+            10
+          ]
+        },
+        {
+          "heading": "Statistical Anomalies (McLovin) vs L’entente Discordiale (Borat/Jack)",
+          "key": "1:1:8",
+          "names": [
+            "Statistical Anomalies (McLovin)",
+            "L’entente Discordiale (Borat/Jack)"
+          ],
+          "roster_ids": [
+            1,
+            8
+          ]
+        },
+        {
+          "heading": "SHACtin' a Fool 🐻 (SHAC) vs Dave",
+          "key": "1:3:4",
+          "names": [
+            "SHACtin' a Fool 🐻 (SHAC)",
+            "Dave"
+          ],
+          "roster_ids": [
+            3,
+            4
+          ]
+        },
+        {
+          "heading": "MJS HURT Locker (MJ) vs Swifty Mahomey (Pappie)",
+          "key": "1:6:9",
+          "names": [
+            "MJS HURT Locker (MJ)",
+            "Swifty Mahomey (Pappie)"
+          ],
+          "roster_ids": [
+            6,
+            9
+          ]
+        },
+        {
+          "heading": "Swanson vs Gary",
+          "key": "1:2:5",
+          "names": [
+            "Swanson",
+            "Gary"
+          ],
+          "roster_ids": [
+            2,
+            5
+          ]
+        }
+      ],
+      "method": "scripts/backfill_legacy_identity.py v1",
+      "revision": 1,
+      "sha256": "44fb0b4b533447ecd8c0428681452e2ee59fff2e5b669665393a49ac27f84088",
+      "teams": [
+        {
+          "confirmed_at": "2026-08-30T17:04:34+00:00",
+          "public_name": "Statistical Anomalies (McLovin)",
+          "roster_id": 1,
+          "slug": "statistical-anomalies-mclovin",
+          "source": "commissioner"
+        },
+        {
+          "confirmed_at": "2026-08-30T23:59:41+00:00",
+          "public_name": "Swanson",
+          "roster_id": 2,
+          "slug": "swanson",
+          "source": "commissioner"
+        },
+        {
+          "confirmed_at": "2026-08-30T17:04:34+00:00",
+          "public_name": "SHACtin' a Fool 🐻 (SHAC)",
+          "roster_id": 3,
+          "slug": "shactin-a-fool-shac",
+          "source": "commissioner"
+        },
+        {
+          "confirmed_at": "2026-08-30T23:59:41+00:00",
+          "public_name": "Dave",
+          "roster_id": 4,
+          "slug": "dave",
+          "source": "commissioner"
+        },
+        {
+          "confirmed_at": "2026-08-30T23:59:41+00:00",
+          "public_name": "Gary",
+          "roster_id": 5,
+          "slug": "gary",
+          "source": "commissioner"
+        },
+        {
+          "confirmed_at": "2026-09-04T22:53:54+00:00",
+          "public_name": "MJS HURT Locker (MJ)",
+          "roster_id": 6,
+          "slug": "mjs-hurt-locker-mj",
+          "source": "commissioner"
+        },
+        {
+          "confirmed_at": "2026-09-05T00:01:37+00:00",
+          "public_name": "Wild SeeKats (Seebass/Kats)",
+          "roster_id": 7,
+          "slug": "wild-seekats-seebass-kats",
+          "source": "commissioner"
+        },
+        {
+          "confirmed_at": "2026-08-30T17:04:34+00:00",
+          "public_name": "L’entente Discordiale (Borat/Jack)",
+          "roster_id": 8,
+          "slug": "l-entente-discordiale-borat-jack",
+          "source": "commissioner"
+        },
+        {
+          "confirmed_at": "2026-08-30T17:04:34+00:00",
+          "public_name": "Swifty Mahomey (Pappie)",
+          "roster_id": 9,
+          "slug": "swifty-mahomey-pappie",
+          "source": "commissioner"
+        },
+        {
+          "confirmed_at": "2026-08-31T00:23:12+00:00",
+          "public_name": "Los Bandidos (Bandit)",
+          "roster_id": 10,
+          "slug": "los-bandidos-bandit",
+          "source": "commissioner"
+        }
+      ]
+    },
+    "surfeit/2026/week-02.json": {
+      "backfilled_at": "2026-09-24T23:40:55+00:00",
+      "evidence": {
+        "1": "commissioner override 'Statistical Anomalies (McLovin)' on roster 1, confirmed 2026-08-30T17:04:34, before the freeze",
+        "10": "commissioner override 'Los Bandidos (Bandit)' on roster 10, confirmed 2026-08-31T00:23:12, before the freeze",
+        "2": "commissioner override 'Swanson' on roster 2, confirmed 2026-08-30T23:59:41, before the freeze",
+        "3": "commissioner override 'SHACtin' a Fool 🐻 (SHAC)' on roster 3, confirmed 2026-08-30T17:04:34, before the freeze",
+        "4": "commissioner override 'Dave' on roster 4, confirmed 2026-08-30T23:59:41, before the freeze",
+        "5": "commissioner override 'Gary' on roster 5, confirmed 2026-08-30T23:59:41, before the freeze",
+        "6": "commissioner override 'MJS HURT Locker (MJ)' on roster 6, confirmed 2026-09-04T22:53:54, before the freeze",
+        "7": "commissioner override 'Wild SeeKats (Seebass/Kats)' on roster 7, confirmed 2026-09-05T00:01:37, before the freeze",
+        "8": "commissioner override 'L’entente Discordiale (Borat/Jack)' on roster 8, confirmed 2026-08-30T17:04:34, before the freeze",
+        "9": "commissioner override 'Swifty Mahomey (Pappie)' on roster 9, confirmed 2026-08-30T17:04:34, before the freeze"
+      },
+      "frozen_at": "2026-09-18T12:23:00+00:00",
+      "issue_key": "week-02",
+      "matchups": [
+        {
+          "heading": "SHACtin' a Fool 🐻 (SHAC; 1-0) vs. L’entente Discordiale (Borat/Jack; 1-0)",
+          "key": "2:3:8",
+          "names": [
+            "SHACtin' a Fool 🐻 (SHAC)",
+            "L’entente Discordiale (Borat/Jack)"
+          ],
+          "roster_ids": [
+            3,
+            8
+          ]
+        },
+        {
+          "heading": "MJS HURT Locker (MJ; 1-0) vs. Wild SeeKats (Seebass/Kats; 1-0)",
+          "key": "2:6:7",
+          "names": [
+            "MJS HURT Locker (MJ)",
+            "Wild SeeKats (Seebass/Kats)"
+          ],
+          "roster_ids": [
+            6,
+            7
+          ]
+        },
+        {
+          "heading": "Swanson (0-1) vs. Dave (0-1)",
+          "key": "2:2:4",
+          "names": [
+            "Swanson",
+            "Dave"
+          ],
+          "roster_ids": [
+            2,
+            4
+          ]
+        },
+        {
+          "heading": "Statistical Anomalies (McLovin; 0-1) vs. Los Bandidos (Bandit; 0-1)",
+          "key": "2:1:10",
+          "names": [
+            "Statistical Anomalies (McLovin)",
+            "Los Bandidos (Bandit)"
+          ],
+          "roster_ids": [
+            1,
+            10
+          ]
+        },
+        {
+          "heading": "Gary (1-0) vs. Swifty Mahomey (Pappie; 0-1)",
+          "key": "2:5:9",
+          "names": [
+            "Gary",
+            "Swifty Mahomey (Pappie)"
+          ],
+          "roster_ids": [
+            5,
+            9
+          ]
+        }
+      ],
+      "method": "scripts/backfill_legacy_identity.py v1",
+      "revision": 1,
+      "sha256": "d5281c7387f82cd12e504e730378112230c0ef02d180c09c9979e04548fc40fd",
+      "teams": [
+        {
+          "confirmed_at": "2026-08-30T17:04:34+00:00",
+          "public_name": "Statistical Anomalies (McLovin)",
+          "roster_id": 1,
+          "slug": "statistical-anomalies-mclovin",
+          "source": "commissioner"
+        },
+        {
+          "confirmed_at": "2026-08-30T23:59:41+00:00",
+          "public_name": "Swanson",
+          "roster_id": 2,
+          "slug": "swanson",
+          "source": "commissioner"
+        },
+        {
+          "confirmed_at": "2026-08-30T17:04:34+00:00",
+          "public_name": "SHACtin' a Fool 🐻 (SHAC)",
+          "roster_id": 3,
+          "slug": "shactin-a-fool-shac",
+          "source": "commissioner"
+        },
+        {
+          "confirmed_at": "2026-08-30T23:59:41+00:00",
+          "public_name": "Dave",
+          "roster_id": 4,
+          "slug": "dave",
+          "source": "commissioner"
+        },
+        {
+          "confirmed_at": "2026-08-30T23:59:41+00:00",
+          "public_name": "Gary",
+          "roster_id": 5,
+          "slug": "gary",
+          "source": "commissioner"
+        },
+        {
+          "confirmed_at": "2026-09-04T22:53:54+00:00",
+          "public_name": "MJS HURT Locker (MJ)",
+          "roster_id": 6,
+          "slug": "mjs-hurt-locker-mj",
+          "source": "commissioner"
+        },
+        {
+          "confirmed_at": "2026-09-05T00:01:37+00:00",
+          "public_name": "Wild SeeKats (Seebass/Kats)",
+          "roster_id": 7,
+          "slug": "wild-seekats-seebass-kats",
+          "source": "commissioner"
+        },
+        {
+          "confirmed_at": "2026-08-30T17:04:34+00:00",
+          "public_name": "L’entente Discordiale (Borat/Jack)",
+          "roster_id": 8,
+          "slug": "l-entente-discordiale-borat-jack",
+          "source": "commissioner"
+        },
+        {
+          "confirmed_at": "2026-08-30T17:04:34+00:00",
+          "public_name": "Swifty Mahomey (Pappie)",
+          "roster_id": 9,
+          "slug": "swifty-mahomey-pappie",
+          "source": "commissioner"
+        },
+        {
+          "confirmed_at": "2026-08-31T00:23:12+00:00",
+          "public_name": "Los Bandidos (Bandit)",
+          "roster_id": 10,
+          "slug": "los-bandidos-bandit",
+          "source": "commissioner"
+        }
+      ]
+    }
+  },
+  "version": 1,
+  "written_at": "2026-09-24T23:40:55+00:00"
+}

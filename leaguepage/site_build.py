@@ -240,35 +240,37 @@ def _redirect_html(href: str) -> str:
             f'</body></html>\n')
 
 
-def _published_previews(snap: dict | None, week: int,
-                        names: dict) -> tuple[dict, list[str], bool]:
-    """(matchup key -> published preview, headings that could not be
-    placed, whether legacy name matching was used).
+def _published_previews(snap: dict | None, week: int) -> tuple[dict, list[str]]:
+    """(matchup key -> published preview, headings that could not be placed).
 
     `snap` is the week's issue as `_load_snapshots` already holds it -- the
     LATEST revision, so a correction reaches the board the same way it
-    reaches the issue page -- and None before publication. It used to be
-    read from disk a second time here. Nothing is written back and nothing
-    in the snapshot is altered. `names` is the resolved dict with
-    `confirmed_at`, so a legacy issue is matched only against names that
-    could have been in its headings.
+    reaches the issue page, with its identity filled in -- and None before
+    publication. Nothing is written back and nothing in the snapshot is
+    altered, and today's names are not consulted.
     """
     if not snap:
-        return {}, [], False
-    plain = {rid: (v.get("name") or f"Roster {rid}") for rid, v in (names or {}).items()}
-    return matchup_identity.previews_from_snapshot(snap, week, plain,
-                                                   names_meta=names or {})
+        return {}, []
+    return matchup_identity.previews_from_snapshot(snap, week)
 
 
-def _load_snapshots(league: League, published_dir: Path) -> list[dict]:
+def _load_snapshots(league: League, published_dir: Path,
+                    notes: list[str] | None = None) -> list[dict]:
     """One entry per issue, rendering the LATEST revision of it.
 
     Corrections are additive files (`draft.r2.json` beside `draft.json`), so
     an issue is a family: the original is the record of what shipped that
     day, the newest revision is what readers see, and the correction history
-    travels with it for the 'Updated …' line."""
+    travels with it for the 'Updated …' line.
+
+    A file published before snapshots froze identity gets its `teams` and
+    `matchups` from `published/legacy_identity.json`, in memory and never
+    on disk; `notes` collects the one thing that can go wrong with that."""
+    from leaguepage import legacy_identity
+
     root = published_dir / league.slug
     families: dict[tuple[str, str], list[dict]] = {}
+    identity = legacy_identity.load(published_dir)
     if root.exists():
         for p in sorted(root.rglob("*.json")):
             try:
@@ -281,6 +283,9 @@ def _load_snapshots(league: League, published_dir: Path) -> list[dict]:
                     f"published snapshot {p} is not valid JSON ({exc}); "
                     "a publish that stops halfway cannot leave this since the "
                     "atomic write, so something else wrote here") from exc
+            snap, note = legacy_identity.apply(snap, p, identity, published_dir=published_dir)
+            if note and notes is not None:
+                notes.append(note)
             key = (snap["season"], snap.get("revises") or snap["issue_key"])
             families.setdefault(key, []).append(snap)
     snaps = []
@@ -547,7 +552,7 @@ def build_league(
                             "blocking any issue publication.")
     slugs = _team_slugs(storage, league, names)
     coalitions = load_coalitions()
-    snaps = _load_snapshots(league, published_dir)
+    snaps = _load_snapshots(league, published_dir, warnings)
 
     # Nine nav destinations and none of them was the issue: the thing
     # this whole product exists to publish was reachable only from the
@@ -599,12 +604,7 @@ def build_league(
     # `snaps` already holds -- the latest revision -- read once.
     computed = compute_week(storage, league, week)
     week_snap = next((s for s in snaps if s.get("issue_key") == f"week-{week:02d}"), None)
-    previews, unmapped, legacy = _published_previews(week_snap, week, names)
-    if legacy:
-        warnings.append(
-            f"{league.slug}: published week {week} carries no frozen matchup "
-            "identity; its previews were placed by matching headings against "
-            "the names that were in force when it shipped")
+    previews, unmapped = _published_previews(week_snap, week)
     for h in unmapped:
         warnings.append(
             f"{league.slug}: published week {week} preview '{h[:60]}' could not "
@@ -738,24 +738,20 @@ def build_league(
                     })
                 break
     ranking_source = None
-    _read: dict[int, dict[int, str]] = {}
+    _unidentified: set[int] = set()
 
     def _reading_names(snap: dict) -> dict[int, str]:
-        """The names an issue's prose is read with -- its own frozen ones,
-        else the admissible subset of today's -- warned once per issue when
-        a roster is read on the legacy allowance. Every reader of
-        historical prose on this build (the published ranking, mentions)
-        takes its names from here and nowhere else."""
-        if id(snap) not in _read:
-            then, legacy_rids = matchup_identity.reading_names(snap, names)
-            if legacy_rids:
-                warnings.append(
-                    f"{league.slug}: {snap['issue_label']} froze no team identity and "
-                    f"roster(s) {', '.join(str(r) for r in legacy_rids)} are read with "
-                    "today's names, whose confirmation is later than the issue; "
-                    "republish it as a correction to freeze identity")
-            _read[id(snap)] = then
-        return _read[id(snap)]
+        """The names an issue's prose is read with: its own frozen ones, and
+        nothing else. An issue that carries none is reported once, with
+        the remedy, and its prose attributes to nobody."""
+        then = matchup_identity.snapshot_names(snap)
+        if not then and id(snap) not in _unidentified:
+            _unidentified.add(id(snap))
+            warnings.append(
+                f"{league.slug}: {snap['issue_label']} carries no team identity, so "
+                "its prose is read as naming nobody; run "
+                "scripts/backfill_legacy_identity.py --write")
+        return then
 
     if not ranking_ctx:
         # He publishes the ranking as prose in the Draft Issue and nothing
