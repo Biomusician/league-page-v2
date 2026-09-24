@@ -15,6 +15,7 @@ record of its inputs lost them permanently.
 from __future__ import annotations
 
 import json
+import pathlib
 
 import pytest
 
@@ -162,11 +163,21 @@ def test_the_frozen_record_names_its_inputs_rather_than_copying_them(env):
     corpus, and it is the provenance question that needs answering, not
     the data."""
     db, tmp = env
+    with Storage(db) as s:
+        # a real snapshot, so `sync_snapshot` is not None and the assertion
+        # below has something to be true of. It was running against the
+        # literal string "{}" before a fresh critic pointed that out.
+        s.record_sync_snapshot(league_slug=LG.slug, season=SEASON, week=1,
+                               payload={"week": 1, "standings": {"1": 1, "2": 2},
+                                        "results": {"1:1": [1, 100.0, 2, 90.0]}})
     path = _publish(db, tmp)
     snap = json.loads(path.read_text(encoding="utf-8"))
     blob = json.dumps(snap["inputs"])
     assert len(blob) < 4000, f"inputs block is {len(blob)} bytes"
-    assert "players" not in json.dumps(snap["inputs"]["sync_snapshot"] or {})
+    frozen = snap["inputs"]["sync_snapshot"]
+    assert frozen and frozen["payload_hash"], "the snapshot is named by its hash"
+    assert set(frozen) == {"taken_at", "payload_hash", "week"},         "a hash and a timestamp, never the payload"
+    assert "standings" not in json.dumps(frozen)
 
 
 def test_the_caveats_are_stated_rather_than_left_implied(env):
@@ -206,3 +217,108 @@ def test_a_failed_publication_pins_nothing(env):
                                     published_dir=tmp / "published",
                                     base_dir=tmp / "editorial")
         assert s.latest_sync_snapshot(LG.slug, SEASON)["reviewed_at"] is None
+
+
+def test_publishing_an_old_week_does_not_claim_the_newer_ones_were_seen(env):
+    """The bug a fresh critic found, and the reason the pin takes a week.
+
+    `mark_sync_reviewed(league, season)` marks the NEWEST snapshot in the
+    season. So shipping a late week-2 issue after weeks 3 and 4 had synced
+    told the inbox that everything up to week 4 had been reviewed -- and
+    the next sync would then diff against week 4, taking week 3's changes
+    out of the queue without him ever reading one.
+    """
+    db, tmp = env
+    with Storage(db) as s:
+        for wk in (1, 2, 3, 4):
+            s.record_sync_snapshot(league_slug=LG.slug, season=SEASON, week=wk,
+                                   payload={"week": wk, "n": wk})
+    _publish(db, tmp)                       # publishes week-01
+    with Storage(db) as s:
+        rows = s.list_sync_snapshots(LG.slug, SEASON, limit=10)
+    reviewed = sorted(r["week"] for r in rows if r["reviewed_at"])
+    assert reviewed == [1], f"weeks marked reviewed: {reviewed}"
+
+
+def test_the_pin_falls_back_to_the_newest_snapshot_at_or_before_the_week(env):
+    """There need not be a snapshot for exactly the week being published."""
+    db, tmp = env
+    with Storage(db) as s:
+        s.record_sync_snapshot(league_slug=LG.slug, season=SEASON, week=1,
+                               payload={"week": 1})
+        s.record_sync_snapshot(league_slug=LG.slug, season=SEASON, week=5,
+                               payload={"week": 5})
+        stamped = s.mark_sync_reviewed(LG.slug, SEASON, through_week=3)
+        rows = s.list_sync_snapshots(LG.slug, SEASON, limit=10)
+    assert stamped
+    assert sorted(r["week"] for r in rows if r["reviewed_at"]) == [1]
+
+
+def test_marking_reviewed_by_hand_still_pins_the_current_state(env):
+    """The button is him looking at the current state and saying he is done
+    with it, so it passes no week and keeps the old behaviour."""
+    db, _tmp = env
+    with Storage(db) as s:
+        for wk in (1, 2, 3):
+            s.record_sync_snapshot(league_slug=LG.slug, season=SEASON, week=wk,
+                                   payload={"week": wk})
+        s.mark_sync_reviewed(LG.slug, SEASON)
+        rows = s.list_sync_snapshots(LG.slug, SEASON, limit=10)
+    assert sorted(r["week"] for r in rows if r["reviewed_at"]) == [3]
+
+
+def test_a_correction_records_the_world_it_was_corrected_in(env):
+    """A revision is new prose written later, and it is the file the public
+    site renders. Copying the original's inputs forward would have it claim
+    a sync that may be weeks old."""
+    from leaguepage.publish import revise_issue
+
+    db, tmp = env
+    with Storage(db) as s:
+        s.set_meta("last_sync_at", _hours_ago(2))
+        s.set_meta("players_updated_at", _hours_ago(2))
+    original_path = _publish(db, tmp)
+    original = json.loads(original_path.read_text(encoding="utf-8"))
+
+    # the world moves on
+    with Storage(db) as s:
+        s.set_meta("last_sync_at", _hours_ago(500))
+        s.set_meta("players_updated_at", _hours_ago(500))
+        ldir = tmp / "editorial" / SEASON / LG.slug / "week-01" / "lowdown"
+        (ldir / "lowdown.md").write_text("# The Lowdown\n\nCorrected words.",
+                                         encoding="utf-8")
+        approve(s, league_slug=LG.slug, season=SEASON, issue_key="week-01",
+                module_key="lowdown", base_dir=tmp / "editorial")
+        r2 = revise_issue(s, LG, SEASON, "week-01", note="fixed a number",
+                          week=1, published_dir=tmp / "published",
+                          base_dir=tmp / "editorial")
+    rev = json.loads(pathlib.Path(r2).read_text(encoding="utf-8"))
+
+    a = next(x for x in original["inputs"]["sources"] if x["key"] == "sleeper")
+    b = next(x for x in rev["inputs"]["sources"] if x["key"] == "sleeper")
+    assert b["age_hours"] > a["age_hours"] + 100, "the revision re-derived its inputs"
+    assert b["state"] != a["state"], "and the verdict moved with them"
+    assert rev["corrects_inputs_of"] == original["published_at"]
+
+    # and the original is untouched on disk
+    assert json.loads(original_path.read_text(encoding="utf-8")) == original
+
+
+def test_the_reference_board_is_frozen_with_a_hash_that_resolves(env):
+    """A hash is only worth recording if a later reader can get back to the
+    bytes. refdata/ is git-tracked, so this one can."""
+    db, tmp = env
+    snap = json.loads(_publish(db, tmp).read_text(encoding="utf-8"))
+    ref = next(s for s in snap["inputs"]["sources"] if s["key"] == "reference")
+    if ref["state"] == sh.UNAVAILABLE:
+        pytest.skip("no reference board configured for this fixture league")
+    assert ref["sha256"], "a git-tracked source file should carry a digest"
+
+
+def test_one_staleness_threshold_not_two(env):
+    """It was defined in two modules, and a threshold that exists twice can
+    disagree with itself: the Desk home saying fresh beside a source table
+    saying stale."""
+    from leaguepage import mission_control
+
+    assert mission_control.SYNC_STALE_HOURS is sh.SYNC_STALE_HOURS

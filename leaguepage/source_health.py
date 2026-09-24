@@ -121,11 +121,17 @@ def reference_row(league: League) -> dict:
     days = age / 24 if age is not None else None
     name = getattr(src, "source_name", None) or league.adp_source or "Reference ranks"
     stale = days is not None and days > REFERENCE_STALE_DAYS
+    # The board is a file in refdata/, which is git-tracked, so a hash of it
+    # is a hash a later reader can actually resolve back to the bytes. That
+    # is the whole point of recording one.
+    from leaguepage.adp import ADP_DIR
+
+    digest = file_digest(ADP_DIR / f"{getattr(src, 'source_key', '')}.json")
     return _row("reference", name,
                 STALE if (stale or days is None) else CURRENT, when, league.slug,
                 f"{len(getattr(src, 'players', []) or [])} players",
                 "Import a fresher board" if stale else "",
-                age_hours=age,
+                age_hours=age, digest=digest,
                 detail=(f"Past the {REFERENCE_STALE_DAYS}-day window; in-season "
                         "judgements are being made against a preseason board."
                         if stale else ""))

@@ -1166,16 +1166,34 @@ class Storage:
                 return r
         return rows[1]
 
-    def mark_sync_reviewed(self, league_slug: str, season: str) -> str | None:
-        """Pin the inbox baseline to the current state. Returns the taken_at
-        stamped, or None when there is nothing to review."""
-        latest = self.latest_sync_snapshot(league_slug, season)
-        if not latest:
+    def mark_sync_reviewed(self, league_slug: str, season: str,
+                           *, through_week: int | None = None) -> str | None:
+        """Pin the inbox baseline. Returns the taken_at stamped, or None.
+
+        `through_week` says how far the Commissioner has actually got, and
+        matters when the pin is not a button he pressed. Publishing week 2
+        means weeks up to 2 are handled; it says nothing about weeks 3 and
+        4, which may well have synced since. Without it the newest snapshot
+        in the season was marked instead, so shipping a late week-2 issue
+        told the inbox that everything after it had been seen -- and the
+        next sync would then diff against week 4, taking week 3's changes
+        with it silently. The Mark all reviewed button passes nothing,
+        because there it IS the current state he is looking at.
+        """
+        if through_week is None:
+            row = self.latest_sync_snapshot(league_slug, season)
+        else:
+            found = self._conn.execute(
+                "SELECT * FROM sync_snapshots WHERE league_slug=? AND season=? "
+                "AND week<=? ORDER BY snapshot_id DESC LIMIT 1",
+                (league_slug, season, int(through_week))).fetchone()
+            row = self._snapshot_row(found) if found else None
+        if not row:
             return None
         with self._cursor() as cur:
             cur.execute("UPDATE sync_snapshots SET reviewed_at=? WHERE snapshot_id=?",
-                        (utcnow_iso(), latest["snapshot_id"]))
-        return latest["taken_at"]
+                        (utcnow_iso(), row["snapshot_id"]))
+        return row["taken_at"]
 
     def get_story_decisions(self, league_slug: str, season: str, workflow: str) -> dict[str, dict]:
         rows = self._conn.execute(

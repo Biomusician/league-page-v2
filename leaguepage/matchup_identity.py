@@ -230,8 +230,7 @@ def _first_sentences(text: str, *, minimum: int = 70, cap: int = 260) -> str:
     """
     depth = quote = 0
     straight = False
-    out: list[str] = []
-    start = 0
+    end = 0
     for i, ch in enumerate(text):
         if ch in "([":
             depth += 1
@@ -245,13 +244,14 @@ def _first_sentences(text: str, *, minimum: int = 70, cap: int = 260) -> str:
             quote = max(0, quote - 1)
         elif (ch in _TERMINATORS and not (depth or quote or straight)
               and _ends_sentence(text, i)):
-            out.append(text[start:i + 1].strip())
-            start = i + 1
-            joined = " ".join(out)
-            if len(joined) >= minimum or len(joined) >= cap:
-                return joined
-    joined = " ".join(out).strip()
-    return joined or text.strip()
+            # Cut the ORIGINAL span rather than re-joining pieces. Joining
+            # with a space turned "Well..." into "Well. . ." -- three
+            # characters inserted into text this function promises never to
+            # alter, because an ellipsis is three terminators in a row.
+            end = i + 1
+            if end >= minimum or end >= cap:
+                return text[:end].strip()
+    return (text[:end].strip() if end else text.strip())
 
 
 def excerpt_of(body: str, *, minimum: int = 70, cap: int = 260) -> str | None:
@@ -270,8 +270,52 @@ def excerpt_of(body: str, *, minimum: int = 70, cap: int = 260) -> str | None:
         text = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", para)).strip()
         if len(text) < 25:
             continue
-        return _first_sentences(text, minimum=minimum, cap=cap)
+        return _strip_inline_markdown(_first_sentences(text, minimum=minimum,
+                                                       cap=cap))
     return None
+
+
+# The card is the only place a published sentence is shown without going
+# through the markdown renderer, so emphasis and links would arrive as the
+# characters he typed: "**Double TDs** is 0-2". Latent today -- no first
+# paragraph in the corpus uses inline markdown -- and the alternative is a
+# card that renders HTML from prose, which is a bigger door than this needs.
+_INLINE_MD = (
+    (re.compile(r"\[([^\]]+)\]\([^)]*\)"), r"\1"),     # [text](url)
+    (re.compile(r"(\*\*|__)(.+?)\1", re.S), r"\2"),    # bold
+    (re.compile(r"(?<![\w*])\*([^*]+)\*(?![\w*])"), r"\1"),   # italic
+    (re.compile(r"(?<![\w_])_([^_]+)_(?![\w_])"), r"\1"),     # italic
+    (re.compile(r"`([^`]*)`"), r"\1"),                 # code
+)
+
+
+def _strip_inline_markdown(text: str) -> str:
+    for pattern, repl in _INLINE_MD:
+        text = pattern.sub(repl, text)
+    return text
+
+
+_PROV_MARK_RE = re.compile(r'<span class="prov-mark"[^>]*>(.*?)</span>', re.S)
+_PROV_LABEL_RE = re.compile(r'<span class="prov-label"[^>]*>(.*?)</span>', re.S)
+
+
+def provenance_of(body: str) -> dict | None:
+    """The authorship disclosure a published preview carries, if any.
+
+    Every one of the eleven week-2 previews is recorded `origin='ai'` and
+    opens with the banner "AI-generated - Commish edited". The excerpt
+    strips that banner, correctly, because a card leading with markup shows
+    the reader the scaffolding. But stripping it and then labelling the
+    card "His preview" makes a claim about authorship that the issue page
+    itself does not make, so the mark travels with the sentence.
+    """
+    mark = _PROV_MARK_RE.search(body or "")
+    label = _PROV_LABEL_RE.search(body or "")
+    if not (mark or label):
+        return None
+    def _text(m):
+        return re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", m.group(1))).strip() if m else ""
+    return {"badge_text": _text(mark) or "AI", "label": _text(label)}
 
 
 def frozen_matchups(week: int, ctp_md: str, names: dict[int, str]) -> list[dict]:

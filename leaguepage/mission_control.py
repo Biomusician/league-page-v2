@@ -31,7 +31,11 @@ from leaguepage.config import League
 from leaguepage.storage import Storage
 
 # Older than this and the board is describing a league that has moved on.
-SYNC_STALE_HOURS = 20
+# One definition, in the module that owns the question: this used to be a
+# second copy of the same number, and a threshold that exists twice is one
+# that can disagree with itself -- the Desk home saying fresh while the
+# source table beside it said stale.
+from leaguepage.source_health import SYNC_STALE_HOURS
 # An inbox item at or above this significance is worth a look now.
 WORTH_A_LOOK = 60
 

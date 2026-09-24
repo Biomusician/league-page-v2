@@ -158,7 +158,7 @@ def _frozen_inputs(storage, league, season: str, week) -> dict:
         return {"error": str(exc)[:200]}
 
 
-def _pin_inbox_baseline(storage, league, season: str) -> str | None:
+def _pin_inbox_baseline(storage, league, season: str, week) -> str | None:
     """Publication is the moment he has finished with this week's changes.
 
     `mark_sync_reviewed` has existed since the inbox shipped and is wired to
@@ -166,9 +166,15 @@ def _pin_inbox_baseline(storage, league, season: str) -> str | None:
     baseline fell through to the season's first snapshot and the week-2
     queue was diffing against week 1. Shipping the issue IS the statement
     that the week was handled, so it says so here.
+
+    Bounded by the week being published, which is the whole care needed
+    here. A late week-2 issue shipped after weeks 3 and 4 have synced must
+    not claim those were seen too: that would move the baseline past them
+    and take their changes out of the inbox without him ever reading one.
     """
     try:
-        return storage.mark_sync_reviewed(league.slug, season)
+        return storage.mark_sync_reviewed(league.slug, season,
+                                          through_week=int(week) if week else None)
     except Exception:
         return None
 
@@ -292,7 +298,7 @@ def publish_assembled_issue(
     # After the snapshot is safely on disk, never before: pinning a baseline
     # for an issue that failed to write would tell the inbox a week was
     # handled when nothing shipped.
-    _pin_inbox_baseline(storage, league, season)
+    _pin_inbox_baseline(storage, league, season, week)
     return snap_path
 
 
@@ -439,6 +445,18 @@ def revise_issue(
         "revised_at": utcnow_iso(),
         "revision_note": note.strip(),
         "sections": sections,
+        # A correction is new prose and the world has moved since the
+        # original. Copying the original's `inputs` forward would have the
+        # revision -- which is the file the public site actually renders --
+        # claim it was written from a sync that may be weeks old, and the
+        # frozen heading map would still be resolved against names that may
+        # since have changed. Both are re-derived here, and the original's
+        # remain untouched in its own file, which is the record of what
+        # shipped that day.
+        "inputs": _frozen_inputs(storage, league, season, week),
+        "matchups": _frozen_matchups(sections, week,
+                                     names_for_snapshot(storage, league)),
+        "corrects_inputs_of": original.get("published_at"),
     }
     path = pdir / league.slug / season / f"{issue_key}.r{n}.json"
     path.parent.mkdir(parents=True, exist_ok=True)

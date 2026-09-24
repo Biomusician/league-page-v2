@@ -653,6 +653,11 @@ def build_league(
                 # the card says something about this game instead of naming
                 # the two teams twice.
                 "excerpt": matchup_identity.excerpt_of(text) if approved else None,
+                # The disclosure the issue page makes about this same prose.
+                # The excerpt strips the banner, so the mark travels with it
+                # rather than the card quietly claiming an authorship the
+                # issue itself does not claim.
+                "prov": matchup_identity.provenance_of(text) if approved else None,
             })
         cards.sort(key=lambda c: order.index(c["prominence"]))
     # The Common Tactical Picture page renders further down, once the

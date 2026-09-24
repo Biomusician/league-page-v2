@@ -73,7 +73,13 @@
             says nothing the standings table has not already said. #}
         {% if c.excerpt %}<span class="thesis">{{ c.excerpt }}</span>{% endif %}
         {% if c.tags %}<span class="tags">{% for t in c.tags %}<span class="tag">{{ t }}</span>{% endfor %}</span>{% endif %}
-        <span class="more">{% if c.preview_html %}His preview{% else %}Scout view{% endif %} →</span>
+        <span class="more">{% if c.preview_html %}Read the preview{% else %}Scout view{% endif %} →{#
+          The label used to read "His preview". Every one of the eleven
+          week-2 previews is recorded origin='ai' in prose_provenance, and
+          the published body opens with "AI-generated · Commish edited" --
+          a disclosure the excerpt strips and the card was then silently
+          contradicting. The mark below says what the issue page says. #}
+          {% if c.prov %}<span class="cardprov" title="{{ c.prov.label }}">{{ c.prov.badge_text }}</span>{% endif %}</span>
       </a>
     </li>
     {% endfor %}

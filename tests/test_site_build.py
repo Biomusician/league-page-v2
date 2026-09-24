@@ -478,18 +478,29 @@ def _publish_with_previews(db, tmp_path, league: League, issue_key: str,
                 module_key="lowdown", base_dir=tmp_path / "editorial")
 
         computed = compute_week(s, league, wk)
+        # A DISTINCT preview per game, tagged with the two roster ids, so a
+        # regression that handed every card the same prose is detectable.
+        # It was not: every matchup used to get the same string, which made
+        # the join that decides which preview lands on which card -- one
+        # line, site_build.py -- the least covered thing in the build.
+        written = {}
         for sm in computed["scored"]:
-            mdir = idir / "matchups" / sm["matchup"]["matchup_slug"]
+            m = sm["matchup"]
+            rids = sorted(t_["roster_id"] for t_ in m["teams"])
+            body = preview.replace("THIS GAME", f"rosters {rids[0]} and {rids[1]}")
+            mdir = idir / "matchups" / m["matchup_slug"]
             mdir.mkdir(parents=True, exist_ok=True)
-            (mdir / "draft.md").write_text(preview, encoding="utf-8")
+            (mdir / "draft.md").write_text(body, encoding="utf-8")
+            written[f"{wk}:{rids[0]}:{rids[1]}"] = body
         approve(s, league_slug=league.slug, season=SEASON, issue_key=issue_key,
                 module_key="ctp", base_dir=tmp_path / "editorial")
-        return publish_assembled_issue(s, league, SEASON, issue_key, week=wk,
+        path = publish_assembled_issue(s, league, SEASON, issue_key, week=wk,
                                        published_dir=tmp_path / "published",
                                        base_dir=tmp_path / "editorial")
+        return path, written
 
 
-PREVIEW = ("The loser of this one owns the doghouse. "
+PREVIEW = ("The loser of THIS GAME owns the doghouse. "
            "Both of these rosters have a hole in them somewhere.")
 
 
@@ -505,7 +516,7 @@ def test_before_publication_the_board_shows_the_machine_fallback(site_env):
     cards = _cards(home)
     assert cards, "the board renders"
     assert all("Scout view" in c for c in cards)
-    assert not any("His preview" in c for c in cards)
+    assert not any("Read the preview" in c for c in cards)
 
 
 def test_after_publication_the_board_shows_what_he_published(site_env):
@@ -519,7 +530,7 @@ def test_after_publication_the_board_shows_what_he_published(site_env):
     home = (tmp / "dist" / "surfeit" / "index.html").read_text(encoding="utf-8")
     cards = _cards(home)
     assert cards
-    assert all("His preview" in c for c in cards), cards[0][:400]
+    assert all("Read the preview" in c for c in cards), cards[0][:400]
     assert "owns the doghouse" in home, "his own sentence reaches the card"
 
 
@@ -528,15 +539,43 @@ def test_the_card_quotes_him_and_does_not_rewrite_him(site_env):
     the excerpt is a literal run of sentences out of the published preview."""
     db, tmp = site_env
     prose = (PREVIEW + "\n\nA whole paragraph that must not appear on a card.")
-    _publish_with_previews(db, tmp, TEST_SURFEIT, "week-01", prose)
+    _path, written = _publish_with_previews(db, tmp, TEST_SURFEIT, "week-01", prose)
     _build(db, tmp)
     home = (tmp / "dist" / "surfeit" / "index.html").read_text(encoding="utf-8")
-    found = re.search(r'class="thesis">(.*?)</span>', home, re.S)
-    assert found, home[:500]
-    text = found.group(1).replace("&#39;", "'").replace("&amp;", "&")
-    assert text.startswith("The loser of this one owns the doghouse.")
-    assert "whole paragraph" not in text
-    assert text in " ".join(prose.split()), "the card text is verbatim"
+    shown = [m.replace("&#39;", "'").replace("&amp;", "&")
+             for m in re.findall(r'class="thesis">(.*?)</span>', home, re.S)]
+    assert len(shown) == 5, home[:500]
+    bodies = [" ".join(b.split()) for b in written.values()]
+    for text in shown:
+        assert text.startswith("The loser of rosters ")
+        assert "whole paragraph" not in text
+        assert any(text in b for b in bodies), f"not verbatim: {text!r}"
+
+
+def test_each_card_gets_its_own_games_preview(site_env):
+    """The join that decides which prose lands on which card is one line in
+    the build, and it had no coverage: every fixture matchup was given the
+    same preview, so a regression that handed every card the first one would
+    have passed."""
+    db, tmp = site_env
+    path, written = _publish_with_previews(db, tmp, TEST_SURFEIT, "week-01", PREVIEW)
+    _build(db, tmp)
+    home = (tmp / "dist" / "surfeit" / "index.html").read_text(encoding="utf-8")
+    shown = re.findall(r'class="thesis">(.*?)</span>', home, re.S)
+    assert len(shown) == len(written) == 5
+    assert len(set(shown)) == 5, "five games, five different sentences"
+
+    by_key = {m["key"]: m for m in json.loads(path.read_text(encoding="utf-8"))["matchups"]}
+    for card in _cards(home):
+        names = re.search(r'class="names">(.*?)</span>', card, re.S).group(1)
+        thesis = re.search(r'class="thesis">(.*?)</span>', card, re.S).group(1)
+        rids = re.search(r"rosters (\d+) and (\d+)", thesis)
+        assert rids, thesis
+        key = f"1:{rids.group(1)}:{rids.group(2)}"
+        assert key in by_key, f"{thesis!r} names a game that week did not have"
+        for nm in by_key[key]["names"]:
+            assert nm.split(" (")[0] in names, \
+                f"the card for {names!r} is showing {key}'s prose"
 
 
 def test_desk_workflow_state_no_longer_decides_what_readers_see(site_env):
@@ -555,7 +594,7 @@ def test_desk_workflow_state_no_longer_decides_what_readers_see(site_env):
         s._conn.commit()
     _build(db, tmp)
     home = (tmp / "dist" / "surfeit" / "index.html").read_text(encoding="utf-8")
-    assert all("His preview" in c for c in _cards(home))
+    assert all("Read the preview" in c for c in _cards(home))
     assert "owns the doghouse" in home
 
 
@@ -564,7 +603,7 @@ def test_publication_freezes_which_game_each_heading_is_about(site_env):
     shipped, and no build ever has to match a heading he typed against
     whatever the teams are called that day."""
     db, tmp = site_env
-    path = _publish_with_previews(db, tmp, TEST_SURFEIT, "week-01", PREVIEW)
+    path, _written = _publish_with_previews(db, tmp, TEST_SURFEIT, "week-01", PREVIEW)
     frozen = json.loads(path.read_text(encoding="utf-8"))["matchups"]
     assert len(frozen) == 5, frozen
     for m in frozen:
@@ -576,7 +615,7 @@ def test_publication_freezes_which_game_each_heading_is_about(site_env):
 def test_a_published_issue_is_never_written_back_to(site_env):
     """Reading previews out of the snapshot must not touch it."""
     db, tmp = site_env
-    path = _publish_with_previews(db, tmp, TEST_SURFEIT, "week-01", PREVIEW)
+    path, _written = _publish_with_previews(db, tmp, TEST_SURFEIT, "week-01", PREVIEW)
     original = path.read_bytes()
     _build(db, tmp)
     _build(db, tmp)
@@ -593,7 +632,7 @@ def test_a_rename_after_publication_does_not_move_his_words(site_env):
     _publish_with_previews(db, tmp, TEST_SURFEIT, "week-01", PREVIEW)
     _build(db, tmp)
     before = (tmp / "dist" / "surfeit" / "index.html").read_text(encoding="utf-8")
-    assert before.count("His preview") == 5
+    assert before.count("Read the preview") == 5
 
     with Storage(db) as s:
         for rid in range(1, 11):
@@ -602,5 +641,5 @@ def test_a_rename_after_publication_does_not_move_his_words(site_env):
     after = (tmp / "dist" / "surfeit" / "index.html").read_text(encoding="utf-8")
 
     assert "Renamed Squad" in after, "the rename did reach the page"
-    assert after.count("His preview") == 5, "and took none of his writing with it"
+    assert after.count("Read the preview") == 5, "and took none of his writing with it"
     assert "owns the doghouse" in after
