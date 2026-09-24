@@ -38,6 +38,52 @@ WEIGHTS = {
     "triviality": -25,      # magnitude sits at or under the materiality floor
 }
 
+# What a story loses once the issue about its week has shipped. A share
+# rather than a flat penalty, because a flat one has to be large enough to
+# push a 100-point upset off the top of the list, and anything that large
+# erases a middling item completely. The rule this expresses is "a covered
+# week is worth a fraction of what it was", which demotes everything by the
+# same proportion and deletes nothing: the Commissioner may well want the
+# callback, and an item he cannot see is one he cannot choose.
+COVERED_SHARE = 0.6
+
+# ------------------------------------------------------------------- horizon
+#
+# An event belongs to a week, and a week is closed once the issue about it
+# has published. Before this existed the inbox ranked on raw score alone, so
+# The Surfeit's week-2 queue led with a week-1 upset at the ceiling of 100 --
+# a game played a fortnight earlier, written about, and shipped.
+#
+# This is deliberately NOT an age decay. A prior-week event that still has
+# something live attached to it is current news and keeps its whole score;
+# what the penalty answers is "has the paper already said this", not "is
+# this old". A waiver claim from last week whose player is in today's
+# starting lineup is the week's story. Last week's final score, once the
+# issue carrying it has shipped, is not.
+CURRENT = "current"        # this week, or an earlier week with a live consequence
+RECENT = "recent"          # an earlier week the paper has not covered yet
+HISTORICAL = "historical"  # covered, and nothing about it is still open
+
+
+def horizon_of(item: dict, ctx: dict | None = None) -> tuple[str, str | None]:
+    """(horizon, why) for one item.
+
+    `ctx` carries `current_week` and `covered_weeks`, the set of weeks whose
+    issue has published. An item with no week of its own is about the state
+    of the league right now, which is always current.
+    """
+    ctx = ctx or {}
+    wk = item.get("week")
+    current = ctx.get("current_week")
+    if wk is None or current is None or int(wk) >= int(current):
+        return CURRENT, None
+    live = item.get("live_consequence")
+    if live:
+        return CURRENT, str(live)
+    if int(wk) in {int(w) for w in (ctx.get("covered_weeks") or ())}:
+        return HISTORICAL, f"the week {int(wk)} issue has already published"
+    return RECENT, None
+
 BANDS = ((80, "Lead story"), (60, "Strong"), (40, "Worth a line"), (0, "Minor"))
 
 # Below this normalized magnitude an item is noise even when it is true.
@@ -99,7 +145,14 @@ def score_item(item: dict, ctx: dict | None = None, weights: dict = WEIGHTS) -> 
                 f"{label} ({item.get(key + '_label') or f'{v:.0%}'})",
                 round(weights[key] * v), ev))
 
-    if item.get("fresh"):
+    horizon, why = horizon_of(item, ctx)
+    if horizon == CURRENT and why:
+        # An earlier week's event that is live again says so, and says why.
+        comps.append(_component(f"still live: {why}", 0, ev))
+    if item.get("fresh") and horizon != HISTORICAL:
+        # "New to me" is not the same as "new". A fortnight-old result the
+        # diff surfaced for the first time was collecting this as though it
+        # had just happened.
         comps.append(_component("new since the last reviewed sync",
                                 weights["freshness"], ev))
 
@@ -116,8 +169,14 @@ def score_item(item: dict, ctx: dict | None = None, weights: dict = WEIGHTS) -> 
             f"below the materiality floor for {item.get('category', 'this category')}",
             round(weights["triviality"] * share)))
 
+    if horizon == HISTORICAL:
+        positive = sum(c["points"] for c in comps if c["points"] > 0)
+        comps.append(_component(f"already covered: {why}",
+                                -round(COVERED_SHARE * positive)))
+
     score = max(0, min(100, sum(c["points"] for c in comps)))
-    return {"score": score, "band": band_for(score), "components": comps}
+    return {"score": score, "band": band_for(score), "components": comps,
+            "horizon": horizon}
 
 
 def rank(items: list[dict], ctx_for=None, weights: dict = WEIGHTS) -> list[dict]:

@@ -599,9 +599,9 @@ def test_takes_land_in_the_cloud(cloud_desk):
 def test_story_and_award_decisions_land_in_the_cloud(cloud_desk):
     client, log, _actor, _idir = cloud_desk
     log.clear()
-    r = client.post(f"{BASE}/stories",
-                    data={"candidate_id": "probe-story", "decision": "include",
-                          "note": "scratch"})
+    r = client.post(f"/commissioner/{SLUG}/{SEASON}/inbox/decide",
+                    data={"item_id": "probe-story", "decision": "include",
+                          "issue_key": "week-01", "note": "scratch"})
     assert r.status_code in (200, 303), r.text
     _lands(log, cloud={"story_decisions"})
 
@@ -750,8 +750,8 @@ def test_no_authoring_route_wrote_anything_authoritative_locally(cloud_desk):
     seen |= log.local
     client.post(f"{BASE}/theme", data={"theme": "futures"})
     seen |= log.local
-    client.post(f"{BASE}/stories",
-                data={"candidate_id": "s1", "decision": "include"})
+    client.post(f"/commissioner/{SLUG}/{SEASON}/inbox/decide",
+                data={"item_id": "s1", "decision": "include", "issue_key": "week-01"})
     seen |= log.local
     with team_names_preserved():
         client.post(f"/commissioner/{SLUG}/{SEASON}/team-names",

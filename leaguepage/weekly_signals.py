@@ -32,11 +32,24 @@ def _cand(cid, category, headline, *, teams=None, players=None, facts=None,
 
 # ---------------------------------------------------------------- Force Flow
 
+def _rids(t: dict) -> list[int]:
+    """Every roster a transaction touched."""
+    return sorted({rid for side in ("adds", "drops")
+                   for rid in (t.get(side) or {}).values()})
+
+
 def force_flow_candidates(storage: Storage, league: League, week: int,
                           team_slugs: dict[int, str]) -> list[dict]:
     """Transactions with editorial interest only — never the raw feed."""
     league_data = storage.get_league(league.league_id) or {}
     budget = (league_data.get("settings") or {}).get("waiver_budget") or 100
+    try:
+        from leaguepage.team_names import resolve_public_names
+
+        public = {rid: (v["name"] or f"Roster {rid}")
+                  for rid, v in resolve_public_names(storage, league).items()}
+    except Exception:
+        public = {}
     week_rows = {r["roster_id"]: r for r in storage.get_matchups(league.league_id, week)}
     out = []
     for w in range(max(1, week - 1), week + 1):
@@ -72,9 +85,15 @@ def force_flow_candidates(storage: Storage, league: League, week: int,
             facts.append(f"Week {w} {ttype}: adds {list((t.get('adds') or {}).keys()) or 'none'}, "
                          f"drops {list((t.get('drops') or {}).keys()) or 'none'}"
                          + (f", FAAB {faab}" if faab else "") + ".")
+            # Whose move it was belongs in the headline. This read
+            # "Waiver: Drew Lock" on a ranked list of the week's stories,
+            # where the first thing a reader needs is which manager did it.
+            who = ", ".join(sorted({public.get(rid) for rid in _rids(t) if public.get(rid)}))                 if public else ""
+            move = f"{', '.join(sorted(set(players))[:3]) or 'roster move'}"
             out.append(_cand(
                 f"forceflow:{tid}", "force-flow",
-                f"{ttype.replace('_', ' ').title()}: {', '.join(sorted(set(players))[:3]) or 'roster move'}",
+                (f"{who} — {ttype.replace('_', ' ').title()}: {move}"
+                 if who else f"{ttype.replace('_', ' ').title()}: {move}"),
                 teams=sorted(set(teams)), players=sorted(set(players)),
                 facts=facts, ev=[f"sleeper:transaction:{tid}"],
                 why="; ".join(sorted(set(reasons))),

@@ -52,9 +52,12 @@ def test_workspace_states_and_build(env):
 
 
 def test_story_selection_and_route_persist(env):
+    """Through the Change Inbox: the Story Board wrote the same three values
+    to the same table and was deleted rather than kept as a second door."""
     client, db, league, _ = env
-    client.post("/commissioner/surfeit/2026/issue/week-01/stories",
-                data={"candidate_id": "story:high-score:1", "decision": "include",
+    client.post("/commissioner/surfeit/2026/inbox/decide",
+                data={"item_id": "story:high-score:1", "decision": "include",
+                      "issue_key": "week-01",
                       "route": "lowdown", "note": "open with this"})
     with Storage(db) as s:
         d = s.get_story_decisions("surfeit", "2026", "week-01")["story:high-score:1"]

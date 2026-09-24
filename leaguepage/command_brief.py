@@ -6,22 +6,35 @@ of those answers the question an editor asks on Tuesday, which is "what
 are this week's three or four stories, and what do I have to back them
 up?" This is that page.
 
-Everything here is deterministic and carries its evidence. The ranking of
-stories is arithmetic over named signals -- a flagged transaction, an
-injured starter on a top room, a roster built lopsided, a matchup with
-something beyond the baseline, a take the engine has a reading on -- and
-every line says which. Nothing is generated prose, nothing is a
-recommendation to publish, and nothing here reaches a reader.
+Everything here is deterministic and carries its evidence. Nothing is
+generated prose, nothing is a recommendation to publish, and nothing here
+reaches a reader.
+
+**This page does not rank.** It used to: five hand-rolled integer formulas
+over signals of its own, while the Change Inbox scored a different set with
+`significance`. The two disagreed materially -- measured on the live data,
+this page's top story sat at Inbox rank 3 on Disco and rank 12 on The
+Surfeit -- and this was the ranking that won, because `top_story_lines`
+writes it into the Lowdown's PREP.md and that is what a Claude Code
+authoring session reads as "the week's stories". Two hidden models of what
+matters, and the quieter one was steering the paper.
+
+Now there is one stream, ranked once by `significance`, and this page is a
+view of it. What it adds is editorial: grouping, the per-kind cap (five
+rosters built lopsided is one story, not five), the narrative notes, the
+Commissioner's own selections, and the supporting material -- matchups to
+watch, the injury watch list, takes with a reading, receipts, the data
+watch. None of that is a second opinion about importance.
 
 It is written to `COMMAND_BRIEF.md` in the issue directory by the research
-build, and rendered on the Desk from there. The Lowdown prep quotes its top
-stories, so the ammunition he starts from is the same ranking.
+build, and rendered on the Desk from there.
 """
 from __future__ import annotations
 
 import datetime as dt
 from pathlib import Path
 
+from leaguepage import story_signals
 from leaguepage.config import League
 from leaguepage.issue_builder import issue_dir
 from leaguepage.storage import Storage
@@ -57,108 +70,66 @@ def _week_of(issue_key: str) -> int | None:
     return int(issue_key.removeprefix("week-")) if issue_key.startswith("week-") else None
 
 
-def _story(headline: str, why: str, *, score: int, teams: list[str], evidence: list[str],
-           kind: str, selected: bool = False) -> dict:
-    return {"headline": headline, "why": why, "score": score, "teams": teams,
-            "evidence": evidence, "kind": kind, "selected": selected}
+# An item's id says what kind of story it is; these are the prefixes the
+# stream actually emits, mapped to the vocabulary this page groups by.
+# Longest-prefix-first: "story:take:3" is a take, not a result, and the
+# table is read in order.
+_KIND_OF_ID = (
+    ("signal:construction", "construction"), ("signal:availability", "availability"),
+    ("change:txn", "move"), ("txn:", "move"), ("forceflow:", "move"),
+    ("story:matchup", "matchup"), ("analytics:matchup", "matchup"),
+    ("story:take", "take"), ("take:", "take"),
+    ("change:receipt", "take"), ("receipt:", "take"),
+    ("change:upset", "result"), ("change:blowout", "result"),
+    ("change:narrow", "result"), ("story:", "result"),
+)
+
+
+def _kind_of(item: dict) -> str:
+    if item.get("kind"):
+        return str(item["kind"])
+    iid = str(item.get("item_id") or "")
+    for prefix, kind in _KIND_OF_ID:
+        if iid.startswith(prefix):
+            return kind
+    return str(item.get("category") or "story")
+
+
+def _stories_from_stream(storage: Storage, league: League, season: str,
+                         week: int | None) -> list[dict]:
+    """The canonical ranked stream, in this page's story shape.
+
+    One ranking, computed once by `significance`, read by both surfaces.
+    Decided items are dropped: a story he has already routed into the issue
+    is not a thing to tell him about again.
+    """
+    from leaguepage.change_inbox import build_inbox
+
+    try:
+        inbox = build_inbox(storage, league, season, limit=60)
+    except Exception:
+        return []
+    out = []
+    for it in inbox.get("items") or []:
+        if it.get("decision") in ("ignore",):
+            continue
+        sig = it.get("significance") or {}
+        why = it.get("what_changed") or it.get("matters") or ""
+        out.append({
+            "headline": it.get("headline") or "",
+            "why": why,
+            "score": int(sig.get("score") or 0),
+            "teams": list(it.get("teams") or []),
+            "evidence": list(it.get("evidence") or []) or list(it.get("facts") or []),
+            "kind": _kind_of(it),
+            "selected": it.get("decision") == "include",
+            "horizon": sig.get("horizon"),
+            "item_id": it.get("item_id"),
+        })
+    return out
 
 
 # ------------------------------------------------------------------ signals
-
-def _construction(profile: dict, names: dict[int, str], *, superflex: bool) -> list[dict]:
-    """Rosters built lopsided: a top-two room beside a bottom-two room.
-
-    The Superflex twist is real and league-specific: a bottom QB room costs
-    a second starting slot every week, so it is scored higher there.
-    """
-    from leaguepage.team_analytics import is_rated
-
-    n = profile.get("n") or 0
-    if n < 4:
-        return []
-    out = []
-    ranks = {pos: r for pos, r in (profile.get("ranks") or {}).items()
-             if pos not in SPECIAL_TEAMS}
-    for rid, nm in names.items():
-        tops = [(pos, r[rid]) for pos, r in ranks.items()
-                if r.get(rid) is not None and r[rid] <= 2 and is_rated(profile, pos, rid)]
-        bottoms = [(pos, r[rid]) for pos, r in ranks.items()
-                   if r.get(rid) is not None and r[rid] >= n - 1 and is_rated(profile, pos, rid)]
-        if not tops or not bottoms:
-            continue
-        top_pos, top_rank = tops[0]
-        bot_pos, bot_rank = bottoms[0]
-        score = 40 + 5 * (bot_rank - top_rank)
-        twist = ""
-        if superflex and bot_pos == "QB":
-            score += 10
-            twist = " In Superflex that hole costs a second starting slot every week."
-        out.append(_story(
-            f"{nm}: #{top_rank} at {top_pos}, #{bot_rank} of {n} at {bot_pos}",
-            f"A roster built to win at one position and lose at another.{twist}",
-            score=score, teams=[nm], kind="construction",
-            evidence=[f"positional ranks: {top_pos} #{top_rank}, {bot_pos} #{bot_rank} of {n}",
-                      f"basis: {profile.get('stage')}"]))
-    return out
-
-
-def _injured_starters(storage: Storage, league: League, week: int | None, profile: dict,
-                      names: dict[int, str], season: str) -> tuple[list[dict], list[str]]:
-    """Starters carrying an out-type designation or a bye, on rooms that
-    matter. Returns stories for the top rooms and watch lines for all."""
-    from leaguepage.nfl_schedule import teams_on_bye
-
-    if week is None:
-        return [], []
-    byes = teams_on_bye(season, week) or set()
-    ranks = profile.get("ranks") or {}
-    n = profile.get("n") or 0
-    stories, watch = [], []
-    for row in storage.get_matchups(league.league_id, week):
-        rid = row.get("roster_id")
-        for pid in (row.get("starters") or []):
-            p = storage.get_player(pid) or {}
-            status = (p.get("injury_status") or "").strip()
-            on_bye = (p.get("team") or "") in byes
-            if status not in OUT_STATUSES and status != "Questionable" and not on_bye:
-                continue
-            pos = (p.get("position") or "").upper()
-            name = p.get("full_name") or pid
-            rank = (ranks.get(pos) or {}).get(rid)
-            tag = "BYE" if on_bye else status.upper()
-            if status == "Questionable" and not on_bye and (not rank or rank > 2
-                                                              or pos in SPECIAL_TEAMS):
-                continue        # preseason marks half the league questionable
-            watch.append(f"{tag}: {pos} {name}, starting for {names.get(rid, rid)}"
-                         + (f" (#{rank} {pos} room)" if rank else ""))
-            if (status in OUT_STATUSES or on_bye) and rank and rank <= max(2, n // 3):
-                stories.append(_story(
-                    f"{names.get(rid, rid)} is starting {name} ({tag}) on a #{rank} {pos} room",
-                    "A strength on paper with a hole in it on Sunday; the room rank still "
-                    "counts him.",
-                    score=45 + (10 if rank <= 2 else 0), teams=[names.get(rid, str(rid))],
-                    kind="availability",
-                    evidence=[f"injury_status: {status or 'bye'}", f"{pos} room #{rank} of {n}",
-                              "starter on the synced week lineup"]))
-    hard = [w for w in watch if not w.startswith("QUESTIONABLE")]
-    soft = [w for w in watch if w.startswith("QUESTIONABLE")][:QUESTIONABLE_CAP]
-    return stories, hard + soft
-def _move_stories(reviewed: list[dict]) -> list[dict]:
-    out = []
-    for r in reviewed:
-        flags = r.get("flags") or []
-        hard = [f for f in flags if not f.get("inferred")]
-        soft = [f for f in flags if f.get("inferred")]
-        score = 40 + 15 * len(hard) + 8 * len(soft) + int(30 * float(r.get("faab_share") or 0))
-        why = "; ".join(f["label"] + ("" if not f.get("inferred") else " (inferred)")
-                        for f in flags)
-        ev = [e for f in flags for e in (f.get("evidence") or [])][:4]
-        teams = list(r.get("teams") or [])
-        out.append(_story(f"{' ↔ '.join(teams) if r.get('type') == 'trade' else ', '.join(teams)} — {r['line']}",
-                          why + (f" Commissioner note: {r['note']}" if r.get("note") else ""),
-                          score=score, teams=teams, kind="move", evidence=ev))
-    return out
-
 
 def _matchup_rows(computed: dict | None, profile: dict, names: dict[int, str],
                   injured_watch: list[str], selected_pairs: set | None = None) -> list[dict]:
@@ -285,11 +256,23 @@ def brief_data(storage: Storage, league: League, season: str, issue_key: str,
         pass
 
     # --- stories
-    stories: list[dict] = []
-    stories += _move_stories(reviewed)
-    avail_stories, watch = _injured_starters(storage, league, week, profile, names, season)
-    stories += avail_stories
-    stories += _construction(profile, names, superflex=superflex)
+    #
+    # The ranking is not computed here any more. This page used to score its
+    # own signals with five hand-rolled integer formulas while the Change
+    # Inbox scored a different set with `significance`, and the two
+    # disagreed materially: measured on the live data, this page's top story
+    # sat at Inbox rank 3 on Disco and rank 12 on The Surfeit. That mattered
+    # because this ranking is the one that wins -- `top_story_lines` writes
+    # it into the Lowdown's PREP.md, so it is what a Claude Code authoring
+    # session reads as "the week's stories".
+    #
+    # So there is one stream now, ranked once, and this page is a view of
+    # it: the per-kind cap and the cut below are curation, not a second
+    # opinion about what is important.
+    _watch = story_signals.availability_items(storage, league, week, profile,
+                                              names, season)[1]
+    watch = _watch
+    stories = _stories_from_stream(storage, league, season, week)
     # Matchups he already put on the Story Board carry his selection as a
     # signal; the join is the candidate's roster ids, never its headline.
     slug_to_rid = {}
@@ -302,14 +285,15 @@ def brief_data(storage: Storage, league: League, season: str, issue_key: str,
             if all(r is not None for r in rids) and len(rids) == 2:
                 selected_pairs.add(frozenset(rids))
     matchups = _matchup_rows(computed, profile, names, watch, selected_pairs)
-    for r in matchups[:2]:
-        if r["interest"] > 0 or r["mismatches"]:
-            stories.append(_story(
-                f"Matchup: {r['label']}",
-                "; ".join(r["why"] + r["mismatches"]) or "the week's most interesting pairing",
-                score=30 + r["interest"] + 10 * len(r["mismatches"]) + (15 if r["selected"] else 0),
-                teams=r["label"].split(" vs "), kind="matchup", selected=r["selected"],
-                evidence=[f"CI {r['ci']}, SV {r['sv']}"] + r["mismatches"]))
+    # A matchup he selected is a Commissioner choice, which is the one thing
+    # this page may add to the ordering: it is editorial curation, not a
+    # second scoring model. Everything else about the matchup -- including
+    # its place in the list -- came from the shared stream above.
+    selected_labels = {r["label"] for r in matchups if r.get("selected")}
+    for st in stories:
+        if st.get("kind") == "matchup" and any(
+                lbl in st["headline"] for lbl in selected_labels):
+            st["selected"] = True
     # takes with a reading, receipts on the record
     takes = []
     for t in storage.open_takes(league.slug, season):
@@ -318,13 +302,6 @@ def brief_data(storage: Storage, league: League, season: str, issue_key: str,
         takes.append({"take_id": t["take_id"], "quote": t.get("quote") or "",
                       "subject": t.get("subject"), "context": t.get("context"),
                       "reading": label, "status": t.get("status")})
-        if rec in (takes_mod.LEANING_RIGHT, takes_mod.LEANING_WRONG,
-                   takes_mod.RESOLVED_RIGHT, takes_mod.RESOLVED_WRONG):
-            stories.append(_story(
-                f"Take {t['take_id']} is {label}: \"{_clip(t.get('quote') or '', 90)}\"",
-                "A claim on the record now has evidence either way.",
-                score=50, teams=[t.get("subject") or ""], kind="take",
-                evidence=[f"engine reading: {label}"]))
     receipts = []
     try:
         from leaguepage import config as _cfg

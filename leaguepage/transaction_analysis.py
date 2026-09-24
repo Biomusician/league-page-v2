@@ -482,6 +482,7 @@ def analyze_transactions(storage: Storage, league: League,
                 "type": (tx.get("type") or "?").replace("_", " "),
                 "created": tx.get("created"),
                 "rids": rids, "adds": adds, "drops": drops,
+                "team_names": [public_names.get(r, f"Roster {r}") for r in rids],
                 "faab": bid or None, "faab_share": round(faab_share, 2),
             }
             if tx.get("type") == "trade":
@@ -608,10 +609,17 @@ def transaction_story_candidates(storage: Storage, league: League,
             angle = f"{round(row['faab_share'] * 100)}% of FAAB committed"
         else:
             angle = "a consequential pickup"
+        # Whose move it was belongs in the headline. This read "Week 1:
+        # Log Player (waiver)" and the team was only in the supporting
+        # facts, so on a ranked list of the week's stories the one thing a
+        # reader needs -- which manager did this -- was missing.
+        who = ", ".join(sorted({t for t in (row.get("team_names") or []) if t}))
         cands.append({
             "kind": "transaction", "week": row["week"],
             "candidate_id": story_candidate_id(row),
-            "headline": f"Week {row['week']}: {names} ({row['type']})",
+            "headline": (f"{who} — {names} ({row['type']}, week {row['week']})"
+                         if who else f"Week {row['week']}: {names} ({row['type']})"),
+            "teams": list(row.get("team_names") or []),
             "angle": angle,
             "support": [s for s in [r.get("text"), row.get("rank_shift"),
                                     row.get("outcome")] if s],

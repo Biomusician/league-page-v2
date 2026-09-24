@@ -103,6 +103,51 @@ def ordinal(n) -> str:
     return f"{n}{ {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th') }"
 
 
+def published_weeks(league: League, season: str) -> set[int]:
+    """The weeks whose issue has shipped.
+
+    Read off the published directory rather than the issues table, because
+    the snapshot on disk is the thing that is actually public: a row can say
+    published while the file it points at was never written, and the reader
+    only ever sees the file.
+    """
+    from leaguepage.config import PUBLISHED_DIR
+
+    out: set[int] = set()
+    root = PUBLISHED_DIR / league.slug / season
+    if not root.exists():
+        return out
+    for p in root.glob("week-*.json"):
+        m = re.match(r"week-(\d+)", p.stem)
+        if m:
+            out.add(int(m.group(1)))
+    return out
+
+
+def signal_items(storage: Storage, league: League, season: str, week: int,
+                 names: dict[int, str]) -> list[dict]:
+    """Roster construction and starter availability, as ranked items.
+
+    Returned with the watch list dropped: that is a Brief presentation
+    concern, and the Brief recomputes it for itself. Failures are swallowed
+    because a missing reference board or NFL schedule must not empty the
+    whole inbox -- the same posture the candidate stream already takes.
+    """
+    from leaguepage.story_signals import availability_items, construction_items
+
+    try:
+        from leaguepage.team_analytics import positional_profile
+
+        profile = positional_profile(storage, league)
+        positions = (storage.get_league(league.league_id) or {}).get("roster_positions") or []
+        superflex = any(p in ("SUPER_FLEX", "SUPERFLEX", "QB/RB/WR/TE") for p in positions)
+        out = construction_items(profile, names, superflex=superflex, week=week)
+        out += availability_items(storage, league, week, profile, names, season)[0]
+        return out
+    except Exception:
+        return []
+
+
 # ------------------------------------------------------------- state capture
 
 def capture_state(storage: Storage, league: League, season: str, week: int,
@@ -278,6 +323,7 @@ def diff_snapshots(before: dict, after: dict, names: dict[int, str],
                 rarity_label=f"{gap} seeds of upset",
                 expectation=_clamp01(gap / spread),
                 expectation_label=f"{gap} seeds of upset",
+                week=int(wk),
                 magnitude_label=f"{gap} seeds"))
         if margin >= FLOORS["margin_blowout"]:
             items.append(_item(
@@ -289,6 +335,7 @@ def diff_snapshots(before: dict, after: dict, names: dict[int, str],
                 teams=[nm(win_rid), nm(lose_rid)],
                 facts=[f"Week {wk} margin of {margin:g}."], evidence=ev,
                 rarity=_clamp01((margin - FLOORS["margin_blowout"]) / 40.0),
+                week=int(wk),
                 magnitude_label=f"{margin:g} points"))
         elif margin <= FLOORS["margin_narrow"]:
             items.append(_item(
@@ -299,7 +346,8 @@ def diff_snapshots(before: dict, after: dict, names: dict[int, str],
                 magnitude=(FLOORS["margin_narrow"] - margin) / FLOORS["margin_narrow"],
                 teams=[nm(win_rid), nm(lose_rid)],
                 facts=[f"Week {wk} margin of {margin:g}."], evidence=ev,
-                rarity=0.4, magnitude_label=f"{margin:g}-point margin"))
+                rarity=0.4, week=int(wk),
+                magnitude_label=f"{margin:g}-point margin"))
 
     # ---- scoring extremes
     for kind, key, better in (("high", "high_score", True), ("low", "low_score", False)):
@@ -424,8 +472,35 @@ def diff_snapshots(before: dict, after: dict, names: dict[int, str],
 
 # --------------------------------------------------------- transactions
 
+def _starting_now(storage: Storage, league: League, current_week: int,
+                  adds: dict, *, storage_names: dict[int, str]) -> str | None:
+    """"…and he is starting this week", when that is true.
+
+    The one consequence this product can actually compute from its own
+    data: the current week's lineup is synced, so whether a player a move
+    brought in is in it is a fact rather than an inference. Returns the
+    sentence, or None -- never a guess.
+    """
+    if not adds or not current_week:
+        return None
+    rows = storage.get_matchups(league.league_id, current_week) or []
+    starters = {str(p) for r in rows for p in (r.get("starters") or [])}
+    if not starters:
+        return None
+    named = []
+    for pid, rid in adds.items():
+        if str(pid) in starters:
+            p = storage.get_player(pid) or {}
+            named.append(f"{p.get('full_name') or pid} "
+                         f"({storage_names.get(rid, f'Roster {rid}')})")
+    if not named:
+        return None
+    who = ", ".join(sorted(named)[:2])
+    return f"{who} is in this week's starting lineup"
+
+
 def transaction_items(storage: Storage, league: League, before: dict, after: dict,
-                      names: dict[int, str]) -> list[dict]:
+                      names: dict[int, str], *, current_week: int = 0) -> list[dict]:
     """New completed transactions since the baseline, with cost and intent."""
     seen = set(before.get("transactions") or [])
     fresh = [t for t in (after.get("transactions") or []) if t not in seen]
@@ -456,6 +531,12 @@ def transaction_items(storage: Storage, league: League, before: dict, after: dic
                 adds.append(p.get("full_name") or pid)
                 teams.append(names.get(rid, f"Roster {rid}"))
             label = "Trade" if is_trade else f"Waiver claim for {faab} FAAB"
+            # A move made in a closed week is still this week's story when
+            # the player it brought in is in a starting lineup now. That is
+            # the difference between "he claimed Drew Lock a fortnight ago"
+            # and "the quarterback he paid 25 FAAB for starts today".
+            live = _starting_now(storage, league, current_week, t.get("adds") or {},
+                                 storage_names=names) if wk < current_week else None
             out.append(_item(
                 f"change:txn:{tid}", "transaction",
                 f"{label}: {', '.join(sorted(set(adds))[:3]) or 'roster move'}",
@@ -478,6 +559,7 @@ def transaction_items(storage: Storage, league: League, before: dict, after: dic
                 cost=_clamp01(share),
                 cost_label=(f"{share:.0%} of the waiver budget" if faab
                             else "no money changed hands"),
+                week=wk, live_consequence=live,
                 magnitude_label=(f"{share:.0%} of budget" if faab else "a trade")))
     return out
 
@@ -544,7 +626,7 @@ def build_inbox(storage: Storage, league: League, season: str,
     if latest and baseline:
         a, b = latest["payload"], baseline["payload"]
         items += diff_snapshots(b, a, names, league_id=league.league_id)
-        items += transaction_items(storage, league, b, a, names)
+        items += transaction_items(storage, league, b, a, names, current_week=week)
         items += receipt_items(storage, league, a, names)
         for it in items:
             it["fresh"] = True
@@ -554,13 +636,30 @@ def build_inbox(storage: Storage, league: League, season: str,
         # candidates are the only coverage of the week and must not be dropped.
         items += _candidate_items(storage, league, season, week,
                                   drop_duplicates=bool(latest and baseline))
+        # The two families the Command Brief used to score for itself. They
+        # arrive here so that one ranking exists rather than two that
+        # disagree; what each surface shows from it is presentation.
+        items += signal_items(storage, league, season, week, names)
+        # One move, one row. The diff item is the one to keep: it carries
+        # the FAAB share and a before/after, which the candidate does not.
+        diffed = {i["item_id"].split(":")[-1] for i in items
+                  if i["item_id"].startswith("change:txn:")}
+        items = [i for i in items
+                 if not (i["item_id"].startswith(DUPLICATED_TXN_PREFIX)
+                         and i["item_id"].split(":")[-1] in diffed)]
 
     decisions = storage.get_story_decisions(league.slug, season, issue_key)
     prior_lanes = _prior_lanes(storage, league, season, week)
     saved = saved_earlier(storage, league, season, week)
 
+    # Which weeks the paper has already covered. A week closes when the
+    # issue about it publishes, not when the games end: an unpublished week
+    # is still live editorial material however old it is.
+    covered = published_weeks(league, season)
+
     def ctx_for(item):
-        return significance.repetition_context(item, prior_lanes)
+        return {**significance.repetition_context(item, prior_lanes),
+                "current_week": week, "covered_weeks": covered}
 
     ranked = significance.rank(items, ctx_for)
     for it in ranked:
@@ -582,6 +681,7 @@ def build_inbox(storage: Storage, league: League, season: str,
     return {
         "league": league.slug, "season": season, "week": week,
         "issue_key": issue_key,
+        "groups": group_items(ranked[:limit]),
         "baseline_at": (baseline or {}).get("taken_at"),
         "latest_at": (latest or {}).get("taken_at"),
         "has_baseline": bool(latest and baseline),
@@ -595,6 +695,57 @@ def build_inbox(storage: Storage, league: League, season: str,
     }
 
 
+# ------------------------------------------------------------------ grouping
+#
+# Fifty-four rows of equal weight is not a queue, it is a wall. The
+# question this page exists to answer is "what deserves my attention", and
+# a flat list ranked 100 to 0 makes him answer it himself, every row, every
+# week. These four groups answer it once.
+#
+# The line between the first two is the band the scorer already draws.
+# Nothing is hidden: the last group is collapsed, not dropped, because an
+# item he cannot see is one he cannot choose.
+NEEDS_ATTENTION = "Needs attention"
+CURRENT_STORIES = "This week"
+CONTEXT = "Context"
+HANDLED = "Handled"
+GROUP_ORDER = (NEEDS_ATTENTION, CURRENT_STORIES, CONTEXT, HANDLED)
+
+GROUP_BLURB = {
+    NEEDS_ATTENTION: "Lead or strong, this week, and undecided.",
+    CURRENT_STORIES: "This week, worth a line, still open.",
+    CONTEXT: "Minor, or about a week the paper has already covered. "
+             "Still here if you want the callback.",
+    HANDLED: "Decided. Reopen any of them.",
+}
+
+
+def group_of(item: dict) -> str:
+    """Which of the four an item belongs in."""
+    from leaguepage import significance
+
+    if item.get("decision"):
+        return HANDLED
+    sig = item.get("significance") or {}
+    if sig.get("horizon") == significance.HISTORICAL:
+        return CONTEXT
+    band = sig.get("band")
+    if band in ("Lead story", "Strong"):
+        return NEEDS_ATTENTION
+    if band == "Worth a line":
+        return CURRENT_STORIES
+    return CONTEXT
+
+
+def group_items(items: list[dict]) -> list[dict]:
+    """[{name, blurb, items}] in a fixed order, empty groups dropped."""
+    buckets: dict[str, list[dict]] = {name: [] for name in GROUP_ORDER}
+    for it in items:
+        buckets[group_of(it)].append(it)
+    return [{"name": name, "blurb": GROUP_BLURB[name], "items": buckets[name]}
+            for name in GROUP_ORDER if buckets[name]]
+
+
 # Result candidates the snapshot diff already covers, and covers better,
 # because the diff carries before/after and a real magnitude.
 DUPLICATED_BY_DIFF = ("story:blowout:", "story:photo-finish:",
@@ -604,6 +755,12 @@ DUPLICATED_BY_DIFF = ("story:blowout:", "story:photo-finish:",
                       # before/after, so the same fact was triaged twice
                       "analytics:standings:", "analytics:odds:",
                       "analytics:pos:")
+
+# Two producers describe the same transaction: the snapshot diff, which has
+# the FAAB share and a before/after, and the force-flow candidate, which has
+# the editorial reason it is interesting. They carry the same Sleeper id, so
+# one move was arriving as two rows to triage.
+DUPLICATED_TXN_PREFIX = "forceflow:"
 
 
 # What a candidate is worth before anything specific is known about it.

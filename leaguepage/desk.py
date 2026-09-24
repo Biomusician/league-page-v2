@@ -946,9 +946,16 @@ def create_app(db_path: Path | str = DB_PATH) -> FastAPI:
         stages = [
             ("DATA", "ready" if candidates or week is None else "not ready",
              f"/commissioner/{league_slug}/{season}/issue/{issue_key}"),
+            # The Story Board used to live here. It wrote the same three
+            # values to the same story_decisions table through the same
+            # transaction as the Change Inbox, offered the same nine routes,
+            # and showed a strict subset of the same items: measured on the
+            # live data its only exclusive rows were the four the Inbox
+            # deliberately drops because the snapshot diff covers them
+            # better. Triage has one surface now.
             ("STORIES", f"{len(candidates)} candidates, "
                         f"{sum(1 for d in decisions.values() if d['decision'] == 'include')} selected",
-             f"/commissioner/{league_slug}/{season}/issue/{issue_key}/stories"),
+             f"/commissioner/inbox?league={league_slug}"),
             ("MATCHUPS", (ctp["detail"] if ctp and week is not None else "n/a"),
              f"/commissioner/{league_slug}/{season}/week/{week}/matchups" if week else None),
             ("AWARDS", f"{decided_awards} decided of "
@@ -1112,25 +1119,6 @@ def create_app(db_path: Path | str = DB_PATH) -> FastAPI:
         return RedirectResponse(
             f"/commissioner/{league_slug}/{season}/issue/{issue_key}/review",
             status_code=303)
-
-    @app.get("/commissioner/{league_slug}/{season}/issue/{issue_key}/stories")
-    def story_board(request: Request, league_slug: str, season: str, issue_key: str):
-        ctx = _workspace_context(league_slug, season, issue_key)
-        return templates.TemplateResponse(request, "desk/stories.html", ctx)
-
-    @app.post("/commissioner/{league_slug}/{season}/issue/{issue_key}/stories")
-    def story_decide(
-        request: Request, league_slug: str, season: str, issue_key: str,
-        candidate_id: str = Form(...), decision: str = Form(...),
-        route: str = Form(""), note: str = Form(""),
-    ):
-        with _editorial().action(actor=auth.actor_of(request)) as act:
-            act.state.set_story_decision(
-                league=league_slug, season=season, workflow=issue_key,
-                candidate_id=candidate_id, decision=decision,
-                route=route.strip() or None, note=note.strip() or None)
-        return RedirectResponse(
-            f"/commissioner/{league_slug}/{season}/issue/{issue_key}/stories", status_code=303)
 
     @app.get("/commissioner/{league_slug}/{season}/issue/{issue_key}/awards")
     def awards_board(request: Request, league_slug: str, season: str, issue_key: str):
