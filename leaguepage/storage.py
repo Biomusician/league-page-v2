@@ -408,22 +408,17 @@ class Storage:
         """Add columns introduced after a table already existed on disk.
         CREATE TABLE IF NOT EXISTS won't alter existing tables, so new columns
         are added here; safe to run every startup."""
-        # The one shape change rather than a column add. A slug-keyed
-        # matchup_state is renamed to matchup_state_legacy and the pair-keyed
-        # table created empty; scripts/rekey_matchup_state.py carries the
-        # rows across, because mapping a slug to a roster pair needs the
-        # week's Sleeper rows and a dry run a person can read. The legacy
-        # table stays until he drops it.
+        # The one shape change this database has had: matchup_state went
+        # from slug-keyed to roster-pair-keyed on 2026-09-24, carried across
+        # by a re-key script that went with the table it read. A database
+        # from before that is named and refused rather than migrated in
+        # silence, because the mapping needed the week's Sleeper rows and
+        # a dry run a person could read.
         cols = {r["name"] for r in self._conn.execute("PRAGMA table_info(matchup_state)")}
         if cols and "roster_lo" not in cols:
-            legacy = {r["name"] for r in
-                      self._conn.execute("PRAGMA table_info(matchup_state_legacy)")}
-            if legacy:
-                raise RuntimeError(
-                    "matchup_state is slug-keyed and matchup_state_legacy already "
-                    "exists; run scripts/rekey_matchup_state.py before opening")
-            self._conn.execute("ALTER TABLE matchup_state RENAME TO matchup_state_legacy")
-            self._conn.executescript(MATCHUP_STATE_DDL)
+            raise RuntimeError(
+                "matchup_state is slug-keyed (the schema before 2026-09-24); re-key it "
+                "with scripts/rekey_matchup_state.py from commit 1be934b before opening")
         added = {
             "award_decisions": ["winner_roster_id INTEGER"],
             "archive_issues": ["doc_created TEXT", "doc_modified TEXT",
