@@ -178,6 +178,33 @@ Explicitly rejected rather than deferred:
   collapsed `<details>` an unwritten matchup child becomes pixel-identical
   to a written one.
 
+
+## Ranked next ten (re-scored 2026-09-23, after the phase-3 red team)
+
+Scored the same way as the tranche table above: what it costs the
+Commissioner or a reader every week, divided by size, with a penalty for
+anything that needs his prose or his approval to finish. Items 1-4 came out
+of the five-critic attack on the phase-3 consolidation and are new; 5-10
+survive from the 2026-09-08 list, re-ranked against them.
+
+| # | Item | Size | Risk | Why it is here |
+| --- | --- | --- | --- | --- |
+| 1 | **Fold `front_page.py`'s scorer into `significance`** | M | med | It carries its own hand weights (94, 86, 80 … 64) and `items.sort(key=-weight)`, reads nothing from `significance`, and decides the public lead story — the single most-read editorial judgement the product makes. "One ranking" is true of the Desk and false of the front page. |
+| 2 | **Teach the shared stream the author-feature rule, and unify "roster built lopsided"** | S | low | `matchup_interest` and `front_page._team_to_watch` both exclude his own roster from promotional slots; `story_signals` does not know the rule, so Disco's #1 story in PREP.md is his own team. Worse, the same signal is implemented twice with different thresholds and the two disagree about which roster it is. |
+| 3 | **Retire or repair `matchup_state`** | M | med | Demoted from the public board in `c4e904f` without either of its defects being fixed: publication never advances it, and it is keyed on a display slug that strands rows when a team is renamed. Live it reads Surfeit week 1 = 7 rows for 5 games, Surfeit week 2 = 0 rows, Disco week 2 = `packet_ready` on an issue published 2026-09-18. Eight statuses the Commissioner has to know the site ignores. |
+| 4 | **Guard the name-matching fallback with `confirmed_at` vs `published_at`** | S | low | The two published week-2 issues predate frozen `matchups`, so their cards resolve by matching a heading against today's names. A public name confirmed AFTER an issue published cannot be the name in that issue's headings, and refusing it is a no-op on every current row. The alternative — an r2 revision of both issues carrying a frozen list — is a Commissioner act, not a build change. |
+| 5 | **Atomic publish write** | S | low | `publish_assembled_issue` uses a plain `write_text`, so a crash or a full disk leaves a truncated snapshot. `published_weeks` now tolerates one; `site_build._load_snapshots` still raises on it. Write to a temp file and `os.replace`. |
+| 6 | **Team-name normalisation at publish** | M | med | Two teams named in the live Week 1 issue no longer exist. Fixing the published copy is a republish and a Commissioner act; stopping the next one is a build check. |
+| 7 | **Give the issue's matchup section what `/matchups/` already has** | M | med | `/matchups/` is a strict superset: same prose plus tier tags, team links and archive callbacks. The newspaper carries the inferior copy of its own flagship. Card metadata is live, so an archived issue must not bake it in. |
+| 8 | **`/about/`, and a home for the AI disclosure** | S | blocked | Sharper now than it was: the home-page cards carry an AI mark and there is nowhere on the site that explains what it means. Blocked on Jonathan — it is prose. |
+| 9 | **Room: 3.8s / ~200KB per load; 6 `location.reload()` sites** | M | med | Accepting a QA fix or requesting a rewrite costs a full reload. Approve already patches in place, which is the model. |
+| 10 | **One definition per fact** | S | low | `OUT_STATUSES` is defined in four modules and `SPECIAL_TEAMS` in two. `SYNC_STALE_HOURS`, `REFERENCE_STALE_DAYS`, `PLAYERS_STALE_HOURS` and `WORTH_A_LOOK` were consolidated this tranche after each of them had drifted or been left behind by a scale change; these are the same shape and have not bitten yet. |
+
+Dropped from the previous top ten, with the reason: **"Pin the Change Inbox
+baseline"** (shipped — publication pins it, bounded by the published week);
+**"Desk re-entry memory"** and **"Archive: current season first"** (still
+wanted, but they cost a reader nothing per week and now sit below these).
+
 ## Status key
 
 `shipped` · `partial` (usable, not finished) · `planned` · `deferred`

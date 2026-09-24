@@ -76,6 +76,49 @@ result on Disco), and the best bench swap. The per-team draft pick table is
 deleted -- 35.2% of team-page bytes, duplicating the draft page. 262,991
 bytes to 184,251.
 
+### What the red team found afterwards (2026-09-23, commits `1f80799`, `6a576a3`)
+
+Five fresh critics attacked the tranche above. Four of them landed on the
+same joint: the temporal model was pinned at the leaf and unpinned
+everywhere it was wired in. All of the following are FIXED, each with a
+regression test verified to fail against the code it replaces.
+
+- **`horizon_of` asked `week >= current_week` before it looked at what had
+  published**, so a week could only close when Sleeper rolled the NFL week
+  over. Both leagues had shipped their week-2 issue while `current_week`
+  was still 2, and both boards still led with week-2 results. It also meant
+  a lagging `current_week` (the fallback is 1) switched the model off
+  silently. Publication is asked first now.
+- **`weekly_signals._cand` had no `week` parameter**, so every candidate
+  reached the ranker week-less and read as "right now". 22 of 47 live items
+  were about an already-published week. Threaded -- and deliberately left
+  off roster-construction signals, which describe state rather than an
+  event.
+- **The result-candidate de-dupe assumed the diff had covered them.** On
+  Disco it had not, so the only triage surface carried none of the week's
+  games. It checks that the covering item exists.
+- **`_starting_now` pooled starters across every roster**, so routine churn
+  produced a wrong-team sentence and a false `live_consequence` -- which is
+  what exempts a closed week's item from the demotion.
+- **`_pin_inbox_baseline` marked the newest snapshot in the season**, so
+  shipping a late week-2 issue told the inbox weeks 3 and 4 had been seen.
+  Bounded by the published week.
+- **A crash in the one stream was published as an editorial verdict**
+  ("nothing above the noise floor this week"). It says BROKEN now.
+- **The Command Brief re-sorted the ranked stream** on a different tiebreak
+  under a docstring saying it does not rank; **PREP.md's second list said
+  "ranked" and was not**; **CI+SV cut to the top three games upstream of
+  significance**. One scorer, one order, every game.
+- **The inbox header counted rows the page did not render.** Counted over
+  what is returned, with `hidden` when the backstop bites.
+- **The covered-week demotion was not proportional** (it came off the
+  unclamped positive subtotal, so a big raw score kept the overshoot: 25%
+  against 60%). A covered item now tops out at 40 rather than 62.
+- Smaller: `published_weeks` reads the file; the kept transaction row names
+  the manager; one players-staleness window; `REFERENCE_STALE_DAYS` and
+  `WORTH_A_LOOK` read from their owners; the cloud-security test posts to a
+  route that exists; SPEC.md documents the Change Inbox.
+
 ### Known and deliberate
 
 - The Disco week-2 `COMMAND_BRIEF.md` and its `analytics.json` still carry
@@ -89,6 +132,30 @@ bytes to 184,251.
   the 2026-09-23 data-source decision.
 - No stale-prose count on the Desk home: the durable per-section state it
   would need does not exist yet and is its own backlog item.
+- **Four editorial scorers survive outside `significance`**, found by the
+  architecture critic and left alone on purpose: `front_page.py` (hand
+  weights 94..64, and it picks the public lead story),
+  `transaction_analysis._priority` (orders the public Force Flow page),
+  `weekly_signals.tracks_and_fades._priority`, and `draft_stories.py`.
+  Folding them in is a product decision, not a defect fix. Ranked in the
+  backlog.
+- **The author-feature rule reaches the public surfaces but not the shared
+  stream.** `matchup_interest` and `front_page._team_to_watch` both exclude
+  his own roster from promotional slots; `story_signals` does not know the
+  rule, so Disco's #1 story in PREP.md is his own team. Related: "roster
+  built lopsided" is implemented twice, in `front_page` and
+  `story_signals`, with different thresholds, and they disagree.
+- **The two published week-2 issues carry no frozen `matchups`.** They
+  predate the field and published issues are immutable, so the board
+  resolves them by name matching, which succeeds on 22 of 22 games. A name
+  moving between rosters would defeat it; a `confirmed_at` vs
+  `published_at` guard would close that and is a no-op on today's data.
+- **`matchup_state` lost its authority over the public board but keeps its
+  eight-value vocabulary on the Desk**, where it is visibly wrong: Surfeit
+  week 1 has 7 rows for 5 games, Surfeit week 2 has none, Disco week 2
+  reads `packet_ready` on an issue published on 2026-09-18.
+- `OUT_STATUSES` is defined in four modules. `command_brief`'s dead copy is
+  gone; the rest are live and untouched.
 
 ## Records are format-aware now; the Disco standings were wrong (2026-09-23)
 

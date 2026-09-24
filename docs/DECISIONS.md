@@ -2913,3 +2913,93 @@ reproducing a sortable table that already exists per team on the draft page,
 and the page's only horizontal scroll at 375px. What stays is the reach, the
 steal, what is still on the roster and who was called out on draft night.
 Team pages went from 262,991 bytes to 184,251.
+
+## 2026-09-23 — Publication closes a week; nothing else does
+
+`horizon_of` asked "is this week older than the current one" before it asked
+"has the issue about it shipped", so in practice a week closed when Sleeper
+rolled the NFL week over and a sync recorded a new `current_week`. That is an
+age decay, which is precisely what the module's own docstring says the
+temporal model is not, and it failed in exactly the case the product lives
+in: both leagues had published their week-2 issue while `current_week` was
+still 2, so both triage boards still led with week-2 results under an open
+heading.
+
+Publication is now asked first, before any comparison with the current week.
+Three consequences worth writing down. A lagging or missing `current_week` no
+longer switches the model off — `build_inbox` falls back to 1 when no sync
+has run, and under the old order that made every week of the season current
+however many issues were on disk, silently, with a symptom that looked like
+the model working. A `live_consequence` still beats publication, because the
+waiver claim whose player is starting today is this week's story even though
+last week's issue mentioned the claim. And a week with no issue is still
+current regardless of age, which is the rule that makes this a temporal model
+rather than a clock.
+
+## 2026-09-23 — An item carries a week when something HAPPENED in that week
+
+`weekly_signals._cand` had no `week` parameter, so every candidate it built
+reached the ranker week-less. `horizon_of` reads a missing week as "the state
+of the league right now", documented as covering standings, odds and roster
+construction — a premise that was false for the largest producer on the
+board. Twenty-two of forty-seven live items were about a week whose issue had
+already published, and one of their ids read `txn:Week 1:`.
+
+The rule, now stated once: an item carries a week when it is about an event
+in that week — a game, a trade, a waiver claim, a bye — and carries no week
+when it describes the league as it stands. That put roster construction on
+the other side of the line from where it was: a roster built lopsided is not
+an event of week 2 and is still built lopsided the morning after the week-2
+issue ships, so stamping the observation week on it had the paper's own
+publication retire a hole that is still there. Recurrence is handled where it
+belongs, by the repetition penalty on the lane.
+
+## 2026-09-23 — A candidate is dropped only when its replacement exists
+
+The Change Inbox dropped result candidates (`story:blowout:`,
+`story:high-score:`, and four more) on the grounds that the snapshot diff
+covered them better, which is true when the diff produces the covering item.
+It frequently does not. A Disco week where every margin sat between the
+narrow floor of 5 and the blowout floor of 35 produced no diff result at all,
+and the scoring-extremes branch short-circuits whenever either side of the
+comparison is None — which is every first-of-season baseline, taken before a
+game was played. The Commissioner opened his only triage surface and the
+week's games were not on it.
+
+The drop now takes the set of ids the diff actually emitted and checks for the
+covering one, per week. This was survivable while the Story Board still
+rendered the undropped list; deleting that page in `bc108c1` made an
+assumption load-bearing, which is the general shape of the lesson: removing a
+surface promotes every silent assumption behind it.
+
+## 2026-09-23 — A failed read is never an editorial verdict
+
+`_stories_from_stream` swallowed any exception from `build_inbox` and returned
+an empty list. Consolidating onto one stream had made that a single point of
+failure, and downstream both the Command Brief and the Lowdown's PREP.md
+render an empty list as "nothing above the noise floor this week" — which
+instructs a Claude Code authoring session to write that the week was quiet.
+A crash and a quiet week were indistinguishable, and the crash actively
+produced false copy.
+
+The exception is caught where there is somewhere to put it. Both documents
+now say the stream failed to build and name the exception, and the scorecard
+reads BROKEN. This is the repo's provenance rule applied to failure: generated
+prose is backed by computed evidence, and "no evidence" and "no story" are
+different facts.
+
+## 2026-09-23 — The covered-week demotion is taken off the visible score
+
+`COVERED_SHARE` was applied to the sum of positive components before the clamp
+to 0..100, while the docstring promised "a covered week is worth a fraction of
+what it was" and the commit message said it demotes everything by the same
+proportion. Neither was true: an item whose raw total ran past 100 kept the
+overshoot, so two items both displaying 100 landed 22 points apart once
+covered, and the one that landed higher was the one with the bigger hidden
+total. The demotion is now taken against the raw total so the component lands
+the score exactly on 40% of what it would have shown.
+
+The side effect is the one that matters editorially: a covered item's ceiling
+drops from 62 to 40, out of the "Strong" band — which is the band the Command
+Brief's top-stories cut does not filter on, and therefore the band that let a
+fortnight-old game be written into PREP.md as one of the week's stories.
