@@ -25,6 +25,7 @@ import datetime as dt
 import json
 
 from leaguepage.config import League
+from leaguepage import request_memo
 from leaguepage.storage import Storage
 from leaguepage.team_analytics import player_values, positional_profile
 from leaguepage.matchup_analysis import faab_cost as _bid
@@ -37,7 +38,7 @@ FAAB_MEANINGFUL_SHARE = 0.20    # bid that alone makes a move significant
 VALUE_MEANINGFUL = 100.0        # add of a genuinely valuable player
 USABLE_VALUE = 60.0             # startable-quality threshold (ref rank ~190)
 
-OUT_STATUSES = {"IR", "Out", "Doubtful", "PUP", "Sus", "NA"}
+from leaguepage.sleeper import OUT_STATUSES  # noqa: E402
 
 
 # ------------------------------------------------- sync-time context
@@ -420,6 +421,9 @@ def _outcome(storage: Storage, league: League, pid: str, rid: int,
     return "The player has yet to enter the starting lineup."
 
 
+@request_memo.cached(lambda storage, league, through_week, *, adp=None:
+                     (request_memo.db_of(storage), league.slug, int(through_week),
+                      getattr(adp, "source_key", None)))
 def analyze_transactions(storage: Storage, league: League,
                          through_week: int, *, adp=None) -> list[dict]:
     """All completed transactions with facts + inferred rationale, newest

@@ -43,6 +43,7 @@ import random
 import statistics
 
 from leaguepage.adp import load_adp_for_league
+from leaguepage import request_memo
 from leaguepage.config import League
 from leaguepage.draft_value import SKILL_POSITIONS
 from leaguepage.matchup_analysis import (FLEX_ELIGIBLE, all_play, credit_median_game,
@@ -136,6 +137,14 @@ def _fill_lineup(slots: list[str], pool: dict[str, list[dict]]) -> dict[str, lis
     return used
 
 
+def _profile_key(storage, league, *, adp=None, weeks_played=0, rosters=None):
+    if rosters is not None:
+        raise request_memo.NoKey        # a caller's own roster list is its own
+    return (request_memo.db_of(storage), league.slug,
+            getattr(adp, "source_key", None), int(weeks_played))
+
+
+@request_memo.cached(_profile_key)
 def positional_profile(storage: Storage, league: League, *, adp=None,
                        weeks_played: int = 0,
                        rosters: list[dict] | None = None) -> dict:

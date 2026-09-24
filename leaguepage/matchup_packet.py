@@ -22,11 +22,13 @@ import json
 from pathlib import Path
 
 from leaguepage.adp import load_adp_for_league
+from leaguepage import request_memo
 from leaguepage.config import EDITORIAL_DIR, League
 from leaguepage.draft_analysis import analyze_league_draft
 from leaguepage.editorial import load_coalitions, load_managers
 from leaguepage.matchup_analysis import analyze_week
 from leaguepage.matchup_angles import generate_angles
+from leaguepage.prose import ROUGH_DRAFT_MARKER  # noqa: F401  (re-exported)
 from leaguepage.matchup_interest import (
     WORD_TARGETS, author_matchup_stakes, classify, competitive_importance,
     recommend_prominence, story_value,
@@ -74,7 +76,6 @@ CTP_CONTRACT = f"""## Common Tactical Picture contract (binding)
 - Read `{CTP_VOICE_DELTA}` after the skill: it records what Jonathan
   changes when he edits these.
 """
-ROUGH_DRAFT_MARKER = "ROUGH DRAFT - COMMISSIONER EDIT REQUIRED"
 
 
 def week_dir(league: League, season: str, week: int, base_dir: Path | None = None) -> Path:
@@ -373,6 +374,8 @@ def _research_md(storage: Storage, league: League, season: str, week: int,
             "```\n" + (brief.get("text") or "(none)") + "\n```\n")
 
 
+@request_memo.cached(lambda storage, league, week:
+                     (request_memo.db_of(storage), league.slug, int(week)))
 def compute_week(storage: Storage, league: League, week: int) -> dict | None:
     """Everything the Desk and the packet writer need, computed in memory:
     {analysis, scored: [{matchup, story_memory, competitive_importance,

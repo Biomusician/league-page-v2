@@ -17,6 +17,7 @@ from collections import defaultdict
 from statistics import median
 
 from leaguepage import evidence
+from leaguepage import request_memo
 from leaguepage.adp import ADPSource
 from leaguepage.config import League
 from leaguepage.draft_value import SKILL_POSITIONS
@@ -278,6 +279,10 @@ def _league_anomalies(team_summaries: list[dict], starters_count: int) -> None:
         t.setdefault("anomalies", [])
 
 
+@request_memo.cached(lambda storage, league, *, managers=None, adp=None:
+                     (request_memo.db_of(storage), league.slug,
+                      getattr(adp, "source_key", None),
+                      tuple(sorted((managers or {}).keys()))))
 def analyze_league_draft(
     storage: Storage,
     league: League,

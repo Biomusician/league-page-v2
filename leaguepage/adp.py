@@ -21,6 +21,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from leaguepage.config import REPO_ROOT
+from leaguepage import request_memo
 from leaguepage.names import normalize_name
 
 ADP_DIR = REPO_ROOT / "refdata" / "adp"
@@ -65,6 +66,7 @@ class ADPSource:
         return f"{self.source_name} (retrieved {self.retrieved_at[:10]})"
 
 
+@request_memo.cached(lambda source_key, adp_dir=ADP_DIR: (source_key, str(adp_dir)))
 def load_adp_source(source_key: str, adp_dir: Path = ADP_DIR) -> ADPSource | None:
     path = adp_dir / f"{source_key}.json"
     if not path.exists():
