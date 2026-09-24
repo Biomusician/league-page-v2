@@ -4,7 +4,35 @@ Ranked product roadmap. **Future work only** — what exists today is in
 `docs/HANDOFF.md`, and why it was built that way is in `docs/DECISIONS.md`.
 Keep those three separate: HANDOFF gets stale if it doubles as a wish list.
 
-Reviewed 2026-09-07.
+Reviewed 2026-09-24 (after phase 4; the section below is the current ranking).
+
+## After phase 4 — what is left, ranked
+
+Phase 4 closed the single-source-of-truth and publication-integrity backlog
+(docs/DECISIONS.md, 2026-09-24, seven entries; the authority map is in
+docs/COMMISSIONER_PORTAL_ARCHITECTURE.md). What remains, scored the same
+way (impact x prerequisite value x risk reduction) / cost:
+
+| # | Item | Why it is still open | Cost |
+| --- | --- | --- | --- |
+| 1 | **Republish the legacy issues as corrections** (disco and surfeit, 2026 Draft Issue and weeks 1 and 2) | They carry no frozen `matchups`/`teams`; the board matches their headings by admissible name on every build, the Draft Issues' rankings and mentions read two rosters per league on the legacy allowance, and the build warning names which. A correction with any real fix freezes identity and retires the allowance (`matchup_identity.LEGACY_NAME_MATCHING`). Jonathan's call: a correction needs a note. | small |
+| 2 | Drop `matchup_state_legacy` | Kept as the record of the re-key; nothing reads it. Drop it once he has looked at the Desk once. | trivial |
+| 3 | One `Storage()` per Desk request | A Room GET still opens eleven connections; the request memo removed the cost but not the shape. A request-scoped connection would remove the timeout dance too. | medium |
+| 4 | Build the assembled issue once per Room request | `_editor_context` and `_add_publication_state` each assemble it. Not memoised on purpose (a GET opens drafts into empty fields first). Share the object instead. | small |
+| 5 | Directory fsync on the publish rename | Not available on Windows; on a POSIX host it closes the last power-loss window. | trivial, host-gated |
+| 6 | The inline `week-NN` parses | Ten unguarded `int(key.removeprefix("week-"))` one-liners remain where the key is already known to be a week; `config.week_of` is the parser. Mechanical. | trivial |
+| 7 | Two decisions surfaced, not merged | A blowout is 35 points in the inbox and 40 in matchup research; a review is stale after 12 hours and a sync after 20. Decide each on purpose or leave each as is; do not merge by accident. | decision |
+| 8 | Tranche 7d, hosted cutover | Unchanged: gated on the manual gate in docs/CUTOVER.md. Phase 4 added migrations 0009–0011 (matchup identity, award identity, featured), which the cutover must apply; the Postgres store carries `clear_story_decision` and the keep-the-date rule for team names already. | gated |
+| 9 | Re-decide the one award that names no team | Disco's Most Interesting Strategy (2026 Draft Issue) was given to `stafford-son`, a slug from a name since changed; the build warns and the cabinet on no team page carries it. Re-deciding it on the awards page fixes the roster. | trivial, Jonathan |
+| 10 | The residual Room cost | Of a Surfeit Room GET's 2,879 statements, 47% are FTS5 shadow-table reads from the archive searches in history and receipts per matchup; `get_matchups` and `playoff_outlook` are memoised now. Memoise the archive search per (query, league) next, then `receipts_for_team`, which re-reads every snapshot per team on the build. | small |
+| 11 | `sleeper.OUT_STATUSES` pins `requests` into the analytics imports | Five analytics modules now import the HTTP client to read the injury vocabulary (121 ms cold per script). The vocabulary is Sleeper's, so `sleeper` owns it on purpose; if script start-up ever matters, a light `sleeper_vocab` module keeps one owner without the client. | trivial |
+| 12 | A GET that writes | `desk_editor._editor_context` writes `meta` (the brief digest) and `_open_drafts` writes prose on page open; no memoised read depends on either table. A test asserting "no table a GET writes is an input of a memoised read" would make that a rule rather than a fact. | small |
+| 13 | The construction detail restates the headline | "Best room and worst room N places apart" under "#1 at QB, #11 of 12 at RB" says the same thing twice; the detail should say what it costs (the Superflex twist does when it applies). Copy, not code. | trivial |
+| 14 | Two commits in the phase-4 series do not import on their own | `cc06bb0` and `89a2ee6` each depend on the next commit's import moves; `git bisect` across the range needs `--skip`. Historical; not worth a rewrite. | note |
+
+Nothing in this list is a new data source. No nflverse, no weather, no odds,
+no new FantasyPros integration (docs/DECISIONS.md, 2026-09-23).
+
 
 ## The product rule
 

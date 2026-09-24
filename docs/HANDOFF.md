@@ -1,6 +1,6 @@
 # HANDOFF
 
-Updated 2026-09-23 (phase 3; see the first sections below). Earlier state, 2026-09-10: Both manual steps are done: Auth is consolidated
+Updated 2026-09-24 (phase 4; see the first section below). Phase 3 state, 2026-09-23, follows it. Earlier state, 2026-09-10: Both manual steps are done: Auth is consolidated
 onto the canonical project and 0008 is applied. The verification tranche
 that follows them is complete and found one silent data-destroying bug in
 the hosted configuration. **READY FOR JONATHAN'S APPROVAL. Nothing is cut
@@ -10,6 +10,87 @@ docs/DEPLOY.md (deploy playbook), **docs/ROADMAP.md (ranked future
 work)**, POST_MVP.md (backlog).
 
 This file is IMPLEMENTATION STATE. Future features belong in ROADMAP.md.
+
+## Single source of truth and publication integrity (2026-09-24, phase 4)
+
+Decisions in docs/DECISIONS.md (2026-09-24, twelve entries). The authority
+map -- one owner per fact, with the views of it and the test that guards
+it -- is in docs/COMMISSIONER_PORTAL_ARCHITECTURE.md ("AUTHORITY MAP").
+Commits `8a094c9`, `1be934b`, `0934a8a`, `6cc2aa7`, `cc06bb0`, `89a2ee6`,
+`c8afc99`, then the red-team round: `b882492` (a publication pins the sync it froze), `21dac9e` (what the red team found). Full suite at the final
+tree: 2100 passed, 149 skipped, 0 failed (13 min 48 s).
+
+**Nothing published, deployed or pushed. No historical rewrite. No new
+external data source.** `main` is ahead of `origin/main` and stays that way
+until Jonathan pushes.
+
+**Live database.** Opened for two maintenance writes and nothing else:
+`matchup_state` was renamed to `matchup_state_legacy` (19 rows, kept) and
+re-keyed into the pair-keyed table (17 rows, two duplicates merged, the
+merged rows' chosen angles re-homed); then the five Surfeit week-2 drafts
+on disk, which had no row at all, were claimed under their own slugs
+(`scripts/rekey_matchup_state.py --claim-drafts --apply`, 22 rows now).
+`story_decisions.featured` and `award_decisions.winner_roster_id` exist,
+all zero / NULL. Nothing under `published/` or `editorial/` was touched by
+any of this; Jonathan's uncommitted week-2 editorial and published files
+are exactly as he left them.
+
+- **A game is the two rosters that played it.** `matchup_state` keyed on
+  `(league, season, week, roster_lo, roster_hi)`; the row owns its slug;
+  `status` is gone; `covered_sha` is the only approval fact for a preview
+  and CTP approval is the only approval. The per-preview approve endpoint
+  answers 400. Postgres migration 0009.
+- **A publish is a complete publication or it is not one.** Atomic file
+  write (unique temp, refuses an existing target on every platform), then
+  one transaction for the row and the inbox baseline; the file first,
+  because it is the publication. The pin is bounded by week, by the sync
+  the snapshot froze (`inputs.sync_snapshot`, resolved to a row id) and
+  by kind (a correction and the Draft Issue pin nothing).
+  `publish.is_published` reads the directory and every screen asks it. A
+  crashed publish or correction is finished by publishing again; an
+  identical republish compares prose only (`matchup_identity.ctp_prose`).
+  `tests/test_publish_atomic.py` injects a fault at every boundary.
+- **A heading is read with the names in force when it shipped.** Snapshots
+  freeze `teams`; a re-save of the same name keeps its `confirmed_at`;
+  legacy issues match previews only against admissible names, and their
+  rankings, mentions and receipts read a roster with no admissible name on
+  the one flagged allowance (`matchup_identity.reading_names`), which the
+  build warning names. Awards fix the roster at decision time (migration
+  0010); a winner box resolves exact forms only.
+- **One importance model.** The front page curates the inbox's ranking
+  through `public_stream` and `front_page.curate`; it scores nothing. Real
+  data after the round: Disco leads with its biggest draft reach (Strong
+  60), then the best value and a Built Lopsided; The Surfeit the same
+  shape. The old Surfeit lead (a regex "receipt" with zero public takes)
+  and a false "Blowout by 59.82" over a half-played game are both gone.
+  `featured` is the one explicit front-page intent (migration 0011) and
+  the Desk offers the box only on an item that may lead. "Built lopsided"
+  has one definition, `story_signals.lopsided_rooms`.
+- **A result is covered by the issue after its week** (`covered_week`);
+  results are stored only for complete weeks and never with a side at
+  0.00; an upset needs seeds that mean something.
+- **One view of the week's games.** `matchup_view` feeds the board, the
+  matchups page and the team pages, joined on roster ids; the issue for
+  the week on the board carries the board marked live, scores only when
+  final.
+- **One request, one computation.** `request_memo`, GET-only on the Desk
+  and one scope around the site build; the Issue Room's SQL fell 84-87%
+  and its wall time from 1.7/5.3 s to 0.6/0.7 s; the build's SQL fell 85%
+  with every page byte-identical. A test proves no GET writes to a
+  memoised object.
+- **One definition per fact.** `config.week_of`, `sleeper.OUT_STATUSES`,
+  `draft_value.SPECIAL_TEAMS`, `prose` markers, `history` shown log;
+  `tests/test_one_definition.py` guards it. Surfaced and left as two
+  decisions: blowout 35 vs 40, review 12 h vs sync 20 h.
+
+**Red team.** Four critics ran after the seven commits, each claim verified on a copy of the live database before any code changed. Critic 1 (authority) found eight real defects: a re-save of a public name overwrote its confirmation date, three readers of historical prose fell back to today's names silently, every Surfeit week-2 draft had no matchup_state row, an award given to a stale slug sat on no team page, a per-team heading that tied between two names took the first, takes were joined by slug, four Desk screens read the issue row, and Reopen posted an empty decision. Critic 2 (publication failure) found that an identical republish of a week issue with previews was refused, a crash between file and row could not be finished, corrections and the Draft Issue pinned the inbox baseline, the rename was not atomic and two writers could collide. Critic 3 (editorial) found upsets computed from 0-0 standings, half-played games stored as results, partial scores in the live strip, results retired a week before the issue that recaps them, alphabetical tie-breaks, the saved-in-week note and the engine's direction reaching the public page, the feature box offered on stale rows, and machine copy in his voice. Critic 4 (performance) found a NameError that took every Command Brief page down (a blocker introduced by the one-definition commit), the site build running outside the memo, a memoised object mutated in place, rooms profiled at zero weeks played, and two mid-series commits that do not import on their own. Everything was fixed except the construction detail restating its headline and the two unbisectable commits, both recorded in the roadmap. One critic claim changed the design after measurement: the strict admissible-names rule would have dropped both Draft Power Rankings from the site, because the cause was the overwritten date and not a rename, so the legacy allowance is explicit, warned and one flag instead.
+
+**Left open, ranked, in docs/ROADMAP.md ("After phase 4"):** republish the
+legacy issues as corrections so they freeze identity (retires the
+allowance); re-decide the one award that names no team; drop
+`matchup_state_legacy`; one Storage per Desk request; assemble the issue
+once per Room request; the residual Room cost (archive FTS reads); the
+inline `week-NN` parses; the two surfaced decisions.
 
 ## The editorial pipeline is consolidated (2026-09-23, phase 3)
 

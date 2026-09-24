@@ -71,6 +71,28 @@ approval bound to content, provenance recorded rather than inferred.
 
 ---
 
+## AUTHORITY MAP (2026-09-24)
+
+One owner per fact. Anything else that appears to answer the question is a
+view of the owner, or a cache regenerable from it, and the tests named
+here are what keep it that way.
+
+| Fact | Authority | Views and caches | Guard |
+| --- | --- | --- | --- |
+| Matchup identity | `matchup_identity.matchup_key`: `week:lo:hi`, the two roster ids | `matchup_state.slug` (research directory, minted once), the public anchor (from team slugs), the packet slug | `test_matchup_view`, `test_site_build` rename tests |
+| Public team identity | `team_names.resolve_public_names` (roster id -> name, source, `confirmed_at`); the site slug from `team_names.public_slugs` | Every rendered name; awards by `winner_roster_id` | `test_award_identity`, `test_historical_names` |
+| Completed-week record | Synced Sleeper matchups, read through `matchup_analysis.weekly_scores` | Standings, records, all-play, the board's score line | `test_season_states` |
+| Story significance | `significance.score_item` over the one stream `change_inbox.build_inbox` produces | The inbox groups, the Command Brief, the public front page (`public_stream` + `front_page.curate`, which order and never score) | `test_front_page`, `test_public_stream`, `test_story_ranking` |
+| Public front-page curation | `front_page.curate`: state gating, the two floors, one per family, the author rule; `story_decisions.featured` chooses among eligible leads | The rendered briefing; `front["curation"]` says why | `test_front_page` |
+| Published matchup prose | The published snapshot's Common Tactical Picture, keyed by `matchups[].roster_ids`, or by admissible names for the four legacy issues | Board cards, the matchups page, team pages, via `matchup_view` | `test_matchup_identity`, `test_historical_names` |
+| Research source freshness | `source_health` over the sync and import timestamps; frozen into `snapshot.inputs` at publication | The publish page's warnings, the frozen record | `test_source_health` |
+| Publication provenance | The file under `published/`: `published_at`, `teams`, `matchups`, `inputs`, per-section `provenance`; `publish.is_published` reads the directory | The `issues` row (status, `published_path`), the inbox baseline pin, both written after the file in one transaction | `test_publish_atomic` |
+| Workflow state | `issue_modules` (content-bound approval), `matchup_state` (angle, prominence, `covered_sha`), `story_decisions` (include / ignore / save, route, featured), `takes.status` | `matchup_stage`, the Issue Room, the inbox groups | `test_matchup_approval`, `test_commissioner_override` |
+| Correction lineage | `snapshot_family`: `<key>.json`, `<key>.r2.json` ... never rewritten; a revision carries `revises`, `revision_note`, `corrects_inputs_of` | The "Updated" line, the newest revision rendered, the row's `published_path` | `test_corrections`, `test_publish_atomic` |
+| The sync a publication saw | `snapshot.inputs.sync_snapshot` (hash and stamp), resolved to a row by `storage.sync_snapshot_id` | The inbox baseline pin (`sync_snapshots.reviewed_at`), bounded by `through_week` and that row; a correction and the Draft Issue pin nothing | `test_publish_atomic` |
+| Names a historical issue is read with | `matchup_identity.reading_names`: the snapshot's `teams`, else the admissible overrides, else (issues that froze nothing, `LEGACY_NAME_MATCHING`, reported) today's name | The published ranking, team-page mentions, receipts; the build warning names the rosters read on the allowance | `test_historical_names` |
+| What covers a result | `covered_week` on the item (its week plus one), read by `significance.horizon_of`; `change_inbox.published_weeks` says what has shipped | The inbox horizon, the covered-week demotion, the public link to the recap issue | `test_story_ranking`, `test_public_stream` |
+
 ## TRANSITION
 
 Ordered so that nothing built early is thrown away later. Each step is

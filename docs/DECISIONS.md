@@ -3003,3 +3003,273 @@ The side effect is the one that matters editorially: a covered item's ceiling
 drops from 62 to 40, out of the "Strong" band — which is the band the Command
 Brief's top-stories cut does not filter on, and therefore the band that let a
 fortnight-old game be written into PREP.md as one of the week's stories.
+
+## 2026-09-24 — A game is the two rosters that played it
+
+`matchup_state` was keyed on `matchup_slug`, a display string built from the
+Sleeper team name, so a manager renaming his team on Sleeper moved the key
+out from under the row. The Surfeit's week 1 held seven rows for five games;
+the published `roster-2-vs-roster-5` preview, fifty revisions deep, had no
+row at all under today's names. The table is keyed on
+`(league, season, week, roster_lo, roster_hi)` now, with `roster_lo <
+roster_hi` enforced, and the row OWNS its slug: the name the research
+directory and the `matchup:<slug>` prose key were minted under, never
+recomputed. `scripts/rekey_matchup_state.py` carried the 19 live rows across
+as 17, merging two duplicates (the slug with a draft on disk wins the name)
+and re-homing a chosen angle under the slug the row owns. The legacy table
+is kept.
+
+`status` is gone. Publication never advanced it, the public board stopped
+reading it, two of its eight values were never written. What the Desk needs
+is derived: `matchup_stage` from the draft, and `covered_sha`, which records
+what a preview said when Common Tactical Picture was approved over it. A
+preview is "approved" when that matches its text now, and nothing else. The
+per-preview approve endpoint answers 400 and says so. The
+`<!-- usage: -->` parse that fed the repetition log moved from the deleted
+"mark done" button to CTP approval, in the same transaction, because that is
+the approval that actually happens (2026-09-07 kept the log to one writer;
+this keeps that).
+
+## 2026-09-24 — A publish is a complete publication or it is not one
+
+The snapshot was written with `write_text` and the database half in two
+statements, one of which swallowed its own failure. A truncated file took
+the site build down for both leagues; a failed baseline pin let the publish
+report success while the inbox diffed against the week before. Now: temp
+file beside the target, fsync, re-parse and compare, rename into place,
+never onto an existing snapshot; then one transaction for the issue row and
+the inbox baseline.
+
+**File first, then the row.** The file is the publication (git-tracked,
+what the site renders, what the inbox trusts); the row is derived from it.
+A crash between the two leaves the artefact and loses only cache, and
+publishing again adopts the file byte for byte and writes both halves. The
+other order creates a row claiming publication over nothing, which four
+screens believed. Those four now ask `publish.is_published`, which reads
+the directory. A correction is written the same way and finished the same
+way; the job runner's "unchanged" branch reconciles a row that fell behind.
+`tests/test_publish_atomic.py` injects a fault at each boundary.
+
+Not done: a directory fsync on Windows. A power loss can keep the temp
+file and lose the rename; that is the "nothing" outcome and the next
+attempt proceeds.
+
+## 2026-09-24 — A heading is read with the names in force when it shipped
+
+Four issues shipped before snapshots carried structural identity, and the
+board matched their Common Tactical Picture headings against today's names
+on every build. A rename after publication could put his preview of one
+game on another's card. Publication now freezes every roster's public
+identity into the snapshot (`teams`: id, public name, source, `confirmed_at`,
+slug), from the public names only; a revision freezes its own, because its
+headings are regenerated. A legacy issue is matched only against names that
+could have been in it: a commissioner override confirmed at or before the
+freeze. A Sleeper name is never evidence about the past, because the users
+table carries no date. Ambiguity is reported, never guessed, and the build
+warns when it had to match by name at all. Receipts, mentions and the
+published ranking read a historical issue with that issue's own names.
+
+Awards followed the same rule: the winner box is free text, and the team
+page matched it against today's slug or name. The roster the text names is
+fixed at decision time (`winner_roster_id`); a player or a shared name fixes
+nothing and the text stands. Rows decided before still match by text, as a
+stated fallback rather than an accident.
+
+## 2026-09-24 — One importance model; the front page curates
+
+`front_page.py` ran seven scorers of its own beside the Change Inbox's
+ranking: an integer weight per builder, a regex receipt fallback, and a
+roster-construction search that duplicated `story_signals` with a different
+threshold. Measured on the live data (2026-09-18 sync, both leagues in the
+opening weeks): Disco's old lead was a draft reach at weight 76; The
+Surfeit's old lead was a "receipt" found by regex in the archive, with
+**zero** public takes in the ledger, which 2026-09-11 decided is not a
+receipt at all. Under the one ranking Disco leads with the same reach
+(`signal:draft:reach:63`, Strong 60) and The Surfeit with its own biggest
+reach (Strong 60); the regex receipt is gone; the Wild SeeKats construction
+item that both pages showed sits at exactly Worth a line (40) and lost the
+tiebreak to a week-1 upset.
+
+The front page CURATES now (`public_stream` whitelists families and fields;
+`front_page.curate` orders and selects). Two floors, in the ranking's own
+units: a lead is at least Worth a line (40), a secondary at least 20. A
+covered week never leads. The author's own roster never leads and never
+takes a promotional slot (Team to Watch, Running Hot), which is the same
+rule as FEATURE prominence. One item per family; three at most; none
+below two. Draft material shows in preseason and the opening weeks only,
+the cutline in the race only. None of this re-scores anything.
+
+The three families the page used to score for itself are producers now
+(`story_signals.form_items`, `cutline_item`, `draft_items`), so the inbox
+ranks them too. Roster construction has one definition,
+`story_signals.lopsided_rooms`: the best rated room beside the worst,
+which changes which rooms an item names when a roster has two of either.
+
+**Featured.** The one explicit front-page intent: a box on the inbox's
+Add to Issue, stored as `story_decisions.featured`, cleared by any other
+decision, refused for a matchup story (the game is on the board). It
+chooses among items the ranking already allows to lead. It cannot lift a
+stale or minor item, and nothing about the text, its length, its edits or
+its file times is read as intent.
+
+## 2026-09-24 — One view of the week's games
+
+Roles, stated once: the published issue's Common Tactical Picture is the
+editorial record; `/matchups/` is the working board for the current week;
+the front page's board and a team page's "next" row are the same cards,
+compressed or seen from one side. All of them read
+`matchup_view.build_matchup_views`, joined on `week:lo:hi`. The team page
+used to find a reader's opponent by splitting "A vs B" and matching the
+other half against every public name, so two teams with one name sent the
+reader to the wrong page. The issue for the week on the board carries the
+board, marked live, so the two roles are visible on the one page a reader
+opens. The week's snapshot is read once, from the list the build already
+holds. No new persisted model.
+
+## 2026-09-24 — One request, one computation
+
+Measured before: the Issue Room ran 17,939 SQL statements per request on
+The Surfeit and 42,208 on Disco, computed the same week 18 and 24 times,
+loaded the reference board 73 and 88 times and read 8,179 and 14,406 player
+rows, because every helper opens its own `Storage()` and computes what it
+needs. `request_memo` is a context-variable scope the Desk opens for GET
+requests only; inside it `compute_week`, `analyze_transactions`,
+`positional_profile`, `analyze_league_draft`, `load_adp_source` and
+`Storage.get_player` compute once per distinct argument. After: 2,879 and
+5,492 statements, 0.64 s and 0.74 s against 1.67 s and 5.33 s. Writes get no
+scope, because a POST that changes intent and reads it back must see its
+own write. Outside a scope nothing is cached: scripts, the site build and
+the tests compute fresh. Not done: the eleven `Storage()` connections a
+Room request still opens, and the assembled issue being built twice
+(`_editor_context`, `_add_publication_state`); both are ordinary
+refactors, neither is the cost.
+
+## 2026-09-24 — One definition per fact
+
+Each of these had two to four copies, drifting in type and once in
+content: the week-key parser (four, one stricter than the rest; the strict
+one is `config.week_of` now), Sleeper's injury vocabulary (four;
+`sleeper.OUT_STATUSES`), special-teams positions (three;
+`draft_value.SPECIAL_TEAMS`), the ROUGH DRAFT and blocked markers and the
+HTML-comment rule (three; `prose`), the prominence ladder (two;
+`matchup_interest.PROMINENCE_LEVELS`), the team-page slug (two;
+`team_names.public_slugs`), the "shown on a public page" log (two
+implementations, two keys; one in `history`, the receipts keep their own
+key). `tests/test_one_definition.py` walks the package for a second
+definition. Not a constants module: each fact lives with the code that
+owns it.
+
+Surfaced, not merged, because they are two decisions and not one drifted
+one: a blowout is 35 points in the inbox (`change_inbox.FLOORS`) and 40 in
+matchup research; a review is stale after 12 hours and a sync after 20;
+`matchup_identity._fold` folds accents for name matching while the privacy
+audit does not. Each is a judgment to make on purpose.
+
+## 2026-09-24 — A publication pins the sync it froze, and only a first one pins
+
+The inbox baseline used to be pinned by a button nobody pressed, then by
+every publish, then by time. Now the snapshot's own `inputs.sync_snapshot`
+(hash and stamp, frozen at publication since the provenance work) names
+the sync the issue was written from, `storage.sync_snapshot_id` turns the
+pair into a row, and the pin marks the newest sync of that week up to that
+row. By identity rather than by stamp because two syncs can share a
+second, and the test that pinned one taken in the same second as the
+publish was the second-resolution bug in miniature. Three bounds: by week
+(`through_week`, a late week-2 issue does not review weeks 3 and 4), by
+identity (a sync after the issue shipped is news he has not read), by
+kind (a correction pins nothing, the Draft Issue pins nothing). Adopting
+or reconciling a publication later repeats the original's pin and no
+other; an original that does not say what it saw pins nothing, because
+guessing which sync he had read is worse than leaving the inbox alone.
+
+The same round settled what "the same text" means for an identical
+republish: the prose of each section, with the CTP reduced to its
+preamble and per-game bodies (`matchup_identity.ctp_prose`), because the
+assembler regenerates heading formats the moment the file exists. The
+temp file is unique per writer, placement refuses an existing target on
+every platform, the four Desk readers of the issue row ask
+`publish.is_published` instead, and two dist builds cannot interleave.
+
+## 2026-09-24 — A result is covered by the issue after its week
+
+"Publication closes a week" (2026-09-23) was right for previews and wrong
+for results: the week-N issue previews week N's games and recaps week
+N-1's, so shipping the week-2 issue was retiring week 2's results before
+the issue that would recap them existed. A result item now says what
+covers it (`covered_week`, its week plus one) and `significance.horizon_of`
+reads that; an item that says nothing keeps the old rule. The public link
+for a result goes to the recap issue for the same reason.
+
+Two guards on what a result is. `capture_state` stores results only for
+weeks `matchup_analysis.week_states` calls complete, and `diff_snapshots`
+refuses a pair with a side at 0.00 whatever the stored snapshot says: a
+snapshot stored before the first guard existed was the baseline on the
+live machine, and The Surfeit's front page ran "Blowout: L'entente
+Discordiale by 59.82" over a game the other roster had not played. And an
+upset needs seeds that mean something: at 0-0 the standings are roster-id
+order, so "was 8th going in" was a fact about Sleeper's numbering.
+
+Ties on the rounded score break on the raw magnitude before category and
+id, so two items an integer apart are ordered by the fact and not the
+alphabet.
+
+## 2026-09-24 — The legacy allowance is explicit, warned, and one flag
+
+Three readers of historical prose (the published ranking, team-page
+mentions, receipts) fell back to today's names silently whenever the
+admissible set was empty. Measured on the live data, the strict rule
+would have dropped both Draft Power Rankings from the site: two rosters
+per league had their names "confirmed" after the Draft Issue's last
+correction, and the cause was not a rename but the upsert overwriting
+`confirmed_at` on every save of the same name. Two decisions follow.
+
+The date is when the current name came into force: a re-save of the same
+name keeps it (SQLite and Postgres). And for an issue that froze no
+`teams`, a roster with no admissible name is read with today's name on
+the same `LEGACY_NAME_MATCHING` allowance the previews use, through one
+function (`matchup_identity.reading_names`), never for a name that
+collides with an admissible one, and the build names the rosters it did
+that for and says how to retire it: republish the issue as a correction,
+which freezes identity. Previews stay strict (a heading that cannot be
+placed falls back to Scout View); a ranking row or a mention attaches to
+a team page, which is the lesser harm and the visible one. When the four
+legacy issues have been republished the flag can go, and the readers are
+strict.
+
+Awards: a pre-roster row whose winner is slug-shaped text that matches no
+team's current name or slug is named in a build warning rather than
+dropped in silence; a player or free text is a legitimate winner and
+names no team on purpose. A winner box resolves exact forms only, never
+"starts with a team's name". A per-team heading that overlaps two names
+equally names neither. A take is found by the roster it was fixed to
+before its slug is tried.
+
+## 2026-09-24 — The public page states only what the ranking holds
+
+The Desk offers the front-page feature box only on an item that may lead
+(the same floor and horizon `front_page.curate` applies), so the box never
+promises what curation then refuses; Reopen clears the decision row
+instead of posting an empty decision the store refused and the form
+parser rejected first. The public detail is one finished sentence from
+the item's own line; a receipt's detail is his ruling as the takes ledger
+states it for readers, never the engine's direction, which is for him;
+the "saved in week N" note lives on the Desk row and no longer rides into
+`what_changed`. No tags beside a label that already says the same thing,
+no em-dashes in machine copy, and his own draft picks are neither the
+boldest call nor the best value on his own front page. The machine lines
+for construction, availability, form and draft value now state the fact
+(rooms N places apart, who is counted while out, the average over the
+window, the distance from the consensus board) and nothing in his voice.
+
+## 2026-09-24 — The site build is one request
+
+The build paid what the Desk had stopped paying: the inbox behind the
+front page recomputed the week and the profiles the pages had already
+computed. One `request_memo` scope now wraps the build (measured: 25,465
+SQL statements to 3,927 on live data, every page byte-identical, and the
+suite pins both). `Storage.get_matchups` (259 reads per Room page from
+the week loops) and `team_analytics.playoff_outlook` (deterministic,
+130-200 ms a call from week 3) are memoised on the same key. The memo's
+contract, that a cached object is never written to, is now a test rather
+than a sentence: the draft review renamed teams on the memoised analysis
+in place, and copies now.
