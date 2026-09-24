@@ -27,7 +27,7 @@ from fastapi.responses import JSONResponse, RedirectResponse
 
 from leaguepage import pubqa
 from leaguepage import takes as takes_mod
-from leaguepage.config import DIST_DIR, REPO_ROOT, SITE_URL, get_league
+from leaguepage.config import DIST_DIR, REPO_ROOT, SITE_URL, get_league, week_of
 from leaguepage import (auth, editorial_store, prose, prose_store,
                         provenance, section_defaults)
 from leaguepage.issue_builder import (
@@ -68,8 +68,7 @@ _SECTION_RE = re.compile(r"^[a-z0-9-]+$")
 _MATCHUP_RE = re.compile(r"^matchup:([a-z0-9-]+)$")
 
 
-def _week_of(issue_key: str) -> int | None:
-    return int(issue_key.removeprefix("week-")) if issue_key.startswith("week-") else None
+_week_of = week_of      # the one parser of an issue key, under its local name
 
 
 def _sha(text: str) -> str:

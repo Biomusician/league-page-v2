@@ -35,8 +35,7 @@ from dataclasses import dataclass, field, asdict
 
 from leaguepage import prose
 from leaguepage.config import League
-from leaguepage.matchup_packet import ROUGH_DRAFT_MARKER
-from leaguepage.publish import BLOCKED_MARKERS, strip_editorial_comments
+from leaguepage.prose import BLOCKED_MARKERS, ROUGH_DRAFT_MARKER, strip_editorial_comments
 from leaguepage.storage import Storage
 
 # ---------------------------------------------------------------- categories
@@ -110,7 +109,6 @@ class QAContext:
     public_names: dict[int, str] = field(default_factory=dict)
     # normalized token sets of the current public names, for heading resolution
     name_tokens: dict[int, set[str]] = field(default_factory=dict)
-    team_slugs: set[str] = field(default_factory=set)
     private_handles: list[str] = field(default_factory=list)
     # roster_id -> positional rank map, as it stands right now
     positional_ranks: dict[int, dict[str, int]] = field(default_factory=dict)
@@ -271,11 +269,6 @@ def build_context(
                     frozenset(t["roster_id"] for t in m["teams"]))
         except Exception:
             pass
-
-    from leaguepage.draft_analysis import slugify
-
-    for nm in public_names.values():
-        ctx.team_slugs.add(slugify(nm))
     return ctx
 
 

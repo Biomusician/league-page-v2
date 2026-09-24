@@ -108,12 +108,16 @@ def archive_quote(storage: Storage, issue_id: int, terms: list[str]) -> str | No
     return best[1] if best else None
 
 
-def _shown_key(league_slug: str, season: str) -> str:
-    return f"history_shown:{league_slug}:{season}"
+def _shown_key(league_slug: str, season: str, namespace: str) -> str:
+    return f"{namespace}_shown:{league_slug}:{season}"
 
 
-def shown_weeks(storage: Storage, league_slug: str, season: str) -> dict[str, list[int]]:
-    raw = storage.get_meta(_shown_key(league_slug, season))
+def shown_weeks(storage: Storage, league_slug: str, season: str, *,
+                namespace: str = "history") -> dict[str, list[int]]:
+    """item -> weeks it was on a public page. `namespace` keeps the
+    receipts' log apart from the history callbacks'; the code is the same
+    and lives here once."""
+    raw = storage.get_meta(_shown_key(league_slug, season, namespace))
     try:
         return json.loads(raw) if raw else {}
     except (TypeError, ValueError):
@@ -121,12 +125,12 @@ def shown_weeks(storage: Storage, league_slug: str, season: str) -> dict[str, li
 
 
 def record_shown(storage: Storage, league_slug: str, season: str,
-                 item_id: str, week: int) -> None:
-    log = shown_weeks(storage, league_slug, season)
+                 item_id: str, week: int, *, namespace: str = "history") -> None:
+    log = shown_weeks(storage, league_slug, season, namespace=namespace)
     weeks = set(log.get(item_id, []))
     weeks.add(int(week))
     log[item_id] = sorted(weeks)
-    storage.set_meta(_shown_key(league_slug, season), json.dumps(log))
+    storage.set_meta(_shown_key(league_slug, season, namespace), json.dumps(log))
 
 
 def _recently_shown(log: dict[str, list[int]], item_id: str, week: int) -> bool:

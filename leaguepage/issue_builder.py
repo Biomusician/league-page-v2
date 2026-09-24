@@ -27,16 +27,15 @@ import re
 from pathlib import Path
 
 from leaguepage import evidence as ev_mod
-from leaguepage.config import EDITORIAL_DIR, League
+from leaguepage.config import EDITORIAL_DIR, League, week_of
 from leaguepage import provenance
-from leaguepage.matchup_packet import ROUGH_DRAFT_MARKER
+from leaguepage.prose import BLOCKED_MARKERS, ROUGH_DRAFT_MARKER
 from leaguepage.cross_source import FILE_NAME as CROSS_SOURCE_NAME
 from leaguepage.ownership import FILE_NAME as OWNERSHIP_NAME
 from leaguepage.storage import Storage
 from leaguepage.team_names import require_public_names, resolve_public_names
 
 WRITING_SKILL = ".claude/skills/my-writing-style/SKILL.md"
-BLOCKED_MARKERS = (ROUGH_DRAFT_MARKER, "TEST DRAFT", "provisional label")
 
 # What actually stops a publish. Everything else `assemble_issue` notices is
 # advice, surfaced on the publish page, and his to override by publishing.
@@ -954,7 +953,7 @@ def _module_content_md(storage: Storage, league: League, season: str, issue_key:
         from leaguepage.matchup_interest import PROMINENCE_LEVELS
         from leaguepage.matchup_packet import compute_week
 
-        week = int(issue_key.removeprefix("week-")) if issue_key.startswith("week-") else None
+        week = week_of(issue_key)
         if week is None:
             return None
         computed = compute_week(storage, league, week)

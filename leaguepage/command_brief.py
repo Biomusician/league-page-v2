@@ -35,7 +35,7 @@ import datetime as dt
 from pathlib import Path
 
 from leaguepage import story_signals
-from leaguepage.config import League
+from leaguepage.config import League, week_of
 from leaguepage.issue_builder import issue_dir
 from leaguepage.storage import Storage
 
@@ -56,7 +56,6 @@ from leaguepage.source_health import REFERENCE_STALE_DAYS
 # the ledger: the same calibration that keeps K/DST out of the draft
 # page's headline reaches. Ranking teams by their punter would be a story
 # about the reference board, not a roster.
-SPECIAL_TEAMS = {"K", "DEF", "DST"}
 # No more than this many stories of one kind in the top list. Five rosters
 # built lopsided is one story, not five.
 PER_KIND_CAP = 2
@@ -69,8 +68,7 @@ def _clip(text: str, limit: int) -> str:
     return text[:limit].rsplit(" ", 1)[0].rstrip(",;:") + " …"
 
 
-def _week_of(issue_key: str) -> int | None:
-    return int(issue_key.removeprefix("week-")) if issue_key.startswith("week-") else None
+_week_of = week_of
 
 
 # An item's id says what kind of story it is; these are the prefixes the

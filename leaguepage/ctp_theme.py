@@ -31,6 +31,8 @@ into, proposes themes and riffs into the files above, and he decides.
 from __future__ import annotations
 
 import re
+
+from leaguepage.config import week_of  # noqa: F401  (re-exported)
 import unicodedata
 from pathlib import Path
 
@@ -174,15 +176,6 @@ def suggestions(league, season: str, issue_key: str,
     """Claude's candidate themes for this week, if it has written any."""
     return (claude_file(league, season, issue_key, SUGGESTIONS_NAME, base_dir)
             or "").strip()
-
-
-def week_of(issue_key: str) -> int | None:
-    """The week number of a `week-NN` key; None for anything else,
-    including week 0, a sign and non-ASCII digits."""
-    digits = issue_key.removeprefix("week-") if issue_key.startswith("week-") else ""
-    if not (digits.isascii() and digits.isdigit()):
-        return None
-    return int(digits) or None
 
 
 def recent(league, season: str, issue_key: str, base_dir: Path | None = None,

@@ -111,7 +111,7 @@ LABELS = (LABEL_AI, LABEL_AI_EDITED, LABEL_AUTO, LABEL_AUTO_EDITED,
           LABEL_COMMISH, LABEL_COMMISH_AI)
 BADGES = {"ai": "AI", "deterministic": "AUTO", "commissioner": "COMMISH"}
 
-_HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.S)
+from leaguepage.prose import HTML_COMMENT_RE as _HTML_COMMENT_RE  # noqa: E402
 
 
 # ------------------------------------------------------------ hashing

@@ -21,17 +21,10 @@ from leaguepage.storage import Storage
 
 import re as _re
 
-ROUGH_DRAFT_MARKER = "ROUGH DRAFT - COMMISSIONER EDIT REQUIRED"
-# Any of these in source text marks material that must never publish.
-BLOCKED_MARKERS = (ROUGH_DRAFT_MARKER, "TEST DRAFT", "provisional label")
-
-_HTML_COMMENT_RE = _re.compile(r"<!--.*?-->", _re.DOTALL)
-
-
-def strip_editorial_comments(text: str) -> str:
-    """HTML comments carry commissioner-only metadata (usage trackers, naming
-    notes); they never reach published page source."""
-    return _HTML_COMMENT_RE.sub("", text)
+# The publish gate's vocabulary lives with the prose rules and is
+# re-exported here for the modules that always read it from this one.
+from leaguepage.prose import (BLOCKED_MARKERS, ROUGH_DRAFT_MARKER,  # noqa: E402,F401
+                              strip_editorial_comments)
 
 
 class PublishError(RuntimeError):

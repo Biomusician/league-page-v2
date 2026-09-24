@@ -29,8 +29,6 @@ from leaguepage.config import League
 from leaguepage.storage import Storage
 
 # Sleeper reports these on a player; anything else means available.
-OUT_STATUSES = {"Out", "IR", "PUP", "Sus", "NA", "Doubtful"}
-RISK_STATUSES = {"Questionable", "Probable"}
 
 # A prior meeting has to have been worth remembering. These are the reasons
 # a reader would remember one; a routine win is not one of them.

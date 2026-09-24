@@ -23,7 +23,7 @@ from __future__ import annotations
 import re
 from collections import defaultdict
 
-OUT_STATUSES = {"IR", "Out", "Doubtful", "PUP", "Sus", "NA"}
+from leaguepage.sleeper import OUT_STATUSES  # noqa: E402
 
 # How many separate sections a player has to appear in before it is worth
 # asking whether the paper is repeating itself. Three is a story told in the

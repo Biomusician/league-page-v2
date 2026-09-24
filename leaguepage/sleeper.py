@@ -18,6 +18,12 @@ logger = logging.getLogger(__name__)
 
 USER_AGENT = "league-page/0.1 (personal league site; contact via Sleeper app)"
 
+# Sleeper's `injury_status` vocabulary. An out status means the player will
+# not play; a risk status means he might not. Four modules that read it had
+# each spelled the set out for themselves.
+OUT_STATUSES = frozenset({"IR", "Out", "Doubtful", "PUP", "Sus", "NA"})
+RISK_STATUSES = frozenset({"Questionable", "Probable"})
+
 
 class SleeperAPIError(RuntimeError):
     """Raised when the Sleeper API returns an error we can't recover from."""

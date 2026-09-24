@@ -104,3 +104,23 @@ def get_league(slug: str) -> League:
         return LEAGUES_BY_SLUG[slug]
     except KeyError as exc:
         raise KeyError(f"Unknown league slug {slug!r}; add it to leaguepage/config.py") from exc
+
+
+# ------------------------------------------------------------- week keys
+#
+# An issue key is "draft" or "week-NN". Three modules had their own copy of
+# the parser and a fourth had a stricter one; this is the stricter one, and
+# the only one.
+
+def week_of(issue_key: str) -> int | None:
+    """The week number of a `week-NN` issue key; None for anything else:
+    the draft issue, week 0, a sign, non-ASCII digits."""
+    digits = issue_key.removeprefix("week-") if issue_key.startswith("week-") else ""
+    if not (digits.isascii() and digits.isdigit()):
+        return None
+    return int(digits) or None
+
+
+def week_key(week: int) -> str:
+    """`week-NN`: the issue key and directory name for a week."""
+    return f"week-{int(week):02d}"

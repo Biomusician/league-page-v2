@@ -37,6 +37,20 @@ import markdown
 # dashes, `nl2br` for the line breaks he typed.
 EXTENSIONS = ["tables", "smarty", "nl2br"]
 
+# The marker Claude Code leaves on prose he has not read, and the markers
+# that keep text off the page altogether. Publication, the issue builder
+# and the packet writer each carried a copy; this is the one.
+ROUGH_DRAFT_MARKER = "ROUGH DRAFT - COMMISSIONER EDIT REQUIRED"
+BLOCKED_MARKERS = (ROUGH_DRAFT_MARKER, "TEST DRAFT", "provisional label")
+
+# HTML comments carry commissioner-only metadata (usage trackers, naming
+# notes); they never reach a page.
+HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.S)
+
+
+def strip_editorial_comments(text: str) -> str:
+    return HTML_COMMENT_RE.sub("", text)
+
 
 def render(text: str) -> str:
     """Commissioner prose to HTML. The one renderer; use it everywhere."""
