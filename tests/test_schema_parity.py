@@ -129,6 +129,11 @@ def _postgres_tables() -> dict[str, set[str]]:
                 r"(\w+)\s+to\s+(\w+)", sql, re.I):
             tables.setdefault(table, set()).discard(old)
             tables[table].add(new)
+        # and 0009 is the first to drop any
+        for table, column in re.findall(
+                r"alter table\s+(?:if exists\s+)?(\w+)\s+drop column\s+"
+                r"(?:if exists\s+)?(\w+)", sql, re.I):
+            tables.setdefault(table, set()).discard(column)
     return tables
 
 

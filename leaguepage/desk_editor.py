@@ -76,6 +76,24 @@ def _sha(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
 
 
+_USAGE_RE = re.compile(r"<!--\s*usage:\s*(.+?)\s*-->")
+_USAGE_KINDS = ("angle", "frame", "callback", "joke_family", "bit")
+
+
+def _usage_of(text: str) -> list[tuple[str, str]]:
+    """(kind, value) pairs from a preview's `<!-- usage: -->` comment: the
+    angle, frame, callback and joke family it spent, for Story Memory."""
+    m = _USAGE_RE.search(text or "")
+    if not m:
+        return []
+    out = []
+    for part in m.group(1).split():
+        key, _, value = part.partition("=")
+        if key in _USAGE_KINDS and value and value.lower() != "none":
+            out.append((key, value))
+    return out
+
+
 def _split_chunks(text: str) -> list[str]:
     """Split on lines beginning '### ' when there are 2+, else one chunk.
     Chunks are exact substrings; ''.join(chunks) == text (lossless)."""
@@ -524,11 +542,11 @@ def register_editor(app, storage, templates) -> None:  # noqa: C901 - route regi
         week = _week_of(issue_key)
         if week is None:
             return out
-        for slug, st in s.list_matchup_states(league.slug, season, week).items():
+        for st in s.list_matchup_states(league.slug, season, week).values():
             covered = st.get("covered_sha")
             if not covered:
                 continue
-            section = f"matchup:{slug}"
+            section = f"matchup:{st['slug']}"
             text = _text_of(league, season, issue_key, section) or ""
             if covered != provenance.text_sha(text):
                 out[section] = True
@@ -669,7 +687,7 @@ def register_editor(app, storage, templates) -> None:  # noqa: C901 - route regi
                     rec = _get(league, season, issue_key, section)
                     text = rec.text if rec else ""
                     st = s.get_matchup_state(league_slug=league_slug, season=season,
-                                             week=week, matchup_slug=child["slug"]) or {}
+                                             week=week, roster_ids=child["roster_ids"]) or {}
                     matchup_editing[section] = {
                         **child,
                         "text": text, "sha": _sha(text),
@@ -1027,13 +1045,13 @@ def register_editor(app, storage, templates) -> None:  # noqa: C901 - route regi
             # module definitions are. `act` is everything authored. The
             # two are different questions and only one of them is a claim.
             if m:
-                week = _week_of(issue_key)
-                if week is None:
-                    return JSONResponse({"ok": False, "error": "not a weekly issue"}, status_code=400)
-                act.state.set_matchup(
-                    league_slug, season, week, m.group(1),
-                    status="approved" if action == "approve" else "edited")
-                return JSONResponse({"ok": True, "approved": action == "approve"})
+                # A preview has no approval of its own. Common Tactical
+                # Picture is what publishes, signed off once over every
+                # preview it is made of; the per-preview stage word this
+                # used to write was never read by anything that mattered.
+                return JSONResponse({"ok": False, "error": "a matchup preview is "
+                                     "approved by approving Common Tactical "
+                                     "Picture"}, status_code=400)
             # Validated in both directions. Unapprove used to skip this
             # and write a row anyway, and `included` defaults to 1 in the
             # schema, so unapproving a retired key resurrected it --
@@ -1076,6 +1094,7 @@ def register_editor(app, storage, templates) -> None:  # noqa: C901 - route regi
             # elsewhere, an approval can record text that a save replaced
             # between the reading and the writing.
             covered = {}
+            usage = []
             if kind == "ctp" and week is not None:
                 # What each preview said at the moment the one approval
                 # was given, so the card can name the preview that moved.
@@ -1083,7 +1102,16 @@ def register_editor(app, storage, templates) -> None:  # noqa: C901 - route regi
                 for child in matchup_children(s, league, season, issue_key, week):
                     text = _text_of(league, season, issue_key,
                                     child["section"], act.prose) or ""
-                    covered[(week, child["slug"])] = provenance.text_sha(text)
+                    covered[(week, tuple(child["roster_ids"]), child["slug"])] = (
+                        provenance.text_sha(text))
+                    # The repetition log. The Lab's per-preview "done" button
+                    # was the only writer of it and is gone; this is the
+                    # approval that actually happens, so it feeds Story
+                    # Memory from every preview it covers, in the same
+                    # transaction, so a bit is remembered only when the
+                    # approval that spent it went through.
+                    usage += [(child["slug"], k, v)
+                              for k, v in _usage_of(text)]
             if approving:
                 act.approve(
                     league_slug, season, issue_key, section,
@@ -1095,6 +1123,10 @@ def register_editor(app, storage, templates) -> None:  # noqa: C901 - route regi
                             "preseason" if issue_key == "draft" else issue_key)
                             if kind == "power" else None)),
                     covered=covered)
+                for slug, k, v in usage:
+                    act.state.log_usage(league_slug, season, week, k, v,
+                                        matchup_slug=slug,
+                                        note="logged on CTP approval")
             else:
                 act.unapprove(league_slug, season, issue_key, section,
                               covered_weeks=list(covered))

@@ -297,8 +297,8 @@ def test_a_take_and_the_decision_beside_it_are_one_action(desk):
         with pytest.raises(Boom):
             client.post(url, data={"action": "select", "angle_id": "a1",
                                    "note": "because"})
-    row = _cloud("select status from matchup_state where league_slug=%s and "
-                 "season=%s and week=99 and matchup_slug=%s",
+    row = _cloud("select slug from matchup_state where league_slug=%s and "
+                 "season=%s and week=99 and slug=%s",
                  (LG_SLUG, SEASON, slug))
     assert row is None, (
         "the angle was selected even though recording the decision failed")

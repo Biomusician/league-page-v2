@@ -80,9 +80,7 @@ def env(tmp_path, monkeypatch):
         d = idir / "matchups" / c["slug"]
         d.mkdir(parents=True, exist_ok=True)
         (d / "draft.md").write_text(f"Preview of {c['slug']}.\n", encoding="utf-8")
-        r = client.post(f"{EDIT}/approve",
-                        json={"section": c["section"], "action": "approve"})
-        assert r.status_code == 200, r.text
+    # One approval, CTP's, covers every preview at the text it has now.
     assert client.post(f"{EDIT}/approve",
                        json={"section": "ctp", "action": "approve"}).status_code == 200
     # Hardware standing on the generated version, installed the way the
@@ -133,12 +131,6 @@ def _approved(db, key):
                 for m in ib.module_states(s, LG, SEASON, "week-01", week=1)}
         return ib.module_approved(s, LG, SEASON, "week-01", key,
                                   kind.get(key, "section"), 1)[0]
-
-
-def _matchup_status(db, slug):
-    with Storage(db) as s:
-        return (s.get_matchup_state(league_slug="surfeit", season=SEASON,
-                                    week=1, matchup_slug=slug) or {})["status"]
 
 
 def _first_child(db):
@@ -239,7 +231,10 @@ def test_editing_an_approved_matchup_unapproves_it_and_ctp(env):
     assert child["approved"] and _approved(db, "ctp")
     r = _save(client, child["section"], "He rewrote this one.\n")
     assert r.status_code == 200, r.text
-    assert _matchup_status(db, child["slug"]) == "edited"
+    # A preview is approved exactly when the one CTP approval covered the
+    # text it has now; a rewrite is not covered, and no stage word is
+    # written to say so.
+    assert not _first_child(db)["approved"]
     assert not _approved(db, "ctp"), "CTP publishes the previews; its sign-off went too"
 
 

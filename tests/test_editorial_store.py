@@ -302,42 +302,43 @@ def test_ctp_approval_records_what_each_preview_said(store):
     st, actor = store
     with st.action(actor=actor) as act:
         act.approve(T_LEAGUE, T_SEASON, T_ISSUE, "ctp", "composite-sig",
-                    covered={(99, "a-vs-b"): "sha-a", (99, "c-vs-d"): "sha-c"})
+                    covered={(99, (1, 2), "a-vs-b"): "sha-a",
+                             (99, (3, 4), "c-vs-d"): "sha-c"})
     with st.action(actor=actor) as act:
         assert act.state.matchup(T_LEAGUE, T_SEASON, 99,
-                                 "a-vs-b")["covered_sha"] == "sha-a"
+                                 (1, 2))["covered_sha"] == "sha-a"
         assert act.state.matchup(T_LEAGUE, T_SEASON, 99,
-                                 "c-vs-d")["covered_sha"] == "sha-c"
+                                 (3, 4))["covered_sha"] == "sha-c"
+        # the row remembers the name the preview was written under
+        assert act.state.matchup(T_LEAGUE, T_SEASON, 99, (2, 1))["slug"] == "a-vs-b"
         assert act.state.module(T_LEAGUE, T_SEASON, T_ISSUE,
                                 "ctp")["approved_sha"] == "composite-sig"
 
 
 # ------------------------------------------------------- fault injection
 
-@pytest.mark.parametrize("seam", ["provenance", "state", "matchup"])
+@pytest.mark.parametrize("seam", ["provenance", "state"])
 def test_a_fault_between_the_prose_and_its_description(store, seam):
     """The difference between the two backends, stated as a test.
 
     Postgres: neither half survives. Filesystem: the prose survives with
     no description, which is honest but is not atomicity -- and is exactly
     why Tranche 5B exists.
+
+    There was a third seam here, `matchup`: a preview save used to step
+    the matchup row back from an "approved" stage word. The word is gone
+    and a save touches no matchup state, so a fault there is unreachable
+    from a save and the seam is retired rather than kept as a test that
+    passes for the wrong reason.
     """
     st, actor = store
-    # The matchup seam is only reached by a preview save, so that case
-    # uses a preview key. Injecting it into a section save would break
-    # nothing and the test would pass for the wrong reason.
-    matchup = seam == "matchup"
-    key = _k("a-vs-b", ps.MATCHUP) if matchup else _k()
-    week = 99 if matchup else None
+    key = _k()
+    week = None
     with st.action(actor=actor) as act:
         v = act.save_section(key, "Before.\n", expected_version=None,
                              state="commissioner-edited", week=week).version
-        if matchup:
-            act.state.set_matchup(T_LEAGUE, T_SEASON, 99, "a-vs-b",
-                                  status="approved")
 
-    target = {"provenance": "set_provenance", "state": "set_prose_state",
-              "matchup": "matchup"}[seam]
+    target = {"provenance": "set_provenance", "state": "set_prose_state"}[seam]
 
     with pytest.raises(Boom):
         with st.action(actor=actor) as act:

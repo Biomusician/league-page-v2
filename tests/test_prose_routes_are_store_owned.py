@@ -61,7 +61,6 @@ MOVED = (
     "issue_module_update", "set_theme", "set_ctp_theme", "rankings_save",
     "save_power",
     "matchup_angle", "matchup_prominence", "matchup_revision",
-    "matchup_status_change",
     # what he decided, and about whom
     # `story_decide` was the Story Board, deleted: it wrote the same
     # three values to the same table as `inbox_decide`.
@@ -394,20 +393,19 @@ def test_two_saves_from_the_same_version_and_only_one_wins(desk):
         encoding="utf-8")
 
 
-def _matchup_status(db, slug=SLUG):
+def _matchup_row(db, slug=SLUG):
     with Storage(db) as s:
-        return (s.get_matchup_state(league_slug="surfeit", season=SEASON,
-                                    week=1, matchup_slug=slug) or {}
-                ).get("status") or ""
+        rows = s.list_matchup_states("surfeit", SEASON, 1)
+    return next((r for r in rows.values() if r["slug"] == slug), None)
 
 
-def test_a_matchup_draft_and_its_stage_move_together(desk):
+def test_a_matchup_draft_and_its_name_move_together(desk):
     """The week page's own form, which used to be two writes in a row.
 
-    The draft is prose and the stage is metadata about that prose, and
-    saving one without the other is how a preview comes to sit at
-    "approved" over words nobody approved. Breaking the stage write must
-    now cost the whole action.
+    The draft is prose; the row beside it pins the name the draft was
+    written under, so a rename on Sleeper can never strand it. Breaking
+    the row write must cost the whole action, or a draft exists under a
+    name nothing owns.
     """
     client, db, idir = desk
     mdir = idir / "matchups" / SLUG
@@ -419,10 +417,10 @@ def test_a_matchup_draft_and_its_stage_move_together(desk):
     with fault_in(est.SqliteEditorialState, "set_matchup"):
         with pytest.raises(Boom):
             client.post(url, data={"draft_text": "After.\n"})
-    assert _matchup_status(db) != "edited", (
-        "the stage moved even though the action failed")
+    assert _matchup_row(db) is None, (
+        "the row was written even though the action failed")
 
     r = client.post(url, data={"draft_text": "After.\n"}, follow_redirects=False)
     assert r.status_code in (302, 303), r.text
-    assert _matchup_status(db) == "edited"
+    assert _matchup_row(db)["slug"] == SLUG
     assert "After." in (mdir / "draft.md").read_text(encoding="utf-8")

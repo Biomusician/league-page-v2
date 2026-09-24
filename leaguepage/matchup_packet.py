@@ -392,10 +392,22 @@ def compute_week(storage: Storage, league: League, week: int) -> dict | None:
         draft_context = {t["team_slug"]: {"early_rounds_positions": t["early_rounds_positions"]}
                          for t in draft_analysis["teams"]}
 
+    from leaguepage import matchup_identity
+
     states = storage.list_matchup_states(league.slug, season, week)
     scored_matchups = []
     for matchup in analysis["matchups"]:
-        state = states.get(matchup["matchup_slug"])
+        key = matchup_identity.key_of_matchup(week, matchup)
+        matchup["key"] = key
+        state = states.get(key) if key else None
+        # The row owns the slug. `analyze_week` recomputes one from today's
+        # Sleeper team names, and a manager renaming his team moved it out
+        # from under a 50-revision published draft. Once a game has a row,
+        # its research directory and prose key are the row's, however the
+        # team is called this week. Nothing is written here: rows are
+        # minted only when something is written about the game.
+        if state and state.get("slug"):
+            matchup["matchup_slug"] = state["slug"]
         sm = story_memory_for_matchup(storage, league.slug, season, matchup, managers)
         ci = competitive_importance(matchup, analysis)
         sv = story_value(matchup, coalitions=coalitions, story_memory=sm,
@@ -422,13 +434,26 @@ def compute_week(storage: Storage, league: League, week: int) -> dict | None:
     return {"analysis": analysis, "scored": scored_matchups}
 
 
-def matchup_status(state: dict | None, draft_exists: bool) -> str:
-    status = (state or {}).get("status") or (
-        "ready_to_draft" if (state or {}).get("selected_angle_id") or (state or {}).get("custom_angle")
-        else "packet_ready")
-    if draft_exists and status in ("packet_ready", "ready_to_draft", "angle_needed"):
-        status = "drafted"
-    return status
+# Where a preview stands, read off the facts rather than a stored word.
+# `matchup_state.status` carried eight values, publication never advanced
+# it, two of the eight were never written, and the public board stopped
+# reading it. What the Desk needs to say is answerable from the draft and
+# the Commissioner's intent: nothing written yet; an angle chosen and
+# nothing written (Claude Code's queue); a rough draft; his words.
+UNWRITTEN = "unwritten"
+READY_TO_DRAFT = "ready_to_draft"
+ROUGH = "rough"
+WRITTEN = "written"
+STAGES = (UNWRITTEN, READY_TO_DRAFT, ROUGH, WRITTEN)
+
+
+def matchup_stage(state: dict | None, draft: str | None) -> str:
+    """One of STAGES for a preview, from its intent row and its draft."""
+    if draft and draft.strip():
+        return ROUGH if ROUGH_DRAFT_MARKER in draft else WRITTEN
+    if (state or {}).get("selected_angle_id") or (state or {}).get("custom_angle"):
+        return READY_TO_DRAFT
+    return UNWRITTEN
 
 
 def build_weekly_packet(
@@ -467,6 +492,15 @@ def build_weekly_packet(
         slug = matchup["matchup_slug"]
         mdir = root / "matchups" / slug
         gen = mdir / "generated"
+        # The directory is about to exist under this name, so the name is
+        # pinned now, before a rename on Sleeper can compute a different one.
+        if state is None and matchup.get("key"):
+            storage.set_matchup_state(league_slug=league.slug, season=season, week=week,
+                                      roster_ids=[t["roster_id"] for t in matchup["teams"]],
+                                      slug=slug)
+            state = s["state"] = storage.get_matchup_state(
+                league_slug=league.slug, season=season, week=week,
+                roster_ids=[t["roster_id"] for t in matchup["teams"]])
 
         notes_path = mdir / "commissioner_notes.md"
         if not notes_path.exists():
@@ -501,14 +535,16 @@ def build_weekly_packet(
                                                      planned["riffs"].get(slug),
                                                      planned["stale_for"])))
 
-        has_draft = prose_store.repository(base_dir=root.parent.parent.parent).exists(
-            prose_store.ProseKey.matchup(league.slug, season,
-                                         f"week-{week:02d}", slug))
+        repo = prose_store.repository(base_dir=root.parent.parent.parent)
+        draft_key = prose_store.ProseKey.matchup(league.slug, season,
+                                                 f"week-{week:02d}", slug)
+        has_draft = repo.exists(draft_key)
         package_rows.append({**_package_row(storage, league, s, state),
                              "written": has_draft})
-        status = matchup_status(state, has_draft)
+        stage = matchup_stage(state, repo.get(draft_key).text if has_draft else None)
         queue.append({
             "matchup_slug": slug,
+            "key": matchup.get("key"),
             "teams": [t["team_slug"] for t in matchup["teams"]],
             "recommended_prominence": s["recommended_prominence"],
             "prominence_override": (state or {}).get("prominence_override"),
@@ -517,7 +553,7 @@ def build_weekly_packet(
             "tags": s["tags"],
             "selected_angle_id": (state or {}).get("selected_angle_id"),
             "custom_angle": bool((state or {}).get("custom_angle")),
-            "status": status,
+            "stage": stage,
             "has_draft": has_draft,
         })
 

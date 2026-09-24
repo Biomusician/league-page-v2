@@ -26,10 +26,10 @@ Interest scores are editorial heuristics with visible components (open a matchup
   {% elif r.author_stakes %}<div class="meta">⚑ your own matchup, FEATURE-eligible: {{ r.author_stakes }}</div>
   {% endif %}
   <div class="meta">
-    status: <b>{{ r.status }}</b>
+    {{ r.stage | replace("_", " ") }}
     {% if r.state and r.state.selected_angle_id %} · angle: <code>{{ r.state.selected_angle_id }}</code>{% endif %}
     {% if r.state and r.state.custom_angle %} · custom angle set{% endif %}
-    {% if r.status == "ready_to_draft" %} · <b>Ready for Claude Code</b>{% endif %}
+    {% if r.stage == "ready_to_draft" %} · <b>Ready for Claude Code</b>{% endif %}
   </div>
 </div>
 {% endfor %}

@@ -38,7 +38,7 @@ from leaguepage.editorial import load_coalitions
 from leaguepage.matchup_analysis import (COMPLETE, IN_PROGRESS, all_play, analyze_week,
                                          derived_records, season_efficiency,
                                          week_states, weekly_scores)
-from leaguepage.matchup_packet import compute_week, matchup_status, week_dir
+from leaguepage.matchup_packet import compute_week, week_dir
 from leaguepage.publish import BLOCKED_MARKERS, strip_editorial_comments
 from leaguepage.force_flow_history import (PERSISTENT_TAB_MODULES, move_unit,
                                            moves_that_mattered)

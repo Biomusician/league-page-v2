@@ -371,8 +371,9 @@ def matchup_children(
 
     Ordered the way the section publishes: FEATURE first, CAPSULE last.
     """
+    from leaguepage import provenance
     from leaguepage.matchup_interest import PROMINENCE_LEVELS
-    from leaguepage.matchup_packet import compute_week, matchup_status
+    from leaguepage.matchup_packet import compute_week, matchup_stage
 
     computed = compute_week(storage, league, week)
     if not computed:
@@ -383,21 +384,29 @@ def matchup_children(
     for sm in computed["scored"]:
         m = sm["matchup"]
         slug = m["matchup_slug"]
-        draft = idir / "matchups" / slug / "draft.md"
+        draft = _prose_of(idir, f"matchup:{slug}")
         prominence = ((sm["state"] or {}).get("prominence_override")
                       or sm["recommended_prominence"])
-        status = matchup_status(sm["state"], draft.exists())
+        stage = matchup_stage(sm["state"], draft)
+        # "Approved" for a preview means exactly one thing: the one CTP
+        # approval was given over this text. `covered_sha` is what CTP
+        # approval recorded for it; a preview edited since is not covered,
+        # and a preview never covered is not approved however the Lab's
+        # old status word read.
+        covered = (sm["state"] or {}).get("covered_sha")
         out.append({
             "slug": slug,
+            "key": m.get("key"),
+            "roster_ids": [t["roster_id"] for t in m["teams"]],
             "section": f"matchup:{slug}",
             "anchor": f"sec-matchup-{slug}",
             "title": " vs ".join(
                 (names.get(t["roster_id"]) or {}).get("name") or f"Roster {t['roster_id']}"
                 for t in m["teams"]),
-            "status": status,
-            "approved": status in ("approved", "locked"),
+            "stage": stage,
+            "approved": bool(draft and covered and covered == provenance.text_sha(draft)),
             "prominence": prominence,
-            "written": draft.exists(),
+            "written": bool(draft and draft.strip()),
         })
     out.sort(key=lambda c: (PROMINENCE_LEVELS.index(c["prominence"])
                             if c["prominence"] in PROMINENCE_LEVELS
@@ -943,7 +952,7 @@ def _module_content_md(storage: Storage, league: League, season: str, issue_key:
         return _prose_of(idir, "lowdown")
     if kind == "ctp":
         from leaguepage.matchup_interest import PROMINENCE_LEVELS
-        from leaguepage.matchup_packet import compute_week, matchup_status
+        from leaguepage.matchup_packet import compute_week
 
         week = int(issue_key.removeprefix("week-")) if issue_key.startswith("week-") else None
         if week is None:

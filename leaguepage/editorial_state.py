@@ -66,10 +66,11 @@ class EditorialState(Protocol):
                    module_key: str, **fields) -> None: ...
 
     def matchup(self, league: str, season: str, week: int,
-                slug: str) -> dict | None: ...
+                roster_ids) -> dict | None: ...
 
     def set_matchup(self, league: str, season: str, week: int,
-                    slug: str, **fields) -> None: ...
+                    roster_ids, *, slug: str | None = None,
+                    **fields) -> None: ...
 
     def log_usage(self, league: str, season: str, week: int | None, kind: str,
                   value: str, *, matchup_slug: str | None = None,
@@ -192,8 +193,7 @@ AWARD_DECISIONS = ("awarded", "rejected", "manual")
 MODULE_FIELDS = ("position", "included", "custom_title", "approved",
                  "approved_sha")
 MATCHUP_FIELDS = ("selected_angle_id", "custom_angle", "angle_note",
-                  "prominence_override", "status", "revision_requests",
-                  "covered_sha")
+                  "prominence_override", "revision_requests", "covered_sha")
 PROVENANCE_FIELDS = ("generator", "method", "generated_sha", "origin",
                      "assistance", "baseline_text", "event")
 
@@ -279,14 +279,14 @@ class SqliteEditorialState:
                                  **fields)
 
     def matchup(self, league: str, season: str, week: int,
-                slug: str) -> dict | None:
+                roster_ids) -> dict | None:
         return self._s.get_matchup_state(league_slug=league, season=season,
-                                         week=week, matchup_slug=slug)
+                                         week=week, roster_ids=roster_ids)
 
     def set_matchup(self, league: str, season: str, week: int,
-                    slug: str, **fields) -> None:
+                    roster_ids, *, slug: str | None = None, **fields) -> None:
         self._s.set_matchup_state(league_slug=league, season=season, week=week,
-                                  matchup_slug=slug, **fields)
+                                  roster_ids=roster_ids, slug=slug, **fields)
 
     def log_usage(self, league: str, season: str, week: int | None, kind: str,
                   value: str, *, matchup_slug: str | None = None,
@@ -558,31 +558,42 @@ class PostgresEditorialState:
             (league, season, issue, module_key, *[fields[f] for f in names]))
 
     def matchup(self, league: str, season: str, week: int,
-                slug: str) -> dict | None:
+                roster_ids) -> dict | None:
+        lo, hi = sorted(int(r) for r in roster_ids)
         return self._one(
             "select * from matchup_state where league_slug=%s and season=%s "
-            "and week=%s and matchup_slug=%s", (league, season, week, slug))
+            "and week=%s and roster_lo=%s and roster_hi=%s",
+            (league, season, week, lo, hi))
 
     def set_matchup(self, league: str, season: str, week: int,
-                    slug: str, **fields) -> None:
+                    roster_ids, *, slug: str | None = None, **fields) -> None:
         bad = set(fields) - set(MATCHUP_FIELDS)
         if bad:
             raise ValueError(f"Unknown matchup_state fields: {bad}")
         if "revision_requests" in fields and not isinstance(
                 fields["revision_requests"], (str, type(None))):
             fields["revision_requests"] = json.dumps(fields["revision_requests"])
+        lo, hi = sorted(int(r) for r in roster_ids)
+        if lo == hi:
+            raise ValueError(f"a matchup is two different rosters, not {roster_ids!r}")
+        if slug is None and self.matchup(league, season, week, roster_ids) is None:
+            raise ValueError(
+                f"no matchup_state row for {league} {season} week {week} "
+                f"rosters {lo}-{hi}; a new row needs its slug")
         names = list(fields)
         cols = ", ".join(names)
         marks = ", ".join(["%s"] * len(names))
         sets = ", ".join(f"{f}=excluded.{f}" for f in names)
+        # `slug` is written on insert only: the conflict branch leaves it
+        # alone, which is what "minted once" means on this backend.
         self._cur.execute(
             f"insert into matchup_state (league_slug, season, week, "
-            f"matchup_slug, updated_at{', ' + cols if cols else ''}) "
-            f"values (%s,%s,%s,%s, now(){', ' + marks if marks else ''}) "
-            f"on conflict (league_slug, season, week, matchup_slug) "
+            f"roster_lo, roster_hi, slug, updated_at{', ' + cols if cols else ''}) "
+            f"values (%s,%s,%s,%s,%s,%s, now(){', ' + marks if marks else ''}) "
+            f"on conflict (league_slug, season, week, roster_lo, roster_hi) "
             f"do update set updated_at = now()"
             f"{', ' + sets if sets else ''}",
-            (league, season, week, slug, *[fields[f] for f in names]))
+            (league, season, week, lo, hi, slug or "", *[fields[f] for f in names]))
 
     def log_usage(self, league: str, season: str, week: int | None, kind: str,
                   value: str, *, matchup_slug: str | None = None,

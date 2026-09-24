@@ -21,8 +21,43 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Iterator
 
-from leaguepage import jobs
+from leaguepage import jobs, matchup_identity
 from leaguepage.config import DB_PATH
+
+# One game's Commissioner intent, keyed on the two rosters that played it.
+#
+# It was keyed on `matchup_slug`, a display string built from the Sleeper
+# team name, and a manager renaming his team on Sleeper moved the key out
+# from under the row: The Surfeit's week 1 held seven rows for five games,
+# two of them stranded with the angle he chose and no draft, and a third --
+# `roster-2-vs-roster-5`, 50 revisions deep and published -- lost to a rename
+# that made today's slug `roster-2-vs-reserve-stuff`, which had no row, no
+# directory and no draft. The two roster ids do not move.
+#
+# The row now OWNS the slug: it is the name of the research directory and
+# of the `matchup:<slug>` prose key, minted the first time the game is
+# written about and never recomputed. `status` is gone. Publication never
+# advanced it, the public board stopped reading it, two of its eight values
+# were never written, and what the Desk needs to know -- is there a draft,
+# has the Commissioner chosen an angle, does CTP's approval cover this text
+# -- is all derivable from the draft and `covered_sha`.
+MATCHUP_STATE_DDL = """CREATE TABLE IF NOT EXISTS matchup_state (
+    league_slug TEXT NOT NULL,
+    season TEXT NOT NULL,
+    week INTEGER NOT NULL,
+    roster_lo INTEGER NOT NULL,
+    roster_hi INTEGER NOT NULL,
+    slug TEXT NOT NULL,             -- research directory + prose key; minted once
+    selected_angle_id TEXT,
+    custom_angle TEXT,              -- commissioner-written premise, overrides selection
+    angle_note TEXT,
+    prominence_override TEXT,       -- FEATURE | MAJOR | STANDARD | CAPSULE
+    revision_requests TEXT,         -- JSON list of structured requests for next pass
+    covered_sha TEXT,               -- what this preview said when CTP was approved
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (league_slug, season, week, roster_lo, roster_hi),
+    CHECK (roster_lo < roster_hi)
+);"""
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (
@@ -250,22 +285,7 @@ CREATE TABLE IF NOT EXISTS issue_modules (
     PRIMARY KEY (league_slug, season, issue_key, module_key)
 );
 
-CREATE TABLE IF NOT EXISTS matchup_state (
-    league_slug TEXT NOT NULL,
-    season TEXT NOT NULL,
-    week INTEGER NOT NULL,
-    matchup_slug TEXT NOT NULL,
-    selected_angle_id TEXT,
-    custom_angle TEXT,              -- commissioner-written premise, overrides selection
-    angle_note TEXT,
-    prominence_override TEXT,       -- FEATURE | MAJOR | STANDARD | CAPSULE
-    status TEXT NOT NULL DEFAULT 'packet_ready',
-        -- packet_ready | angle_needed | ready_to_draft | drafted | edited
-        -- | approved | locked | rejected
-    revision_requests TEXT,         -- JSON list of structured requests for next pass
-    updated_at TEXT NOT NULL,
-    PRIMARY KEY (league_slug, season, week, matchup_slug)
-);
+{MATCHUP_STATE_DDL}
 
 CREATE TABLE IF NOT EXISTS prose_revisions (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -343,7 +363,7 @@ CREATE TABLE IF NOT EXISTS sync_snapshots (
 );
 CREATE INDEX IF NOT EXISTS idx_sync_snapshots_league
     ON sync_snapshots(league_slug, season, snapshot_id DESC);
-"""
+""".replace('{MATCHUP_STATE_DDL}', MATCHUP_STATE_DDL)
 
 # The job control plane's own tables. Defined beside the model that owns
 # them rather than inlined here, so the repository can guarantee them when
@@ -382,6 +402,22 @@ class Storage:
         """Add columns introduced after a table already existed on disk.
         CREATE TABLE IF NOT EXISTS won't alter existing tables, so new columns
         are added here; safe to run every startup."""
+        # The one shape change rather than a column add. A slug-keyed
+        # matchup_state is renamed to matchup_state_legacy and the pair-keyed
+        # table created empty; scripts/rekey_matchup_state.py carries the
+        # rows across, because mapping a slug to a roster pair needs the
+        # week's Sleeper rows and a dry run a person can read. The legacy
+        # table stays until he drops it.
+        cols = {r["name"] for r in self._conn.execute("PRAGMA table_info(matchup_state)")}
+        if cols and "roster_lo" not in cols:
+            legacy = {r["name"] for r in
+                      self._conn.execute("PRAGMA table_info(matchup_state_legacy)")}
+            if legacy:
+                raise RuntimeError(
+                    "matchup_state is slug-keyed and matchup_state_legacy already "
+                    "exists; run scripts/rekey_matchup_state.py before opening")
+            self._conn.execute("ALTER TABLE matchup_state RENAME TO matchup_state_legacy")
+            self._conn.executescript(MATCHUP_STATE_DDL)
         added = {
             "archive_issues": ["doc_created TEXT", "doc_modified TEXT",
                                "dating_confidence TEXT", "dating_note TEXT"],
@@ -1371,58 +1407,80 @@ class Storage:
             (league_slug, season, kind, value),
         ).fetchone()["c"]
 
-    # -- matchup workflow state ----------------------------------------
+    # -- matchup intent, keyed on the roster pair ------------------------
 
-    MATCHUP_STATUSES = ("packet_ready", "angle_needed", "ready_to_draft", "drafted",
-                        "edited", "approved", "locked", "rejected")
+    MATCHUP_FIELDS = ("selected_angle_id", "custom_angle", "angle_note",
+                      "prominence_override", "revision_requests", "covered_sha")
+
+    @staticmethod
+    def _pair(roster_ids) -> tuple[int, int]:
+        lo, hi = sorted(int(r) for r in roster_ids)
+        if lo == hi:
+            raise ValueError(f"a matchup is two different rosters, not {roster_ids!r}")
+        return lo, hi
 
     def set_matchup_state(
-        self, *, league_slug: str, season: str, week: int, matchup_slug: str, **fields,
+        self, *, league_slug: str, season: str, week: int, roster_ids,
+        slug: str | None = None, **fields,
     ) -> None:
-        """Partial update; only provided fields change. Creates the row if new."""
-        allowed = {"selected_angle_id", "custom_angle", "angle_note",
-                   "prominence_override", "status", "revision_requests",
-                   "covered_sha"}
-        bad = set(fields) - allowed
+        """Partial update; only provided fields change.
+
+        Creates the row if new, which needs `slug` -- the name the game's
+        research directory and prose key were minted under. An existing
+        row keeps its slug whatever is passed: that is the whole point.
+        """
+        bad = set(fields) - set(self.MATCHUP_FIELDS)
         if bad:
             raise ValueError(f"Unknown matchup_state fields: {bad}")
-        if "status" in fields and fields["status"] not in self.MATCHUP_STATUSES:
-            raise ValueError(f"Invalid matchup status {fields['status']!r}")
         if "revision_requests" in fields and not isinstance(fields["revision_requests"], (str, type(None))):
             fields["revision_requests"] = json.dumps(fields["revision_requests"])
+        lo, hi = self._pair(roster_ids)
         now = utcnow_iso()
         with self._cursor() as cur:
             row = cur.execute(
-                "SELECT 1 FROM matchup_state WHERE league_slug=? AND season=? AND week=? AND matchup_slug=?",
-                (league_slug, season, week, matchup_slug),
+                "SELECT 1 FROM matchup_state WHERE league_slug=? AND season=? "
+                "AND week=? AND roster_lo=? AND roster_hi=?",
+                (league_slug, season, week, lo, hi),
             ).fetchone()
             if row:
+                if not fields:
+                    return
                 sets = ", ".join(f"{k}=?" for k in fields)
                 cur.execute(
                     f"UPDATE matchup_state SET {sets}, updated_at=? "
-                    "WHERE league_slug=? AND season=? AND week=? AND matchup_slug=?",
-                    (*fields.values(), now, league_slug, season, week, matchup_slug),
+                    "WHERE league_slug=? AND season=? AND week=? AND roster_lo=? AND roster_hi=?",
+                    (*fields.values(), now, league_slug, season, week, lo, hi),
                 )
             else:
-                cols = ["league_slug", "season", "week", "matchup_slug", *fields, "updated_at"]
+                if not slug:
+                    raise ValueError(
+                        f"no matchup_state row for {league_slug} {season} week {week} "
+                        f"rosters {lo}-{hi}; a new row needs its slug")
+                cols = ["league_slug", "season", "week", "roster_lo", "roster_hi",
+                        "slug", *fields, "updated_at"]
                 cur.execute(
                     f"INSERT INTO matchup_state ({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})",
-                    (league_slug, season, week, matchup_slug, *fields.values(), now),
+                    (league_slug, season, week, lo, hi, slug, *fields.values(), now),
                 )
 
-    def get_matchup_state(self, league_slug: str, season: str, week: int, matchup_slug: str) -> dict | None:
+    def get_matchup_state(self, *, league_slug: str, season: str, week: int,
+                          roster_ids) -> dict | None:
+        lo, hi = self._pair(roster_ids)
         row = self._conn.execute(
-            "SELECT * FROM matchup_state WHERE league_slug=? AND season=? AND week=? AND matchup_slug=?",
-            (league_slug, season, week, matchup_slug),
+            "SELECT * FROM matchup_state WHERE league_slug=? AND season=? "
+            "AND week=? AND roster_lo=? AND roster_hi=?",
+            (league_slug, season, week, lo, hi),
         ).fetchone()
         return dict(row) if row else None
 
     def list_matchup_states(self, league_slug: str, season: str, week: int) -> dict[str, dict]:
+        """Rows for one week keyed by `matchup_identity.matchup_key`."""
         rows = self._conn.execute(
             "SELECT * FROM matchup_state WHERE league_slug=? AND season=? AND week=?",
             (league_slug, season, week),
         ).fetchall()
-        return {r["matchup_slug"]: dict(r) for r in rows}
+        return {matchup_identity.matchup_key(int(r["week"]), (r["roster_lo"], r["roster_hi"])): dict(r)
+                for r in rows}
 
     # -- issue editor: revisions, prose state, rewrite requests ---------
 

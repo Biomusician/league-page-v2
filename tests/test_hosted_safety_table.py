@@ -36,7 +36,7 @@ def rows():
 
 
 def test_every_route_the_audit_finds_is_in_the_table(rows):
-    assert len(rows) >= 45, f"only {len(rows)} routes; the audit lost some"
+    assert len(rows) >= 44, f"only {len(rows)} routes; the audit lost some"
     assert len({r["route"] for r in rows}) == len(rows), "duplicate route"
 
 

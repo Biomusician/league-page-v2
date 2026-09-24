@@ -270,7 +270,7 @@ def _first_matchup(client, db) -> str:
     with Storage(db) as s:
         states = s.list_matchup_states("surfeit", SEASON, 1)
     if states:
-        return sorted(states)[0]
+        return sorted(r["slug"] for r in states.values())[0]
     html = client.get(f"{BASE}/room").text
     import re
     m = re.search(r'data-section="matchup:([a-z0-9-]+)"', html)

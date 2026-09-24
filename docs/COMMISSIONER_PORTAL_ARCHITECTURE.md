@@ -555,7 +555,6 @@ Once the two halves of a click live in two databases, nothing does.
 | `matchup_draft_save`<br><sub>/commissioner/{lg}/{yr}/week/{week}/matchups/{slug}/draft</sub> | `sections`, `prose_revisions` | `matchup_state`, `meta` | none | NO |
 | `matchup_prominence`<br><sub>/commissioner/{lg}/{yr}/week/{week}/matchups/{slug}/prominence</sub> | — | `matchup_state` | none | NO |
 | `matchup_revision`<br><sub>/commissioner/{lg}/{yr}/week/{week}/matchups/{slug}/revision</sub> | — | `matchup_state` | none | NO |
-| `matchup_status_change`<br><sub>/commissioner/{lg}/{yr}/week/{week}/matchups/{slug}/status</sub> | — | `matchup_state`, `meta` | none | NO |
 | `proposal_action`<br><sub>/commissioner/{lg}/{yr}/issue/{issue}/edit/proposal</sub> | `sections`, `prose_revisions` | `prose_provenance`, `section_prose_state`, `issue_modules`, `matchup_state`, `meta`, `issue_revision_requests` | none | NO |
 | `qa_action` °<br><sub>/commissioner/{lg}/{yr}/issue/{issue}/edit/qa-action</sub> | — | `meta`, `issue_modules` | none | NO |
 | `rankings_save`<br><sub>/commissioner/{lg}/{yr}/rankings/{label}</sub> | — | `power_rankings` | none | NO |

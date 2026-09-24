@@ -579,16 +579,14 @@ def test_each_card_gets_its_own_games_preview(site_env):
 
 
 def test_desk_workflow_state_no_longer_decides_what_readers_see(site_env):
-    """matchup_state is Desk state: publishing never advances it, and its
-    key churns when a team is named. Moving every row to a status that used
-    to mean "not ready", and churning the slug, must not take his published
-    writing off the page."""
+    """matchup_state is Desk intent: publishing never touched it, and the
+    public board reads the published issue. Renaming every row's research
+    directory must not take his published writing off the page."""
     db, tmp = site_env
     _publish_with_previews(db, tmp, TEST_SURFEIT, "week-01", PREVIEW)
     with Storage(db) as s:
         s._conn.execute(
-            "UPDATE matchup_state SET status='packet_ready', "
-            "matchup_slug=matchup_slug||'-churned' "
+            "UPDATE matchup_state SET slug=slug||'-churned' "
             "WHERE league_slug=? AND season=? AND week=?",
             (TEST_SURFEIT.slug, SEASON, 1))
         s._conn.commit()
@@ -596,6 +594,37 @@ def test_desk_workflow_state_no_longer_decides_what_readers_see(site_env):
     home = (tmp / "dist" / "surfeit" / "index.html").read_text(encoding="utf-8")
     assert all("Read the preview" in c for c in _cards(home))
     assert "owns the doghouse" in home
+
+
+def test_a_rename_on_sleeper_does_not_move_a_game_out_from_under_its_draft(site_env):
+    """The defect the pair key exists for. A manager renaming his team on
+    Sleeper used to change the slug `analyze_week` computed, so the Desk
+    looked for the draft under a directory that did not exist: The
+    Surfeit's `roster-2-vs-roster-5`, fifty revisions deep and published,
+    became `roster-2-vs-reserve-stuff` with no row, no directory and no
+    draft. The row owns the name now."""
+    from leaguepage.matchup_packet import compute_week
+
+    db, tmp = site_env
+    with Storage(db) as s:
+        computed = compute_week(s, TEST_SURFEIT, 1)
+        sm = computed["scored"][0]
+        before = sm["matchup"]["matchup_slug"]
+        rids = [t["roster_id"] for t in sm["matchup"]["teams"]]
+        s.set_matchup_state(league_slug=TEST_SURFEIT.slug, season=SEASON, week=1,
+                            roster_ids=rids, slug=before)
+        # the manager renames on Sleeper
+        users = s.get_league_users(TEST_SURFEIT.league_id)
+        owner = next(r["owner_id"] for r in s.get_rosters(TEST_SURFEIT.league_id)
+                     if r["roster_id"] == rids[0])
+        for u in users:
+            if u["user_id"] == owner:
+                u.setdefault("metadata", {})["team_name"] = "Completely New Name"
+        s.save_league_users(TEST_SURFEIT.league_id, users)
+        after = next(x for x in compute_week(s, TEST_SURFEIT, 1)["scored"]
+                     if x["matchup"].get("key") == sm["matchup"]["key"])
+    assert after["matchup"]["matchup_slug"] == before, (
+        "the row names the game; today's Sleeper name does not")
 
 
 def test_publication_freezes_which_game_each_heading_is_about(site_env):

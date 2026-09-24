@@ -13,7 +13,7 @@
 
 <h2>{{ a.display_name or a.team_name or a.team_slug }} vs {{ b.display_name or b.team_name or b.team_slug }}
   <span class="score">{{ (sm.state.prominence_override if sm.state else none) or sm.recommended_prominence }}</span>
-  <span class="meta">status: {{ status }}{% if status == "ready_to_draft" %} · <b>Ready for Claude Code</b>{% endif %}</span>
+  <span class="meta">{{ stage | replace("_", " ") }}{% if stage == ready_to_draft %} · <b>Ready for Claude Code</b>{% endif %}</span>
 </h2>
 
 <h2 id="facts">FACTS</h2>
@@ -98,33 +98,22 @@
 </div>
 
 <h2 id="draft">DRAFT</h2>
-{% if marker_present %}<div class="warn">Draft still carries the ROUGH DRAFT marker. The publish page will list this preview as possibly unreviewed until it is gone. Marking it done or locking it waits for that too.</div>{% endif %}
+{% if marker_present %}<div class="warn">Draft still carries the ROUGH DRAFT marker. The publish page will list this preview as possibly unreviewed until it is gone.</div>{% endif %}
 <div class="card">
   <form method="post" action="/commissioner/{{ league.slug }}/{{ season }}/week/{{ week }}/matchups/{{ slug }}/draft">
     <textarea name="draft_text" rows="18" cols="100" style="width:100%">{{ draft_text }}</textarea>
-    <div><button class="primary">Save edit</button> <span class="meta">saving sets status to “edited”</span></div>
+    <div><button class="primary">Save edit</button></div>
   </form>
-  {#  This button is not an approval, and nothing about publishing reads
-      it. Six matchups once sat "approved" here while CTP was still in the
-      blocker list, which is a queue state dressed as a publication state.
-
-      It is not decoration either, and that is why it stays. Marking a
-      preview done is the ONLY thing that parses the draft's
-      `<!-- usage: -->` comment into the repetition log, so the angle,
-      frame, callback and joke family this preview spent are recorded.
-      Take the button away and Story Memory keeps answering "this bit is
-      fresh" forever, because the corpus that would contradict it stops
-      being written. #}
-  <p class="meta">Marking a preview done records the angle, frame and bits it
-    used, so Story Memory can tell you later when one is getting stale. It is
-    not a publication step: nothing about publishing waits on it.</p>
-  <form class="inline" method="post" action="/commissioner/{{ league.slug }}/{{ season }}/week/{{ week }}/matchups/{{ slug }}/status">
-    <button name="action" value="approve" class="primary">Mark preview done</button>
-    <button name="action" value="unapprove">Reopen</button>
-    <button name="action" value="lock">Lock</button>
-    <button name="action" value="reject">Reject draft</button>
-    <button name="action" value="requeue">Return to authoring queue</button>
-  </form>
+  {#  There was a "Mark preview done" button here. It was not an approval
+      -- six matchups once sat "approved" here while CTP was still in the
+      blocker list -- but it was kept because it was the only thing that
+      parsed the draft's `<!-- usage: -->` comment into the repetition
+      log. That write now happens where the approval actually happens,
+      on CTP's sign-off in the Issue Room, for every preview it covers. #}
+  <p class="meta">A preview publishes when Common Tactical Picture is approved in the
+    Issue Room; that one approval covers every preview and records the angle,
+    frame and bits each one used, so Story Memory can say later when one is
+    getting stale. Nothing here is a publication step.</p>
   <form class="inline" method="post" action="/commissioner/{{ league.slug }}/{{ season }}/week/{{ week }}/matchups/{{ slug }}/revision">
     <select name="request_type">
       <option>new opening</option><option>new closing</option><option>shorter</option>

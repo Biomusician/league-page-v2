@@ -28,7 +28,8 @@ from leaguepage.issue_builder import (
     ranking_board, ranking_entries, build_section_authoring, issue_dir,
     module_states, write_authoring_index,
 )
-from leaguepage.matchup_packet import ROUGH_DRAFT_MARKER, compute_week, matchup_status, week_dir
+from leaguepage.matchup_packet import (ROUGH_DRAFT_MARKER, READY_TO_DRAFT,
+                                       compute_week, matchup_stage, week_dir)
 from leaguepage.storage import Storage
 from leaguepage.team_names import resolve_public_names
 from leaguepage.weekly_awards import weekly_award_nominations
@@ -765,6 +766,15 @@ def create_app(db_path: Path | str = DB_PATH) -> FastAPI:
             repo = prose_store.repository(st.db_path)
         return repo.get(_draft_key(league, season, week, slug)).text
 
+    def _pair_of(computed, slug: str) -> list[int] | None:
+        """The two rosters behind a Lab URL, or None if the slug names no
+        game this week. The URL keeps the slug -- it is what the queue links
+        and what a bookmark holds -- and every write goes to the store under
+        the roster pair, which is the identity that does not move."""
+        sm = next((x for x in (computed or {}).get("scored", [])
+                   if x["matchup"]["matchup_slug"] == slug), None)
+        return [t["roster_id"] for t in sm["matchup"]["teams"]] if sm else None
+
     @app.get("/commissioner/{league_slug}/{season}/week/{week}/matchups")
     def matchup_queue(request: Request, league_slug: str, season: str, week: int):
         league, computed = _week_board(league_slug, week)
@@ -775,8 +785,7 @@ def create_app(db_path: Path | str = DB_PATH) -> FastAPI:
                 rows.append({
                     **sm,
                     "slug": slug,
-                    "status": matchup_status(
-                        sm["state"], bool(_draft(league, season, week, slug))),
+                    "stage": matchup_stage(sm["state"], _draft(league, season, week, slug)),
                     "effective_prominence": (sm["state"] or {}).get("prominence_override")
                                             or sm["recommended_prominence"],
                 })
@@ -796,7 +805,8 @@ def create_app(db_path: Path | str = DB_PATH) -> FastAPI:
         return templates.TemplateResponse(request, "desk/matchup_detail.html", {
             "league": league, "season": season, "week": week, "slug": slug,
             "sm": sm,
-            "status": matchup_status((sm or {}).get("state"), bool(draft_text)) if sm else None,
+            "stage": matchup_stage((sm or {}).get("state"), draft_text) if sm else None,
+            "ready_to_draft": READY_TO_DRAFT,
             "draft_text": draft_text,
             "marker_present": ROUGH_DRAFT_MARKER in draft_text,
             "angle_decisions": angle_decisions,
@@ -814,15 +824,19 @@ def create_app(db_path: Path | str = DB_PATH) -> FastAPI:
         custom_angle: str = Form(""), note: str = Form(""),
     ):
         workflow = f"week-{week:02d}"
+        _league, computed = _week_board(league_slug, week)
+        pair = _pair_of(computed, slug)
+        if pair is None:
+            return _back(league_slug, season, week, slug)
         with _editorial().action(actor=auth.actor_of(request)) as act:
             if action == "select" and angle_id:
                 # Two writes, one intent. Selecting an angle and recording
                 # that the candidate was included are the same click, and
                 # a preview sitting at ready-to-draft with no decision
                 # behind it is how a story gets written twice.
-                act.state.set_matchup(league_slug, season, week, slug,
+                act.state.set_matchup(league_slug, season, week, pair, slug=slug,
                                       selected_angle_id=angle_id,
-                                      custom_angle=None, status="ready_to_draft")
+                                      custom_angle=None)
                 act.state.set_story_decision(
                     league=league_slug, season=season, workflow=workflow,
                     candidate_id=angle_id, decision="include",
@@ -834,12 +848,11 @@ def create_app(db_path: Path | str = DB_PATH) -> FastAPI:
                     decision="save" if action == "save" else "ignore",
                     note=note.strip() or None)
             elif action == "custom" and custom_angle.strip():
-                act.state.set_matchup(league_slug, season, week, slug,
+                act.state.set_matchup(league_slug, season, week, pair, slug=slug,
                                       custom_angle=custom_angle.strip(),
-                                      selected_angle_id=None,
-                                      status="ready_to_draft")
+                                      selected_angle_id=None)
             elif action == "note":
-                act.state.set_matchup(league_slug, season, week, slug,
+                act.state.set_matchup(league_slug, season, week, pair, slug=slug,
                                       angle_note=note.strip() or None)
             elif action == "stale" and angle_id:
                 act.state.set_story_decision(
@@ -854,8 +867,12 @@ def create_app(db_path: Path | str = DB_PATH) -> FastAPI:
         prominence: str = Form(...),
     ):
         override = prominence if prominence in ("FEATURE", "MAJOR", "STANDARD", "CAPSULE") else None
+        _league, computed = _week_board(league_slug, week)
+        pair = _pair_of(computed, slug)
+        if pair is None:
+            return _back(league_slug, season, week, slug)
         with _editorial().action(actor=auth.actor_of(request)) as act:
-            act.state.set_matchup(league_slug, season, week, slug,
+            act.state.set_matchup(league_slug, season, week, pair, slug=slug,
                                   prominence_override=override)
         return _back(league_slug, season, week, slug)
 
@@ -866,60 +883,22 @@ def create_app(db_path: Path | str = DB_PATH) -> FastAPI:
     ):
         league = get_league(league_slug)
         key = _draft_key(league, season, week, slug)
+        _league, computed = _week_board(league_slug, week)
+        pair = _pair_of(computed, slug)
         with _editorial().action(actor=auth.actor_of(request)) as act:
             # This form has no version field and one Commissioner at a
             # keyboard, so it writes against what is stored right now. The
             # Issue Room is the surface that carries a version through.
             #
-            # `state=None`: this screen has never set a prose state, and
-            # the stage below is what it tracks instead. The draft and the
-            # stage now move together or not at all.
+            # `state=None`: this screen has never set a prose state. The
+            # stage a preview is at is read off the draft itself now, so
+            # there is no second write to keep in step with this one; what
+            # is pinned is the name the draft was written under.
             act.save_section(key, draft_text.replace("\r\n", "\n"),
                              expected_version=act.prose.get(key).version,
                              source="matchup-screen-save", state=None)
-            act.state.set_matchup(league_slug, season, week, slug, status="edited")
-        return _back(league_slug, season, week, slug, "#draft")
-
-    @app.post("/commissioner/{league_slug}/{season}/week/{week}/matchups/{slug}/status")
-    def matchup_status_change(
-        request: Request, league_slug: str, season: str, week: int, slug: str,
-        action: str = Form(...),
-    ):
-        league = get_league(league_slug)
-        text = _draft(league, season, week, slug)
-        transitions = {"approve": "approved", "unapprove": "edited", "lock": "locked",
-                       "reject": "rejected", "requeue": "ready_to_draft"}
-        status = transitions.get(action)
-        if status in ("approved", "locked") and (not text or ROUGH_DRAFT_MARKER in text):
-            # refuse to bless an empty or still-rough draft
-            return _back(league_slug, season, week, slug, "#draft")
-        if status:
-            with _editorial().action(actor=auth.actor_of(request)) as act:
-                act.state.set_matchup(league_slug, season, week, slug,
-                                      status=status)
-                if status == "approved":
-                    # feed the repetition log from the draft's usage comment
-                    import re as _re
-
-                    m = _re.search(r"<!--\s*usage:\s*(.+?)\s*-->", text)
-                    if m:
-                        for part in m.group(1).split():
-                            if "=" not in part:
-                                continue
-                            key, _, value = part.partition("=")
-                            kind = {"angle": "angle", "frame": "frame",
-                                    "callback": "callback", "joke_family": "joke_family",
-                                    "bit": "bit"}.get(key)
-                            if kind and value and value.lower() != "none":
-                                # Same transaction as the stage it is
-                                # logged on: a repetition log that
-                                # remembers a bit from an approval that
-                                # did not happen would suppress a joke he
-                                # never told.
-                                act.state.log_usage(
-                                    league_slug, season, week, kind, value,
-                                    matchup_slug=slug,
-                                    note="logged on approval")
+            if pair is not None:
+                act.state.set_matchup(league_slug, season, week, pair, slug=slug)
         return _back(league_slug, season, week, slug, "#draft")
 
     # ------------------------------------------------------------------
@@ -1420,19 +1399,22 @@ def create_app(db_path: Path | str = DB_PATH) -> FastAPI:
         request: Request, league_slug: str, season: str, week: int, slug: str,
         request_type: str = Form(...), detail: str = Form(""),
     ):
+        _league, computed = _week_board(league_slug, week)
+        pair = _pair_of(computed, slug)
+        if pair is None:
+            return _back(league_slug, season, week, slug, "#draft")
         with _editorial().action(actor=auth.actor_of(request)) as act:
             # Read-modify-write on a list, so the read has to be inside
             # the same transaction as the write. Two requests filed at
             # once used to be able to lose one.
-            state = act.state.matchup(league_slug, season, week, slug) or {}
+            state = act.state.matchup(league_slug, season, week, pair) or {}
             existing = state.get("revision_requests")
             reqs = (json.loads(existing) if isinstance(existing, str)
                     else list(existing or []))
             entry = request_type + (f": {detail.strip()}" if detail.strip() else "")
             reqs.append(entry)
-            act.state.set_matchup(league_slug, season, week, slug,
-                                  revision_requests=reqs,
-                                  status="ready_to_draft")
+            act.state.set_matchup(league_slug, season, week, pair, slug=slug,
+                                  revision_requests=reqs)
         return _back(league_slug, season, week, slug, "#draft")
 
     from leaguepage.desk_editor import register_editor

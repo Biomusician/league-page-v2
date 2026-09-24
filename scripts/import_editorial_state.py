@@ -63,7 +63,7 @@ IDENTITY: dict[str, tuple[str, ...]] = {
     "issues": ("league_slug", "season", "issue_key"),
     "issue_modules": ("league_slug", "season", "issue_key", "module_key"),
     "prose_provenance": ("league_slug", "season", "issue_key", "section"),
-    "matchup_state": ("league_slug", "season", "week", "matchup_slug"),
+    "matchup_state": ("league_slug", "season", "week", "roster_lo", "roster_hi"),
     "prose_revisions": ("id",),
     "issue_revision_requests": ("id",),
     "takes": ("take_id",),

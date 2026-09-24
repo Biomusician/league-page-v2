@@ -135,8 +135,6 @@ def test_a_published_snapshot_carries_only_section_prose(env):
         "PRIVATE: he reached on Jordan James and I am going to say so.\n",
         encoding="utf-8")
     with Storage(db) as s:
-        s.set_matchup_state(league_slug="surfeit", season=SEASON, week=1,
-                            matchup_slug=slug, status="approved")
         try:
             publish.publish_assembled_issue(s, LG, SEASON, "week-01",
                                             published_dir=tmp / "published", week=1)

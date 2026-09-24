@@ -91,17 +91,10 @@ class EditorialAction:
             self.state.set_assistance(key, assistance)
         if state is not None:
             self.state.set_prose_state(key, state)
-        if stage_back_from is not None and key.kind == prose_store.MATCHUP:
-            row = self.state.matchup(key.league, key.season, stage_back_from,
-                                     key.name) or {}
-            if (row.get("status") or "") in ("approved", "locked"):
-                # A preview he has just rewritten is not at the approved
-                # stage. Bookkeeping, not a claim: what CTP publishes is
-                # governed by its signature, which retired itself when the
-                # text moved.
-                self.state.set_matchup(key.league, key.season,
-                                       stage_back_from, key.name,
-                                       status="edited")
+        # A rewritten preview used to be stepped back from an "approved"
+        # stage word here. The word is gone: what CTP publishes is governed
+        # by its signature, which retires itself when the text moves, and
+        # `covered_sha` says whether the approval covered this text.
 
     # -- intent --------------------------------------------------------
 
@@ -226,15 +219,17 @@ class EditorialAction:
         """
         self.state.set_module(league, season, issue, module_key,
                               approved=1, approved_sha=signature)
-        for (week, slug), sha in (covered or {}).items():
-            self.state.set_matchup(league, season, week, slug, covered_sha=sha)
+        for (week, roster_ids, slug), sha in (covered or {}).items():
+            self.state.set_matchup(league, season, week, roster_ids, slug=slug,
+                                   covered_sha=sha)
 
     def unapprove(self, league: str, season: str, issue: str, module_key: str,
                   *, covered_weeks: list[tuple[int, str]] | None = None) -> None:
         self.state.set_module(league, season, issue, module_key,
                               approved=0, approved_sha=None)
-        for week, slug in (covered_weeks or []):
-            self.state.set_matchup(league, season, week, slug, covered_sha=None)
+        for week, roster_ids, slug in (covered_weeks or []):
+            self.state.set_matchup(league, season, week, roster_ids, slug=slug,
+                                   covered_sha=None)
 
 
 class FilesystemEditorialStore:

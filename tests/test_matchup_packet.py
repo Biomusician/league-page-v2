@@ -25,6 +25,14 @@ def week_env(storage, tmp_path, monkeypatch):
     return storage, tmp_path
 
 
+def _pair_of(storage, slug: str, league=TEST_LEAGUE, week: int = 1) -> list[int]:
+    from leaguepage.matchup_packet import compute_week
+
+    sm = next(x for x in compute_week(storage, league, week)["scored"]
+              if x["matchup"]["matchup_slug"] == slug)
+    return [t["roster_id"] for t in sm["matchup"]["teams"]]
+
+
 def test_packet_layout_and_authoring_brief(week_env):
     storage, tmp = week_env
     root = build_weekly_packet(storage, TEST_LEAGUE, 1, base_dir=tmp)
@@ -72,10 +80,11 @@ def test_selected_angle_and_revisions_flow_into_authoring(week_env):
     storage, tmp = week_env
     root = build_weekly_packet(storage, TEST_LEAGUE, 1, base_dir=tmp)
     slug = sorted(p.name for p in (root / "matchups").iterdir())[0]
+    rids = _pair_of(storage, slug)
     storage.set_matchup_state(league_slug="testleague", season="2026", week=1,
-                              matchup_slug=slug, selected_angle_id=f"{slug}:competitive",
-                              revision_requests=["shorter", "new opening: colder"],
-                              status="ready_to_draft")
+                              roster_ids=rids, slug=slug,
+                              selected_angle_id=f"{slug}:competitive",
+                              revision_requests=["shorter", "new opening: colder"])
     build_weekly_packet(storage, TEST_LEAGUE, 1, base_dir=tmp)
     authoring = (root / "matchups" / slug / "generated" / "AUTHORING.md").read_text(encoding="utf-8")
     assert f"SELECTED" in authoring and f"{slug}:competitive" in authoring
@@ -101,14 +110,21 @@ def test_desk_matchup_decisions_persist(tmp_path):
     r = client.post(f"/commissioner/surfeit/2026/week/1/matchups/{slug}/angle",
                     data={"action": "note", "note": "watch the TE room", "angle_id": ""})
     with Storage(db) as s:
-        state = s.get_matchup_state("surfeit", "2026", 1, slug)
+        state = next(r for r in s.list_matchup_states("surfeit", "2026", 1).values()
+                     if r["slug"] == slug)
     assert state["selected_angle_id"] == f"{slug}:competitive"
     assert state["prominence_override"] == "CAPSULE"
     assert state["angle_note"] == "watch the TE room"
-    assert state["status"] == "ready_to_draft"
 
 
-def test_desk_draft_lifecycle_marker_blocks_approval(tmp_path, monkeypatch):
+def test_desk_draft_and_revision_requests_persist(tmp_path, monkeypatch):
+    """The Lab's draft form and its revision queue, keyed on the pair.
+
+    There used to be approve/lock/reject buttons here writing a stage word
+    nothing read; a preview is approved by approving Common Tactical
+    Picture. What the Lab still owns is the draft text, the name it was
+    written under, and the requests queued for the next Claude Code pass.
+    """
     import leaguepage.desk as desk_mod
 
     db = tmp_path / "desk.sqlite3"
@@ -121,51 +137,19 @@ def test_desk_draft_lifecycle_marker_blocks_approval(tmp_path, monkeypatch):
                         tmp_path / "editorial" / season / league.slug / f"week-{week:02d}")
     client = TestClient(create_app(db))
     slug = "team-1-vs-team-2"
-    rough = f"<!-- {ROUGH_DRAFT_MARKER} -->\nDraft text."
-    client.post(f"/commissioner/surfeit/2026/week/1/matchups/{slug}/draft",
-                data={"draft_text": rough})
-    client.post(f"/commissioner/surfeit/2026/week/1/matchups/{slug}/status",
-                data={"action": "approve"})
-    with Storage(db) as s:
-        state = s.get_matchup_state("surfeit", "2026", 1, slug)
-    assert state["status"] == "edited"  # approval refused while marker present
     client.post(f"/commissioner/surfeit/2026/week/1/matchups/{slug}/draft",
                 data={"draft_text": "Clean edited preview."})
-    client.post(f"/commissioner/surfeit/2026/week/1/matchups/{slug}/status",
-                data={"action": "approve"})
     with Storage(db) as s:
-        assert s.get_matchup_state("surfeit", "2026", 1, slug)["status"] == "approved"
-    # revision request requeues for the next Claude Code pass
+        row = next(r for r in s.list_matchup_states("surfeit", "2026", 1).values()
+                   if r["slug"] == slug)
+    assert (row["roster_lo"], row["roster_hi"]) == (1, 2)
+    # revision request queues for the next Claude Code pass
     client.post(f"/commissioner/surfeit/2026/week/1/matchups/{slug}/revision",
                 data={"request_type": "shorter", "detail": "cut 50 words"})
     with Storage(db) as s:
-        state = s.get_matchup_state("surfeit", "2026", 1, slug)
-    assert state["status"] == "ready_to_draft"
+        state = s.get_matchup_state(league_slug="surfeit", season="2026", week=1,
+                                    roster_ids=(1, 2))
     assert "shorter: cut 50 words" in state["revision_requests"]
+    assert state["slug"] == slug
 
 
-def test_approval_logs_usage_comment_into_repetition_log(tmp_path, monkeypatch):
-    import leaguepage.desk as desk_mod
-
-    db = tmp_path / "desk.sqlite3"
-    with Storage(db) as s:
-        populate_league(s, get_league("surfeit"), teams=10, rounds=3, picks="complete")
-        populate_matchups(s, get_league("surfeit"), week=1, teams=10)
-    monkeypatch.setattr(desk_mod, "week_dir",
-                        lambda league, season, week, base_dir=None:
-                        tmp_path / "editorial" / season / league.slug / f"week-{week:02d}")
-    client = TestClient(create_app(db))
-    slug = "team-1-vs-team-2"
-    draft = ("A clean preview.\n\n"
-             "<!-- usage: angle=team-1-vs-team-2:competitive frame=competitive "
-             "callback=none joke_family=rafale-vs-gripen -->\n")
-    client.post(f"/commissioner/surfeit/2026/week/1/matchups/{slug}/draft",
-                data={"draft_text": draft})
-    client.post(f"/commissioner/surfeit/2026/week/1/matchups/{slug}/status",
-                data={"action": "approve"})
-    with Storage(db) as s:
-        usage = s.recent_editorial_usage("surfeit", "2026")
-    kinds = {(u["kind"], u["value"]) for u in usage}
-    assert ("frame", "competitive") in kinds
-    assert ("joke_family", "rafale-vs-gripen") in kinds
-    assert not any(u["value"] == "none" for u in usage)
