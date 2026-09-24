@@ -145,12 +145,9 @@ a Claude Code session ask:
 > Draft all unapproved matchup previews for surfeit week 1 using my
 > writing-style skill. Follow each matchup's generated/AUTHORING.md.
 
-Edit each draft on the Desk (remove the ROUGH DRAFT marker), approve or send
-revision requests, then publish the week page:
-
-```
-.venv\Scripts\python.exe scripts\publish_week.py --league surfeit --week 1
-```
+Edit each draft on the Desk (remove the ROUGH DRAFT marker), then approve the
+Common Tactical Picture once, in the Issue Room; the week page publishes with
+the issue.
 
 ## Draft workflow (per league)
 
@@ -160,14 +157,9 @@ revision requests, then publish the week page:
 ```
 
 Review candidates/awards on the Desk, rebuild the packet (decisions flow in),
-then have a Claude Code session author `draft-issue.md` per the packet's
-`AUTHORING_BRIEF.md`. Edit it, save as `issue.md` (remove the ROUGH DRAFT
-marker), then:
-
-```
-.venv\Scripts\python.exe scripts\publish_issue.py --league surfeit --issue draft --approve
-.venv\Scripts\python.exe scripts\publish_issue.py --league surfeit --issue draft --publish
-```
+then have a Claude Code session author the sections per the packet's
+`AUTHORING_BRIEF.md`. Edit them in the Issue Room and publish from its
+publish page; the issue is frozen as a snapshot under `published/`.
 
 No API keys are required. Claude Code (this repo's editorial AI environment) authors
 prose from generated editorial packets; the deployed site is static and needs no LLM.

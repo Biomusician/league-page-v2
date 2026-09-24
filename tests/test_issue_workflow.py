@@ -22,7 +22,6 @@ def env(tmp_path, monkeypatch):
     Uses the real 'surfeit' (10-team) league slug so desk routes resolve."""
     monkeypatch.setattr(ib, "EDITORIAL_DIR", tmp_path / "editorial")
     monkeypatch.setattr(mp, "EDITORIAL_DIR", tmp_path / "editorial")
-    monkeypatch.setattr(pub, "SITE_DIR", tmp_path / "site")
     monkeypatch.setattr(mp, "load_managers", lambda: {})
     monkeypatch.setattr(mp, "load_coalitions",
                         lambda: {"identities": {}, "coalitions": [], "relationships": []})
@@ -194,14 +193,17 @@ def test_unresolved_public_name_blocks_publish(tmp_path, monkeypatch):
         s.save_league_users(league.league_id, users)
         populate_matchups(s, league, week=1, teams=10,
                           scores={rid: 100.0 for rid in range(1, 11)})
-        with pytest.raises(pub.PublishError, match="Roster 4 has no confirmed public display name"):
-            pub.render_week(s, league, 1, site_dir=tmp_path / "site",
-                            editorial_dir=tmp_path / "editorial")
+        # The gate itself. `render_week`, which used to carry this assertion,
+        # was the last code that published on matchup_state.status and is
+        # gone; the property it proved lives in team_names.
+        from leaguepage.team_names import require_public_names
+
+        with pytest.raises(ValueError, match="Roster 4 has no confirmed public display name"):
+            require_public_names(s, league, list(range(1, 11)))
         # commissioner confirms a name on the Desk model -> unblocked
         s.set_public_team_name("surfeit", 4, "The Fighting Fours")
-        out = pub.render_week(s, league, 1, site_dir=tmp_path / "site",
-                              editorial_dir=tmp_path / "editorial")
-    assert "The Fighting Fours" in out.read_text(encoding="utf-8")
+        names = require_public_names(s, league, list(range(1, 11)))
+    assert names[4] == "The Fighting Fours"
 
 
 def test_false_assumptions_desk_flow(env):

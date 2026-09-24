@@ -5,11 +5,9 @@ import json
 import pytest
 from fastapi.testclient import TestClient
 
-import leaguepage.publish as publish_mod
 from leaguepage.config import get_league
 from leaguepage.desk import create_app
 from leaguepage.matchup_packet import ROUGH_DRAFT_MARKER, build_weekly_packet
-from leaguepage.publish import render_week
 from leaguepage.storage import Storage
 
 from fixtures import TEST_LEAGUE, populate_league, populate_matchups
@@ -82,27 +80,6 @@ def test_selected_angle_and_revisions_flow_into_authoring(week_env):
     authoring = (root / "matchups" / slug / "generated" / "AUTHORING.md").read_text(encoding="utf-8")
     assert f"SELECTED" in authoring and f"{slug}:competitive" in authoring
     assert "- shorter" in authoring and "new opening: colder" in authoring
-
-
-def test_public_week_refuses_unapproved_prose(week_env, monkeypatch):
-    storage, tmp = week_env
-    monkeypatch.setattr(publish_mod, "SITE_DIR", tmp / "site")
-    root = build_weekly_packet(storage, TEST_LEAGUE, 1, base_dir=tmp)
-    slug = sorted(p.name for p in (root / "matchups").iterdir())[0]
-    draft = root / "matchups" / slug / "draft.md"
-    draft.write_text(f"<!-- {ROUGH_DRAFT_MARKER} -->\nUnapproved rough prose.\n", encoding="utf-8")
-    out = render_week(storage, TEST_LEAGUE, 1, editorial_dir=tmp)
-    html = out.read_text(encoding="utf-8")
-    assert "Unapproved rough prose" not in html
-    assert "Preview pending" in html
-
-    # approve a clean draft -> it renders; others stay pending
-    draft.write_text("A clean approved preview about Team 1.\n", encoding="utf-8")
-    storage.set_matchup_state(league_slug="testleague", season="2026", week=1,
-                              matchup_slug=slug, status="approved")
-    html = render_week(storage, TEST_LEAGUE, 1, editorial_dir=tmp).read_text(encoding="utf-8")
-    assert "A clean approved preview" in html
-    assert html.count("Preview pending") == 4
 
 
 def test_desk_matchup_decisions_persist(tmp_path):
