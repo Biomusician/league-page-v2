@@ -34,7 +34,7 @@ from dataclasses import dataclass, field, asdict
 
 
 from leaguepage import prose
-from leaguepage.config import League
+from leaguepage.config import League, week_of
 from leaguepage.prose import BLOCKED_MARKERS, ROUGH_DRAFT_MARKER, strip_editorial_comments
 from leaguepage.storage import Storage
 
@@ -992,12 +992,7 @@ def check_snapshot(storage: Storage, league: League, snapshot: dict) -> dict:
     freshness ones that only make sense once time has passed."""
     season = snapshot["season"]
     issue_key = snapshot["issue_key"]
-    week = None
-    if issue_key.startswith("week-"):
-        try:
-            week = int(issue_key.removeprefix("week-"))
-        except ValueError:
-            week = None
+    week = week_of(issue_key)
     ctx = build_context(storage, league, season, issue_key, week=week)
     findings = check_sections(snapshot.get("sections", []), ctx, published=True)
     rep = report(findings, ignored=ignored_findings(storage, league.slug, season, issue_key))

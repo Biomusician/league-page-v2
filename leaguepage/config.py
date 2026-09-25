@@ -124,3 +124,10 @@ def week_of(issue_key: str) -> int | None:
 def week_key(week: int) -> str:
     """`week-NN`: the issue key and directory name for a week."""
     return f"week-{int(week):02d}"
+
+
+def issue_label(issue_key: str) -> str:
+    """The reader-facing name of an issue key, spelled the way every
+    published snapshot already spells it ("Week 02", "Draft Issue"): a
+    frozen file carries this string, so it is not prettified here."""
+    return issue_key.replace("week-", "Week ").replace("draft", "Draft Issue")

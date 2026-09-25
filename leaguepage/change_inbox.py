@@ -27,7 +27,7 @@ from __future__ import annotations
 
 import re
 
-from leaguepage.config import League
+from leaguepage.config import League, week_of
 from leaguepage.matchup_analysis import faab_cost
 from leaguepage.storage import Storage
 
@@ -39,6 +39,10 @@ FLOORS = {
     "playoff_odds": 0.08,      # absolute probability change
     "positional_rank": 3,      # places moved in a positional room
     "faab_share": 0.15,        # share of the waiver budget
+    # The STORY floor: from here a result is a Blowout item worth triaging.
+    # matchup_research.BLOWOUT_LABEL_MARGIN (40) is the descriptive label
+    # for a past meeting and weekly_awards' Mercy Rule floor is 20; each
+    # answers a different question and none is the other's drift.
     "margin_blowout": 35.0,    # points
     "margin_narrow": 5.0,      # points
 }
@@ -128,15 +132,17 @@ def published_weeks(league: League, season: str) -> set[int]:
     if not root.exists():
         return out
     for p in root.glob("week-*.json"):
-        m = re.match(r"week-(\d+)$|week-(\d+)\.r\d+$", p.stem)
-        if not m:
+        # `week-02.json` or a correction `week-02.r2.json`: the key is the
+        # stem before the revision suffix, and the key says the week.
+        wk = week_of(p.stem.split(".r", 1)[0])
+        if wk is None:
             continue
         try:
             snap = json.loads(p.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue
         if isinstance(snap, dict) and snap.get("published_at"):
-            out.add(int(m.group(1) or m.group(2)))
+            out.add(wk)
     return out
 
 

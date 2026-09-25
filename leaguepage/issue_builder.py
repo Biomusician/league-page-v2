@@ -613,10 +613,8 @@ def previous_ranking_label(label: str) -> str | None:
     keys, so week-01's predecessor is the preseason board and the preseason
     board has none.
     """
-    if not label.startswith("week-"):
-        return None
-    week = int(label.removeprefix("week-"))
-    if week < 1:
+    week = week_of(label)
+    if week is None:
         return None
     return "preseason" if week == 1 else f"week-{week - 1:02d}"
 
@@ -966,7 +964,7 @@ def _module_content_md(storage: Storage, league: League, season: str, issue_key:
         # format change nobody made to that issue.
         from leaguepage.publish import is_published
 
-        legacy_heading = is_published(league.slug, season, issue_key)
+        published_heading = is_published(league.slug, season, issue_key)
         for sm in sorted(computed["scored"],
                          key=lambda s: PROMINENCE_LEVELS.index(
                              (s["state"] or {}).get("prominence_override") or s["recommended_prominence"])):
@@ -977,7 +975,7 @@ def _module_content_md(storage: Storage, league: League, season: str, issue_key:
             # meant a preview vanished from the page silently. Whether one
             # looks unread is now a line on the publish page instead.
             if draft and draft.strip() and _publishable(draft):
-                if legacy_heading:
+                if published_heading:
                     names = " vs ".join(public_names[t["roster_id"]] for t in m["teams"])
                 else:
                     a, b = m["teams"]

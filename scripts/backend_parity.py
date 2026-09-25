@@ -38,7 +38,7 @@ REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
 
 from leaguepage import issue_builder as ib, prose_store, settings  # noqa: E402
-from leaguepage.config import LEAGUES  # noqa: E402
+from leaguepage.config import LEAGUES, week_of  # noqa: E402
 from leaguepage.storage import Storage  # noqa: E402
 
 DB = REPO / "data" / "league.sqlite3"
@@ -101,8 +101,7 @@ def assemble_all(storage: Storage, base_dir: Path | None) -> dict:
     """Module-level fingerprints for every issue, on the SELECTED backend."""
     out = {}
     for league, season, issue_key in issues_from_sql(storage):
-        week = (int(issue_key.removeprefix("week-"))
-                if issue_key.startswith("week-") else None)
+        week = week_of(issue_key)
         assembled = ib.assemble_issue(storage, league, season, issue_key,
                                       base_dir=base_dir, week=week)
         for section in assembled["sections"]:

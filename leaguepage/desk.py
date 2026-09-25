@@ -1451,7 +1451,7 @@ def create_app(db_path: Path | str = DB_PATH) -> FastAPI:
         with storage() as s:
             board = ranking_board(s, league, season, label)
         room = (f"/commissioner/{league_slug}/{season}/issue/{label}/room"
-                if label.startswith("week-") else None)
+                if week_of(label) is not None else None)
         return templates.TemplateResponse(request, "desk/rankings.html", {
             "league": league, "season": season, "label": label, "board": board,
             "issue_room": room,

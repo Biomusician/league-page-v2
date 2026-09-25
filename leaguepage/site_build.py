@@ -28,7 +28,7 @@ from jinja2 import Environment, FileSystemLoader
 
 from leaguepage.config import (DIST_DIR, LEAGUES, PUBLISHED_DIR, SITE_URL, STATIC_DIR,
                                SUPPORT_LABEL, SUPPORT_URL,
-                               TEMPLATES_DIR, League)
+                               TEMPLATES_DIR, League, week_of, issue_label)
 from leaguepage.privacy import (ALWAYS_FORBIDDEN, MIN_HANDLE_LEN, PRIVATE_PATTERNS,
                                 handle_re, published_matcher)
 from leaguepage import (archive as _archive, last_week, matchup_identity,
@@ -329,8 +329,8 @@ def preview_snapshot(storage: Storage, league: League, season: str, issue_key: s
     """
     from leaguepage.issue_builder import assemble_issue
 
-    if week is None and issue_key.startswith("week-"):
-        week = int(issue_key.removeprefix("week-"))
+    if week is None:
+        week = week_of(issue_key)
     assembled = assemble_issue(storage, league, season, issue_key,
                                base_dir=base_dir, week=week)
     sections = [
@@ -347,7 +347,7 @@ def preview_snapshot(storage: Storage, league: League, season: str, issue_key: s
     from leaguepage.team_names import frozen_teams
 
     return {"league": league.slug, "season": season, "issue_key": issue_key,
-            "issue_label": issue_key.replace("week-", "Week ").replace("draft", "Draft Issue"),
+            "issue_label": issue_label(issue_key),
             "published_at": None, "sections": sections,
             "teams": frozen_teams(storage, league),
             "href": f"{season}/{issue_key}/index.html",
@@ -1559,8 +1559,8 @@ def build_league(
     # the Change Inbox's ranking -- the same items, the same scores, the
     # Commissioner's decisions on top -- and scores nothing of its own.
     board = build_inbox(storage, league, season)
-    issue_hrefs = {int(s["issue_key"].removeprefix("week-")): s["href"]
-                   for s in snaps if str(s.get("issue_key", "")).startswith("week-")}
+    issue_hrefs = {week_of(str(s.get("issue_key", ""))): s["href"] for s in snaps
+                   if week_of(str(s.get("issue_key", ""))) is not None}
     front = front_page.build({
         "week": week,
         "weeks_played": weeks_played_league,

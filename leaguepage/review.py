@@ -36,10 +36,14 @@ from leaguepage.config import League
 from leaguepage.matchup_packet import ROUGH_DRAFT_MARKER
 from leaguepage.storage import Storage
 
-# How old synced data may be before the page says so. Lineups, injuries and
-# waiver claims all move inside a game week, and the week-2 drafts were
-# written against a lineup that changed twice before kickoff.
-STALE_AFTER_HOURS = 12
+# "Is the data this issue is about to publish against old enough that he
+# should look again?" Lineups, injuries and waiver claims all move inside a
+# game week, and the week-2 drafts were written against a lineup that
+# changed twice before kickoff. A different question from
+# `source_health.SYNC_STALE_HOURS` (20): that one asks whether the league
+# dataset itself is due a sync, on the daily cadence. Two windows on
+# purpose; not one STALE_HOURS.
+PUBLISH_DATA_STALE_HOURS = 12
 
 # A ranked line: "1. Name", "**1. Name**", "#1 Name". Three of them in the
 # intro means it is a ranking, not an introduction to one.
@@ -198,7 +202,7 @@ def stale_data(storage: Storage, *, now=None) -> dict | None:
     if at.tzinfo is None:
         at = at.replace(tzinfo=dt.timezone.utc)
     hours = (now - at).total_seconds() / 3600
-    if hours < STALE_AFTER_HOURS:
+    if hours < PUBLISH_DATA_STALE_HOURS:
         return None
     return {"hours": round(hours, 1),
             "text": f"League data was last synced {round(hours)} hours ago. "

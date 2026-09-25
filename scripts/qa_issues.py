@@ -21,7 +21,7 @@ if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 from leaguepage import pubqa
-from leaguepage.config import LEAGUES, PUBLISHED_DIR
+from leaguepage.config import LEAGUES, PUBLISHED_DIR, week_of
 from leaguepage.storage import Storage
 
 
@@ -66,8 +66,7 @@ def main() -> int:
                 keys = [args.issue] if args.issue else [
                     r["issue_key"] for r in s.list_issues(league.slug)] or ["draft"]
                 for key in keys:
-                    week = (int(key.removeprefix("week-"))
-                            if key.startswith("week-") else None)
+                    week = week_of(key)
                     rep = pubqa.check_issue(s, league, season, key, week=week)
                     reports.append((f"{league.slug} · {season} · {key} (workspace)", rep))
             else:

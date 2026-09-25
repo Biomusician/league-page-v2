@@ -8,7 +8,7 @@ import pytest
 import leaguepage.issue_builder as ib
 import leaguepage.matchup_packet as mp
 import leaguepage.publish as pub
-from leaguepage.config import League, get_league
+from leaguepage.config import League, get_league, week_of
 from leaguepage.publish import publish_assembled_issue
 from leaguepage.site_build import audit_output, build_site
 from leaguepage.storage import Storage
@@ -71,7 +71,7 @@ def _publish_minimal(db, tmp_path, league: League, issue_key: str, text: str):
         approve(s, league_slug=league.slug, season=SEASON, issue_key=issue_key,
                           module_key="lowdown",
                 base_dir=tmp_path / "editorial")
-        wk = int(issue_key.removeprefix("week-")) if issue_key.startswith("week-") else None
+        wk = week_of(issue_key)
         return publish_assembled_issue(s, league, SEASON, issue_key, week=wk,
                                        published_dir=tmp_path / "published",
                                        base_dir=tmp_path / "editorial")
@@ -469,7 +469,7 @@ def _publish_with_previews(db, tmp_path, league: League, issue_key: str,
                     "blackbox", "false-assumptions", "branches", "draft-capsules"):
             s.set_issue_module(league_slug=league.slug, season=SEASON, issue_key=issue_key,
                                module_key=key, included=0)
-        wk = int(issue_key.removeprefix("week-"))
+        wk = week_of(issue_key)
         idir = tmp_path / "editorial" / SEASON / league.slug / issue_key
         ldir = idir / "lowdown"
         ldir.mkdir(parents=True, exist_ok=True)

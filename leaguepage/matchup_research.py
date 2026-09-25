@@ -33,7 +33,12 @@ from leaguepage.storage import Storage
 # A prior meeting has to have been worth remembering. These are the reasons
 # a reader would remember one; a routine win is not one of them.
 CLOSE_MARGIN = 5.0        # decided by less than a field goal's worth
-BLOWOUT_MARGIN = 40.0
+# A descriptive LABEL for a past meeting between these two rosters ("a
+# 40-point beating"), which is a different decision from the inbox's story
+# floor: `change_inbox.FLOORS["margin_blowout"]` mints a Blowout item from
+# 35 points, and `weekly_awards` nominates a Mercy Rule from 20. Three
+# numbers, three questions; none of them is the other's drift.
+BLOWOUT_LABEL_MARGIN = 40.0
 KEY_PLAYERS = 4
 
 
@@ -520,7 +525,7 @@ def notable_callback(matchup: dict, resolved: dict) -> tuple[str | None, list[st
     reason = None
     if margin <= CLOSE_MARGIN:
         reason = f"decided by {margin:.1f}"
-    elif margin >= BLOWOUT_MARGIN:
+    elif margin >= BLOWOUT_LABEL_MARGIN:
         reason = f"a {margin:.1f}-point beating"
     elif len(scored) > 1 and _high(last) > max(_high(x) for x in scored[:-1]):
         # Only against a field. With one prior meeting the last one is

@@ -796,10 +796,8 @@ class PostgresEditorialState:
                         resolution: str | None = None) -> None:
         from leaguepage.storage import Storage
 
-        # The vocabulary and its aliases belong to the lifecycle, not to
-        # either database, so both adapters read them from the same place
-        # rather than each keeping a copy that can drift.
-        status = Storage._STATUS_ALIASES.get(status, status)
+        # The vocabulary belongs to the lifecycle, not to either database,
+        # so both adapters read it from the same place.
         if status not in Storage.TAKE_STATUSES:
             raise ValueError(f"Invalid take status {status!r}")
         settled = status in ("resolved_right", "resolved_wrong", "void")

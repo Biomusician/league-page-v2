@@ -844,10 +844,6 @@ class Storage:
     TAKE_STATUSES = ("open", "too_early", "leaning_right", "leaning_wrong",
                      "resolved_right", "resolved_wrong", "void")
     UNSETTLED_STATUSES = ("open", "too_early", "leaning_right", "leaning_wrong")
-    # Pre-lifecycle vocabulary, migrated on read so old rows keep their meaning.
-    _STATUS_ALIASES = {"validated": "resolved_right",
-                       "contradicted": "resolved_wrong",
-                       "retired": "void"}
 
     def add_take(
         self,
@@ -888,16 +884,12 @@ class Storage:
             )
             return cur.lastrowid
 
-    def _canon_status(self, status: str) -> str:
-        return self._STATUS_ALIASES.get(status, status)
-
     def set_take_status(self, take_id: int, status: str,
                         resolution: str | None = None, *,
                         by_commissioner: bool = True) -> None:
         """Move a take along the lifecycle. `open` is a legal destination:
         a Commissioner reopening a take the engine leaned on is the whole
         point of him being editorially authoritative."""
-        status = self._canon_status(status)
         if status not in self.TAKE_STATUSES:
             raise ValueError(f"Invalid take status {status!r}")
         settled = status in ("resolved_right", "resolved_wrong", "void")
@@ -908,18 +900,12 @@ class Storage:
                 (status, resolution, utcnow_iso() if settled else None, take_id),
             )
 
-    def resolve_take(self, take_id: int, status: str, resolution: str | None = None) -> None:
-        """Backwards-compatible entry point; `open` is not a resolution."""
-        if self._canon_status(status) == "open":
-            raise ValueError("Invalid take status 'open'")
-        self.set_take_status(take_id, status, resolution)
-
     def record_take_evaluation(self, take_id: int, *, recommended_status: str,
                                evidence: list[str]) -> None:
         """Persist what the engine computed. This never touches `status`:
         the recommendation and the Commissioner's verdict stay separate
         columns so a disagreement is visible rather than silently lost."""
-        rec = self._canon_status(recommended_status)
+        rec = recommended_status
         if rec not in self.TAKE_STATUSES:
             raise ValueError(f"Invalid recommended status {rec!r}")
         with self._cursor() as cur:
@@ -944,7 +930,7 @@ class Storage:
 
     def _take_row(self, row) -> dict:
         d = dict(row)
-        d["status"] = self._canon_status(d.get("status") or "open")
+        d["status"] = d.get("status") or "open"
         try:
             d["players"] = json.loads(d["players"]) if d.get("players") else []
         except (TypeError, ValueError):

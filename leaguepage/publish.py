@@ -17,7 +17,7 @@ import time
 from pathlib import Path
 
 from leaguepage import matchup_identity, provenance
-from leaguepage.config import League, week_of
+from leaguepage.config import League, week_of, issue_label
 from leaguepage.storage import Storage
 
 import re as _re
@@ -372,7 +372,7 @@ def publish_assembled_issue(
         })
     snapshot = {
         "league": league.slug, "season": season, "issue_key": issue_key,
-        "issue_label": issue_key.replace("week-", "Week ").replace("draft", "Draft Issue"),
+        "issue_label": issue_label(issue_key),
         "published_at": utcnow_iso(),
         "sections": sections,
         # Which game each Common Tactical Picture heading is about, resolved

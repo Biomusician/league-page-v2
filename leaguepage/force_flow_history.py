@@ -22,7 +22,7 @@ of the fallback.
 """
 from __future__ import annotations
 
-from leaguepage.config import League
+from leaguepage.config import League, week_of
 from leaguepage.storage import Storage
 from leaguepage.transaction_analysis import describe_move, story_candidate_id
 
@@ -85,7 +85,7 @@ def moves_that_mattered(storage: Storage, league: League, *, tx_rows: list[dict]
     groups = []
     for snap in snaps:
         key = snap.get("issue_key") or ""
-        if not key.startswith("week-"):
+        if week_of(key) is None:
             continue
         season = snap["season"]
         if season not in notes_by_season:
@@ -105,7 +105,7 @@ def moves_that_mattered(storage: Storage, league: League, *, tx_rows: list[dict]
             moves.append(unit)
         moves.sort(key=lambda m: -m["priority"])
         group = {"issue_label": f"{season} {snap['issue_label']}",
-                 "week": int(key.removeprefix("week-")),
+                 "week": week_of(key),
                  "moves": moves, "html": None}
         if not moves:
             prose = next((s for s in snap["sections"]

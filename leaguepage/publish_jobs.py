@@ -52,7 +52,7 @@ import time
 from pathlib import Path
 
 from leaguepage import jobs as jobs_mod
-from leaguepage.config import DIST_DIR, REPO_ROOT, get_league
+from leaguepage.config import DIST_DIR, REPO_ROOT, get_league, week_of
 from leaguepage.job_runner import JobContext, LeaseLost, StageError
 from leaguepage.storage import Storage
 
@@ -389,8 +389,7 @@ def _stage_snapshot(ctx: JobContext) -> str:
 
     job = ctx.job
     league = get_league(job.league_slug)
-    week = (int(job.issue_key.removeprefix("week-"))
-            if job.issue_key.startswith("week-") else None)
+    week = week_of(job.issue_key)
     note = (job.request or {}).get("note")
     family = snapshot_family(cfg.PUBLISHED_DIR, league.slug, job.season,
                              job.issue_key)

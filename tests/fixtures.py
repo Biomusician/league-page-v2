@@ -200,12 +200,11 @@ def approve(storage, *, league_slug: str, season: str, issue_key: str,
     the current text, so on its own it no longer counts as approval.
     Fixtures that want an approved module want this.
     """
-    from leaguepage.config import get_league
+    from leaguepage.config import get_league, week_of
     from leaguepage.issue_builder import module_signature, module_states
 
     league = get_league(league_slug)
-    week = (int(issue_key.removeprefix("week-"))
-            if issue_key.startswith("week-") else None)
+    week = week_of(issue_key)
     kinds = {m["module_key"]: m["kind"]
              for m in module_states(storage, league, season, issue_key,
                                     week=week, base_dir=base_dir)}

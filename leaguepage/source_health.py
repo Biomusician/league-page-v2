@@ -36,6 +36,9 @@ ERROR = "ERROR"
 
 # Sleeper is the spine: every other number in the product is derived from
 # it, so its window is the tightest.
+# "Is the league dataset due a sync?" -- the daily cadence, with slack.
+# `review.PUBLISH_DATA_STALE_HOURS` (12) asks the stricter question at
+# publish time. Two windows on purpose.
 SYNC_STALE_HOURS = 20
 # The refresher's own window, read from the refresher. A separate 24 here
 # left a four-hour band where the ingest considered the dictionary due

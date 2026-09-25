@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import pytest
+
 
 def test_league_roundtrip(storage):
     storage.save_league("L1", {"league_id": "L1", "name": "Disco", "season": "2026"})
@@ -33,11 +35,9 @@ def test_take_lifecycle(storage):
     )
     assert len(storage.open_takes("surfeit")) == 1
     # too_early keeps it in the open queue — looked at, not settled
-    storage.resolve_take(take_id, "too_early")
+    storage.set_take_status(take_id, "too_early")
     assert len(storage.open_takes("surfeit")) == 1
-    # 'contradicted' is the pre-lifecycle vocabulary; it maps to the
-    # canonical status rather than being rejected, so old rows keep meaning.
-    storage.resolve_take(take_id, "contradicted", "RB room ranked 10th by week 6.")
+    storage.set_take_status(take_id, "resolved_wrong", "RB room ranked 10th by week 6.")
     assert storage.open_takes("surfeit") == []
     resolved = storage.all_takes("surfeit", "2026")[0]
     # original wording survives evaluation untouched
@@ -47,14 +47,16 @@ def test_take_lifecycle(storage):
     assert resolved["resolved_at"]
 
 
-def test_legacy_take_vocabulary_maps_to_the_lifecycle(storage):
-    for legacy, canonical in (("validated", "resolved_right"),
-                              ("contradicted", "resolved_wrong"),
-                              ("retired", "void")):
-        tid = storage.add_take(league_slug="disco", season="2026", week=1,
-                               source="lowdown", subject="t", quote=f"q {legacy}")
-        storage.resolve_take(tid, legacy)
-        assert storage.get_take(tid)["status"] == canonical
+def test_the_pre_lifecycle_vocabulary_is_no_longer_a_status(storage):
+    """'validated', 'contradicted' and 'retired' were mapped on read and
+    write for rows written before the lifecycle. No live row carries one
+    (every take on the machine is 'open'), so the alias table went; a
+    word outside the lifecycle is an error, not a synonym."""
+    tid = storage.add_take(league_slug="disco", season="2026", week=1,
+                           source="lowdown", subject="t", quote="q")
+    for old in ("validated", "contradicted", "retired"):
+        with pytest.raises(ValueError):
+            storage.set_take_status(tid, old)
 
 
 def test_the_engine_recommendation_never_overwrites_the_verdict(storage):
@@ -86,11 +88,8 @@ def test_take_invalid_status_rejected(storage):
         league_slug="disco", season="2026", week=1, source="matchup",
         subject="team-y", quote="Lock of the week.",
     )
-    try:
-        storage.resolve_take(take_id, "wrong", "nope")
-        assert False, "expected ValueError"
-    except ValueError:
-        pass
+    with pytest.raises(ValueError):
+        storage.set_take_status(take_id, "wrong", "nope")
 
 
 def test_bit_usage_log(storage):

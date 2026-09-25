@@ -416,12 +416,8 @@ def _streak(scores_and_results: list[tuple[int, str]]) -> str | None:
     if not scores_and_results:
         return None
     last = scores_and_results[-1][1]
-    if isinstance(last, bool):          # legacy callers passing win/lose
-        last = WIN if last else LOSS
     n = 0
     for _, outcome in reversed(scores_and_results):
-        if isinstance(outcome, bool):
-            outcome = WIN if outcome else LOSS
         if outcome == last:
             n += 1
         else:

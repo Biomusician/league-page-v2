@@ -32,7 +32,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
-from leaguepage.config import League
+from leaguepage.config import League, week_of
 from leaguepage.storage import Storage
 
 # How a packet reaches a writer. The first two are what exists today and
@@ -241,8 +241,8 @@ def build(
 
     if delivery not in DELIVERY:
         raise ValueError(f"unknown delivery {delivery!r}")
-    if week is None and issue_key.startswith("week-"):
-        week = int(issue_key.removeprefix("week-"))
+    if week is None:
+        week = week_of(issue_key)
     saved = storage.get_issue_modules(league.slug, season, issue_key)
     titles = {k: t for k, t, _kind in module_defs_for(league, issue_key, saved)}
     if section.startswith("matchup:"):
