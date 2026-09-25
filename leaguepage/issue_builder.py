@@ -27,6 +27,7 @@ import re
 from pathlib import Path
 
 from leaguepage import evidence as ev_mod
+from leaguepage import request_memo
 from leaguepage.config import EDITORIAL_DIR, League, week_of
 from leaguepage import provenance
 from leaguepage.prose import BLOCKED_MARKERS, ROUGH_DRAFT_MARKER
@@ -1024,6 +1025,16 @@ def _module_content_md(storage: Storage, league: League, season: str, issue_key:
     return text.strip() if text else None
 
 
+# One request, one assembly. The Issue Room asked for the same assembled
+# issue three times per GET -- the blockers list, the publish-state check
+# and the QA report -- with identical inputs. The key names every input:
+# the database, the issue, the week, the prose tree and whether blocking
+# warnings raise; a write never opens a scope, and the one GET that writes
+# prose first (`_open_drafts`) does so before its first read.
+@request_memo.cached(lambda storage, league, season, issue_key, *, base_dir=None,
+                     week=None, enforce=False, **rest: (
+    request_memo.db_of(storage), league.slug, str(season), issue_key,
+    str(base_dir) if base_dir else None, week, bool(enforce), tuple(sorted(rest.items()))))
 def assemble_issue(
     storage: Storage,
     league: League,

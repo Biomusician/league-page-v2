@@ -811,6 +811,11 @@ class Storage:
         q += " ORDER BY league_slug, season, week"
         return [dict(r) for r in self._conn.execute(q, params).fetchall()]
 
+    # Story memory searches the archive per team per matchup and the same
+    # terms recur across a page: 90 FTS queries on one Room GET, 18 of them
+    # distinct, each a dozen shadow-table reads.
+    @request_memo.cached(lambda self, query, limit=20: (request_memo.db_of(self),
+                                                        str(query), int(limit)))
     def search_archive(self, query: str, limit: int = 20) -> list[dict]:
         """Full-text search across imported newsletters. Returns snippets."""
         rows = self._conn.execute(
@@ -822,6 +827,7 @@ class Storage:
         ).fetchall()
         return [dict(r) for r in rows]
 
+    @request_memo.cached(lambda self, issue_id: (request_memo.db_of(self), int(issue_id)))
     def get_archive_issue(self, issue_id: int) -> dict | None:
         row = self._conn.execute(
             "SELECT * FROM archive_issues WHERE issue_id = ?", (issue_id,)

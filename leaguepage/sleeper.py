@@ -8,11 +8,16 @@ from __future__ import annotations
 
 import logging
 import time
-from typing import Any
-
-import requests
+from typing import TYPE_CHECKING, Any
 
 from leaguepage.config import SLEEPER_BASE_URL
+
+if TYPE_CHECKING:
+    import requests
+
+# `requests` is imported where the client is built and used, never at
+# module level: five analytics modules import OUT_STATUSES from here and
+# make no request, and the import cost each of them the whole HTTP stack.
 
 logger = logging.getLogger(__name__)
 
@@ -39,6 +44,8 @@ class SleeperClient:
         min_request_interval_seconds: float = 0.06,  # ~1000/min ceiling
     ) -> None:
         self.base_url = base_url.rstrip("/")
+        import requests
+
         self.session = session or requests.Session()
         self.session.headers.setdefault("User-Agent", USER_AGENT)
         self.max_retries = max_retries
@@ -55,6 +62,8 @@ class SleeperClient:
             time.sleep(wait)
 
     def _get(self, path: str, *, allow_404: bool = False) -> Any:
+        import requests
+
         url = f"{self.base_url}{path}"
         last_exc: Exception | None = None
         for attempt in range(1, self.max_retries + 1):

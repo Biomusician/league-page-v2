@@ -15,6 +15,8 @@ from __future__ import annotations
 
 import re
 import sqlite3
+import sys
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -221,3 +223,72 @@ def test_the_site_build_computes_each_read_once_and_renders_the_same_pages(env, 
     assert cold and warm.keys() == cold.keys()
     assert all(warm[k] == cold[k] for k in cold), [k for k in cold if warm[k] != cold[k]]
     assert meter.sql < cold_sql / 2, f"memoised {meter.sql} vs cold {cold_sql}"
+
+
+def _count_assemblies(monkeypatch):
+    """Wrap assemble_issue in every module that bound it by name."""
+    import leaguepage.issue_builder as ib_mod
+
+    calls: list[tuple] = []
+    real = ib_mod.assemble_issue.__wrapped__ if hasattr(ib_mod.assemble_issue, "__wrapped__") \
+        else ib_mod.assemble_issue
+
+    def counting(*a, **k):
+        calls.append((a[1].slug, a[2], a[3], k.get("week"), k.get("enforce", False)))
+        return real(*a, **k)
+
+    wrapped = request_memo.cached(lambda storage, league, season, issue_key, **k: (
+        request_memo.db_of(storage), league.slug, season, issue_key,
+        str(k.get("base_dir")) if k.get("base_dir") else None, k.get("week"), bool(k.get("enforce"))))(counting)
+    for name, mod in list(sys.modules.items()):
+        if name.startswith("leaguepage") and getattr(mod, "assemble_issue", None) is ib_mod.assemble_issue:
+            monkeypatch.setattr(mod, "assemble_issue", wrapped)
+    return calls
+
+
+def test_one_room_request_assembles_the_issue_once(env, monkeypatch):
+    """Measured on the live copy: three assemblies per Room GET -- the
+    blockers list, the publish-state check and the QA report -- with
+    identical inputs. One request, one assembly."""
+    client, _meter, _db = env
+    calls = _count_assemblies(monkeypatch)
+    assert client.get(ROOM).status_code == 200
+    full = [c for c in calls if c[1:4] == (SEASON, "week-02", 2)]
+    assert len(full) == 1, calls
+    # the memo scope ended with the request; a second GET assembles again
+    assert client.get(ROOM).status_code == 200
+    assert len([c for c in calls if c[1:4] == (SEASON, "week-02", 2)]) == 2
+
+
+def test_the_room_runs_each_archive_search_once(env):
+    """90 FTS queries on one live Room GET, 18 distinct. The memo keys the
+    search on its text, so the page pays for each distinct term once."""
+    client, meter, _db = env
+    fts: list[str] = []
+    real_trace = meter.trace
+
+    def trace(statement):
+        real_trace(statement)
+        if "archive_fts MATCH" in statement:
+            fts.append(statement)
+
+    meter.trace = trace
+    assert client.get(ROOM).status_code == 200
+    meter.reset()
+    fts.clear()
+    assert client.get(ROOM).status_code == 200
+    assert len(fts) == len(set(fts)), f"{len(fts)} searches, {len(set(fts))} distinct"
+
+
+def test_the_injury_vocabulary_does_not_drag_in_the_http_stack():
+    """Five analytics modules import OUT_STATUSES from the Sleeper client
+    and never make a request. The client imports `requests` where it
+    builds a session, so those imports stay light."""
+    import subprocess
+
+    code = ("import sys, leaguepage.story_signals, leaguepage.coherence, "
+            "leaguepage.transaction_analysis; print('requests' in sys.modules)")
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True,
+                         cwd=str(Path(__file__).resolve().parent.parent))
+    assert out.returncode == 0, out.stderr
+    assert out.stdout.strip() == "False"

@@ -197,7 +197,13 @@ def write_snapshot_atomically(path: Path, snapshot: dict) -> None:
     # Anything a crashed attempt left beside the target is never a
     # publication; now that one has landed, it is clutter.
     for stale in path.parent.glob(path.name + "*.tmp"):
-        stale.unlink(missing_ok=True)
+        try:
+            stale.unlink()
+        except OSError:
+            # Another writer's temp, still open (Windows refuses to unlink
+            # an open file). It is theirs to remove when their placement
+            # is refused, and a leftover temp is never a publication.
+            pass
 
 
 def _sync_seen(storage, league, season: str, snapshot: dict) -> int | None:
