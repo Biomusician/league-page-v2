@@ -74,12 +74,15 @@ def lopsided_rooms(profile: dict, rid: int, *, superflex: bool = False) -> dict 
 
 
 def construction_items(profile: dict, names: dict[int, str], *,
-                       superflex: bool) -> list[dict]:
+                       superflex: bool, starters: dict[str, int] | None = None) -> list[dict]:
     """Rosters built lopsided, as ranked items. One per roster that
     `lopsided_rooms` says is.
 
-    The Superflex twist used to be `score += 10`; it is now a consequence,
-    which is the same claim said in the vocabulary every other item uses.
+    The headline says what the signal is (the two ranks); the detail says
+    why it matters, from the league's own roster positions: how many
+    starting slots the weak room has to fill every week, which the strong
+    room cannot cover. `starters` is position -> dedicated starting slots.
+    The Superflex twist used to be `score += 10`; it is a consequence.
     """
     out = []
     for rid, nm in names.items():
@@ -94,11 +97,19 @@ def construction_items(profile: dict, names: dict[int, str], *,
         if shape["superflex_hole"]:
             twist = " In Superflex that hole costs a second starting slot every week."
             consequence, consequence_label = 0.6, "a second starting slot every week"
+        slots = int((starters or {}).get(bot_pos) or 0)
+        if slots:
+            detail = (f"The {bot_pos} room fills {slots} starting slot{'s' if slots != 1 else ''} "
+                      f"every week and ranks #{bot_rank} of {n}; the #{top_rank} {top_pos} "
+                      f"room cannot cover it.{twist}")
+        else:
+            detail = (f"The {bot_pos} room ranks #{bot_rank} of {n} beside a #{top_rank} "
+                      f"{top_pos} room.{twist}")
         out.append({
             "item_id": f"signal:construction:{rid}",
             "category": "strength",
             "headline": f"{nm}: #{top_rank} at {top_pos}, #{bot_rank} of {n} at {bot_pos}",
-            "what_changed": f"Best room and worst room {gap} places apart.{twist}",
+            "what_changed": detail,
             "before": None, "after": None,
             # The whole spread is the story. A #1 room beside a #12 is a
             # different roster from a #2 beside an #11.

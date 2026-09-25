@@ -173,7 +173,8 @@ def signal_items(storage: Storage, league: League, season: str, week: int,
         profile = positional_profile(storage, league, weeks_played=weeks_played)
         positions = (storage.get_league(league.league_id) or {}).get("roster_positions") or []
         superflex = any(p in ("SUPER_FLEX", "SUPERFLEX", "QB/RB/WR/TE") for p in positions)
-        out += construction_items(profile, names, superflex=superflex)
+        starters = {pos: positions.count(pos) for pos in set(positions)}
+        out += construction_items(profile, names, superflex=superflex, starters=starters)
         out += availability_items(storage, league, week, profile, names, season)[0]
     except Exception:
         pass
