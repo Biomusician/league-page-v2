@@ -1,4 +1,3 @@
-<!-- ROUGH DRAFT - COMMISSIONER EDIT REQUIRED -->
 <!-- weekly theme: Contested Logistics, from the commissioner's week 3 brief; not yet saved on the CTP card, so ctp/plan.md waits on that Save -->
 <!-- angle: vhs-cowboys-vs-roster-11:service -->
 The Army is deciding whether to keep its floating stockpile, and Juan already has the answer: both IR slots are full and neither player has a return date on the feed.

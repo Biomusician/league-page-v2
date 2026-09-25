@@ -1,4 +1,3 @@
-<!-- ROUGH DRAFT - COMMISSIONER EDIT REQUIRED -->
 <!-- weekly theme: Contested Logistics, from the commissioner's week 3 brief; not yet saved on the CTP card, so ctp/plan.md waits on that Save -->
 <!-- angle: boutte-qbs-vs-secret-asian-man:service -->
 DIP moves supplies in small convoys, winning bids of 6, 7, 8 and 11, and both times the bid reached 19 the convoy went to somebody else.

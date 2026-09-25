@@ -1,4 +1,3 @@
-<!-- ROUGH DRAFT - COMMISSIONER EDIT REQUIRED -->
 <!-- weekly theme: Contested Logistics, from the commissioner's week 3 brief; not yet saved on the CTP card, so ctp/plan.md waits on that Save -->
 <!-- angle: tua-girls-one-kupp-vs-stafford-son:competitive -->
 HOP and Fingers shopped the same quarterback aisle with the same budget and came out 0-4 and 4-0.

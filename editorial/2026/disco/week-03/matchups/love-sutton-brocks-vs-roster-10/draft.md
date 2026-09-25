@@ -1,4 +1,3 @@
-<!-- ROUGH DRAFT - COMMISSIONER EDIT REQUIRED -->
 <!-- weekly theme: Contested Logistics, from the commissioner's week 3 brief; not yet saved on the CTP card, so ctp/plan.md waits on that Save -->
 <!-- angle: love-sutton-brocks-vs-roster-10:service -->
 Four of EMCO's starters are questionable, and the parts request is still sitting on somebody's desk.

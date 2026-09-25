@@ -1,4 +1,3 @@
-<!-- ROUGH DRAFT - COMMISSIONER EDIT REQUIRED -->
 <!-- weekly theme: Contested Logistics, from the commissioner's week 3 brief; not yet saved on the CTP card, so ctp/plan.md waits on that Save -->
 <!-- angle: goff-n-with-the-boys-vs-hand-me-a-white-claw:competitive -->
 PITCH runs with no reserve stock at all, and Sealed runs a warehouse that never issues anything.

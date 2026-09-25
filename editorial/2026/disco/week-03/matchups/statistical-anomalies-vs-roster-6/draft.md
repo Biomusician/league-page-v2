@@ -1,4 +1,3 @@
-<!-- ROUGH DRAFT - COMMISSIONER EDIT REQUIRED -->
 <!-- weekly theme: Contested Logistics, from the commissioner's week 3 brief; not yet saved on the CTP card, so ctp/plan.md waits on that Save -->
 <!-- angle: statistical-anomalies-vs-roster-6:construction -->
 The Dude bought the depth in August and has not spent a dollar of FAAB since, which is the whole argument for stocking early, until somebody tests it.
