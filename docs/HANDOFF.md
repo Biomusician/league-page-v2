@@ -11,6 +11,103 @@ work)**, POST_MVP.md (backlog).
 
 This file is IMPLEMENTATION STATE. Future features belong in ROADMAP.md.
 
+## Legacy identity, cleanup, performance, push readiness (2026-09-24, phase 5)
+
+Decisions in docs/DECISIONS.md (2026-09-24, seven entries after phase 4's
+twelve). Commits: `f83b0c8` (the old issues get their identity from a
+manifest; the legacy allowance retired), `336ef6b` (the slug-keyed
+`matchup_state` code goes), `e93aef3` (one request, one assembly, one
+search; `requests` imported lazily; the stale-temp sweep tolerates an open
+file), `c1f13a6` (one week parser, one label, thresholds named; four
+compatibility paths removed with proof), `41194e4` (the construction
+detail says why), `9757627` (week 3 drafted on one theme), `d1a79c2`
+(the Disco Room opened its proposals into drafts), then the docs commit
+(which also stops `legacy_identity.apply` stamping `identity_source` on
+a snapshot it filled nothing into). Full suite at the final code tree:
+2132 passed, 149 skipped, 0 failed (12 min 32 s); the same suite run
+again from a fresh clone of the final HEAD is reported in the phase 5
+report, not here.
+
+**Nothing published, deployed or pushed. No history rewrite. No new
+external data source. No editorial correction for metadata.** `main` is
+ahead of `origin/main` by a fast-forward; Jonathan's uncommitted week-2
+editorial edits and the two `published/*/2026/week-02.json` files are
+exactly as he left them.
+
+**Live database, phase 5.** Two maintenance writes: `award_decisions`
+for Disco's Most Interesting Strategy (2026 Draft Issue) carries
+`winner_roster_id=4` (three records agree; DECISIONS), and the 19-row
+`matchup_state_legacy` was exported to
+`data/matchup_state_legacy-export-2026-09-24.json` with its reader and
+compat code removed. **The table itself is still there**: the session's
+command classifier refused the drop, so `DROP TABLE matchup_state_legacy;`
+is Jonathan's one manual statement. Then the weekly sync on 2026-09-24:
+`scripts/sync.py --weeks-back 2`. The default `--weeks-back 1` refreshes
+only the current week and had left week 2 as Thursday-night partials (a
+"highest score" of 49.7); with two weeks back, week 2 is final in both
+leagues and the week 3 packets were rebuilt on it.
+
+- **Identity for the old issues, without a correction.**
+  `published/legacy_identity.json` (version 1, eleven entries, each bound
+  to its file's SHA-256) carries every pre-freeze issue's `teams` and
+  `matchups`, from evidence dated at or before publication (overrides
+  confirmed before the freeze, the packet's Sleeper name, the draft
+  capsule's picks, the revision chain, the schedule). `site_build`
+  applies it in memory; nothing writes the file; a hash mismatch is a
+  note, and a file off the manifest warns with the backfill command.
+  `LEGACY_NAME_MATCHING`, `admissible_names`, `reading_names` and the
+  names-meta route are gone; `snapshot_names` reads a snapshot's own
+  teams only. Historical HTML is byte-identical (draft and week-01 pages
+  of both leagues; the week-02 pages differ only by the live "on the
+  board" aside, which the final week 2 retired). Five live pages changed
+  because draft capsules now name the roster that drafted the player.
+- **Measured, then decided.** Storage construction is 3.35 ms an
+  instance, seven per Room GET: not material, no request-scoped Storage,
+  no singleton. The Room assembled the issue three times and ran 90
+  archive searches (18 distinct) per GET; both memoised on the request
+  scope, both pinned by tests.
+- **Vocabulary.** `config.week_of` and `config.issue_label`;
+  `BLOWOUT_LABEL_MARGIN` 40 (label) and `FLOORS["margin_blowout"]` 35
+  (story floor) stay two; `PUBLISH_DATA_STALE_HOURS` 12 and
+  `SYNC_STALE_HOURS` 20 stay two. `sleeper` still owns `OUT_STATUSES` and
+  imports `requests` only where it builds a session.
+- **Compatibility paths.** Removed with proof: the pre-lifecycle take
+  words, `Storage.resolve_take`, the streak bool shim, the slug-keyed
+  reader, the re-key script, `legacy_heading`. Kept because their input
+  exists: `approval_legacy`, `prose_store.for_section`,
+  `archive.legacy_redirects`, the auth/mailer/port fallbacks,
+  `import_editorial_state`.
+
+**Week 3 editorial state (2026-09-24).** Packets and research built for
+both leagues (`COMMAND_BRIEF.md`, `lowdown/PREP.md`, every matchup
+packet). Claude's drafts are on disk and committed: `lowdown/themes.md`,
+`lowdown/outline.md`, `lowdown/rough-lowdown.md` (ROUGH DRAFT marker)
+and `proposals/matchup--<slug>.md` for all eleven games, one theme
+("Contested Logistics") with a different logistics riff per matchup. The
+theme is NOT set on the Desk: candidates are in gitignored
+`ctp/themes.md`, the riff plan in `ctp/plan.md`, the private theme plan
+(sources, evidence, riff map) in `ctp/THEME_PLAN.md`. Saving exactly
+`Contested Logistics` on the Issue Room's CTP card binds the plan to the
+briefs. Nothing is accepted, nothing is published. Fantasy Bot and DFS
+evidence were not on file (UNAVAILABLE); the package drafted on league
+facts, all recomputed from the database (184 checks). One side effect of
+the Desk verification: opening the Disco Issue Room did what any first
+visit does and opened its six proposals into the editor as AI-origin
+drafts (`matchups/<slug>/draft.md`, marker stripped by the editor,
+provenance `proposal-opened`, all six listed as unreviewed); committed
+as such. The Surfeit Room was not opened, so its five proposals are still
+in `proposals/` and will open the same way on his first visit.
+
+**Push readiness: SAFE WITH CAVEATS.** No secrets, no forbidden paths
+(private audit clean), pack 1.38 MiB, origin/main is an ancestor of HEAD
+so the push is a fast-forward. Caveats: (1) `cc06bb0` and `89a2ee6` do
+not import on their own (`git bisect` needs `--skip`; a squash is a
+history rewrite and needs Jonathan's explicit approval); (2) his week-2
+editorial edits and the two week-2 publication files are uncommitted,
+so the pushed tree would lack the week-2 publication until he commits
+them; (3) `matchup_state_legacy` still exists locally (not a push
+concern, a local one).
+
 ## Single source of truth and publication integrity (2026-09-24, phase 4)
 
 Decisions in docs/DECISIONS.md (2026-09-24, twelve entries). The authority
@@ -29,7 +126,9 @@ until Jonathan pushes.
 re-keyed into the pair-keyed table (17 rows, two duplicates merged, the
 merged rows' chosen angles re-homed); then the five Surfeit week-2 drafts
 on disk, which had no row at all, were claimed under their own slugs
-(`scripts/rekey_matchup_state.py --claim-drafts --apply`, 22 rows now).
+(`scripts/rekey_matchup_state.py --claim-drafts --apply`, 22 rows now;
+that script went with the slug-keyed table in phase 5, and
+`scripts/claim_matchup_drafts.py` is what claims drafts on disk now).
 `story_decisions.featured` and `award_decisions.winner_roster_id` exist,
 all zero / NULL. Nothing under `published/` or `editorial/` was touched by
 any of this; Jonathan's uncommitted week-2 editorial and published files

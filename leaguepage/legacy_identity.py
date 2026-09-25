@@ -80,8 +80,15 @@ def apply(snapshot: dict, path: Path, entries: dict, *,
                           "for a different version of this file and was not applied; "
                           "re-run scripts/backfill_legacy_identity.py")
     filled = dict(snapshot)
+    supplied = False
     for field in ("teams", "matchups"):
         if not filled.get(field) and entry.get(field):
             filled[field] = [dict(x) for x in entry[field]]
-    filled["identity_source"] = "legacy_identity.json"
+            supplied = True
+    if not supplied:
+        # The file froze its own identity since the manifest was written
+        # (or the entry is empty): nothing came from the manifest, so the
+        # snapshot must not say it did.
+        return snapshot, None
+    filled["identity_source"] = MANIFEST_NAME
     return filled, None

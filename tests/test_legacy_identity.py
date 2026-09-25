@@ -61,6 +61,12 @@ def test_the_manifest_fills_only_what_is_absent_and_only_a_matching_file(tmp_pat
     assert filled["teams"] == own["teams"], "the snapshot's own record wins"
     assert filled["matchups"] == entry["matchups"], "what it lacks is filled"
 
+    # A file that froze both since the manifest was written takes nothing
+    # from it, and must not claim it did.
+    whole = dict(own, matchups=[{"heading": "Its Own vs Its Two", "roster_ids": [1, 2]}])
+    same, note = li.apply(whole, path, {key: entry}, published_dir=pdir)
+    assert same is whole and note is None and "identity_source" not in same
+
     same, note = li.apply(snap, path, {}, published_dir=pdir)
     assert same is snap and note is None
 

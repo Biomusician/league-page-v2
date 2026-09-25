@@ -3273,3 +3273,110 @@ the week loops) and `team_analytics.playoff_outlook` (deterministic,
 contract, that a cached object is never written to, is now a test rather
 than a sentence: the draft review renamed teams on the memoised analysis
 in place, and copies now.
+
+## 2026-09-24 — A historical issue is read with the names that were true when it shipped, recorded once
+
+The eleven issues published before snapshots froze `teams` and `matchups`
+now carry that identity in `published/legacy_identity.json`: one entry
+per file, bound to the file's SHA-256, holding each roster's name at
+publication and the matchup pairs, with the evidence for every roster (a
+public override confirmed at or before the freeze, the packet's Sleeper
+name on one roster only, the draft capsule's picks, the revision chain,
+the week's schedule). The build applies it in memory
+(`legacy_identity.apply`) and never writes the file; a hash mismatch
+leaves the entry unapplied and warns; a snapshot's own identity always
+wins. The allowance that read today's names for a roster with no
+admissible name is gone with its flag (`LEGACY_NAME_MATCHING`), its
+readers (`admissible_names`, `reading_names`) and its route: every reader
+takes the snapshot's teams only (`matchup_identity.snapshot_names`), and
+a file that carries none warns with the command that backfills it
+(`scripts/backfill_legacy_identity.py --write`). The public HTML of every
+historical page is byte-identical before and after; the five live pages
+that changed are the ones where a draft capsule now names the roster that
+drafted the player. Why: a correction exists to change what a reader
+sees, and identity metadata changed nothing a reader sees, so a
+correction would have lied about why the file changed. Never guess: a
+roster without evidence dated at or before publication is left off the
+manifest, and the page says so.
+
+## 2026-09-24 — Metadata is repaired only where three records agree
+
+Disco's Most Interesting Strategy (2026 Draft Issue) named `stafford-son`,
+a slug from a name since changed. The packet directory built 2026-08-30
+17:56 shows roster 4 under that name, the schedule pairs roster 4 with
+roster 8 that week, and the public override for roster 4 was confirmed at
+16:50:51, two minutes before the award was decided at 16:53:03.
+`award_decisions.winner_roster_id` is 4 now; the published issue is
+untouched; the cabinet appears on that team's page. Why: three
+independent records agree. Had they disagreed, the award would have
+stayed as written and kept warning.
+
+## 2026-09-24 — The re-key record is an export, not a table
+
+`matchup_state_legacy` (19 rows) was proved fully represented by the
+pair-keyed `matchup_state` (every slug row maps to a pair row carrying
+the same angle, prominence and notes), exported to
+`data/matchup_state_legacy-export-2026-09-24.json`, and its reader, its
+compatibility code and its tests were removed; `Storage._migrate` now
+refuses a slug-keyed `matchup_state` outright, naming commit `1be934b`.
+The table itself is still in the live database: the drop was refused by
+this session's command classifier, and it is one manual statement for
+Jonathan (`DROP TABLE matchup_state_legacy;`). Why: a table nothing reads
+is a liability with a schema; the export keeps the history without it.
+
+## 2026-09-24 — Measured before optimised: one Storage per request is not worth its shape
+
+Profiled on a copy of the live database before anything changed: a Disco
+Issue Room GET opened seven `Storage` instances and ten connections at
+3.35 ms each, three to five percent of a 750 ms page; the Change Inbox
+took 109 ms and the Desk home 148 ms. Not material, so there is no
+request-scoped Storage and no global singleton. What was material: the
+Room assembled the issue three times with identical inputs (the blockers
+list, the publish-state check, the QA report) and ran 90 archive
+full-text searches of which 18 were distinct. Both are memoised on the
+request scope now, `assemble_issue` keyed on every input it takes and
+`search_archive` / `get_archive_issue` keyed on their text, and tests pin
+one assembly per Room GET and no repeated search on one page. Why: the
+brief's own rule, optimise only what is measured material.
+
+## 2026-09-24 — One parser, one label, and two thresholds that are two decisions
+
+`config.week_of` is the only parser of a `week-NN` key and
+`config.issue_label` the only label, spelled exactly as every frozen
+snapshot spells it so no page changed; `tests/test_week_keys.py` pins
+what is and is not a key. The blowout margins stay two:
+`matchup_research.BLOWOUT_LABEL_MARGIN` (40) labels a past meeting,
+`change_inbox.FLOORS["margin_blowout"]` (35) is the story floor, and the
+awards' Mercy Rule floor (20) is a third. The staleness windows stay two:
+`review.PUBLISH_DATA_STALE_HOURS` (12) asks whether the data an issue is
+about to publish against deserves another look,
+`source_health.SYNC_STALE_HOURS` (20) whether the dataset is due a sync.
+Why: merging either pair would change a decision by accident; naming
+them makes each one a decision on purpose. There is no universal
+`STALE_HOURS`.
+
+## 2026-09-24 — Compatibility paths go with their proof
+
+Removed, each with the proof that its input no longer exists: the
+pre-lifecycle take vocabulary (`validated`, `contradicted`, `retired`;
+every live take is `open` and no row carries an old word), the
+`resolve_take` storage entry point (tests only; the Desk route of that
+name is unrelated and stays), the streak shim for callers passing
+booleans (none), the slug-keyed `matchup_state` reader, the re-key
+script (replaced by `scripts/claim_matchup_drafts.py`, which only claims
+drafts on disk), and a flag named `legacy_heading` that is
+`published_heading`. Kept, each because its input still exists:
+`approval_legacy` (19 of 26 approved rows carry no signature),
+`prose_store.for_section`, `archive.legacy_redirects`, the auth, mailer
+and port fallbacks, and `import_editorial_state`'s semantics. Why: a
+compatibility path is a promise to old data, and the promise ends when
+the data does, and not before.
+
+## 2026-09-24 — The injury vocabulary without the HTTP stack
+
+`sleeper` still owns `OUT_STATUSES`. It imports `requests` where it
+builds a session rather than at module import, so the five analytics
+modules that read the vocabulary and never make a request stay light. A
+test runs a subprocess and asserts `requests` is absent from
+`sys.modules` after importing them. Why: the owner stays the owner; the
+cost was the import, never the ownership.

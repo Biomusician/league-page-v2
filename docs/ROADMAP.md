@@ -6,7 +6,28 @@ Keep those three separate: HANDOFF gets stale if it doubles as a wish list.
 
 Reviewed 2026-09-24 (after phase 4; the section below is the current ranking).
 
-## After phase 4 — what is left, ranked
+## After phase 5 — what is left, ranked
+
+Phase 5 closed the legacy-identity, cleanup, performance and push-readiness
+backlog (docs/DECISIONS.md, 2026-09-24, seven further entries). Of the
+phase 4 list below: items 1, 3, 4, 6, 7, 9, 10, 11 and 13 are done or
+decided; what remains, scored the same way:
+
+| # | Item | Why it is still open | Cost |
+| --- | --- | --- | --- |
+| 1 | Drop `matchup_state_legacy` | Its reader and compat code are gone and the 19 rows are exported to `data/matchup_state_legacy-export-2026-09-24.json`; the session's command classifier refused the `DROP TABLE`, so it is one manual statement: `DROP TABLE matchup_state_legacy;` | trivial, Jonathan |
+| 2 | Tranche 7d, hosted cutover | Unchanged: gated on docs/CUTOVER.md. Phase 5 added no migration; the manifest is a file under `published/` and the Postgres store needs nothing for it. | gated |
+| 3 | The weekly outside evidence | Fantasy Bot and DFS imports are optional and were not on file for week 3; the briefs say UNAVAILABLE and the package drafted on league facts alone. Run the two exports when they are wanted. | weekly, Jonathan |
+| 4 | Republish the legacy issues as corrections | No longer needed for identity: the manifest gives all eleven pre-freeze files their names and pairs, and the build warns only for a file off the manifest. A correction is warranted by a real fix and nothing else. | none |
+| 5 | Directory fsync on the publish rename | Not available on Windows; on a POSIX host it closes the last power-loss window. | trivial, host-gated |
+| 6 | A GET that writes | `desk_editor._editor_context` writes `meta` and `_open_drafts` writes prose on page open; no memoised read depends on either table. A test asserting the rule would make it one. | small |
+| 7 | `receipts_for_team` re-reads every snapshot per team on the build | The archive searches are memoised now; this is the next largest repeated read on the build. | small |
+| 8 | Two commits in the phase-4 series do not import on their own | `cc06bb0` and `89a2ee6` each depend on the next commit's import moves; `git bisect` across the range needs `--skip`. A squash is a history rewrite and needs Jonathan's explicit approval before any push. | note |
+| 9 | `section_prose_state` holds one value | Its vocabulary is `generated` / `commissioner-edited`, but every writer, including the zero-click opener that turns a Claude proposal into a draft on a Room GET, uses the default `commissioner-edited` (54 of 54 rows). Provenance (`origin`, `event`) is what the editor and the review panel actually read. Either the opener writes `generated`, or the column goes; seen when the phase-5 Desk check opened Disco's six week-3 proposals. | small |
+
+Nothing in this list is a new data source.
+
+## After phase 4 — what was left, ranked (superseded by the phase 5 list above)
 
 Phase 4 closed the single-source-of-truth and publication-integrity backlog
 (docs/DECISIONS.md, 2026-09-24, seven entries; the authority map is in
