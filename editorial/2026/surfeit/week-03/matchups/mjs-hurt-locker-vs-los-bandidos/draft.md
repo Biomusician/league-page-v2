@@ -1,5 +1,4 @@
-<!-- ROUGH DRAFT - COMMISSIONER EDIT REQUIRED -->
-<!-- weekly theme: Contested Logistics, from the commissioner's week 3 brief; not yet saved on the CTP card, so ctp/plan.md waits on that Save -->
+<!-- weekly theme: Contested Logistics, set on the CTP card; riff: retrograde -->
 <!-- angle: mjs-hurt-locker-vs-los-bandidos:service -->
 Bandit has now paid 7 FAAB to ship back a running back they released for free in August.
 
