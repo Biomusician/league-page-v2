@@ -25,16 +25,72 @@ ARCHIVE_SCOPE = {
 }
 
 
+# A callsign shorter than this matches English words in a case-blind
+# full-text index ("POP", "HOP", "DIP"), so a hit for one is confirmed
+# against the issue body as a whole word, case-sensitive, before it counts.
+SHORT_TERM = 4
+
+
 def _search_terms(team: dict, managers: dict[str, dict]) -> list[tuple[str, dict]]:
-    """(term, manager_entry) pairs — confirmed aliases and the team name."""
+    """(term, manager_entry) pairs: confirmed aliases, the team's public
+    name, and the callsign the public name carries in parentheses.
+
+    Only seven of twenty-two managers have a confirmed alias, and the full
+    public name ("Boutte QBs (DIP)") never occurs as a phrase in a
+    newsletter that called him DIP for six seasons. Six of twelve Disco
+    rosters got no callback at all this way while seventeen to forty-two
+    archive issues name each of them. The callsign is self-published, so
+    it is a term the archive may be asked for.
+    """
+    from leaguepage.ownership import split_public_name
+
     terms: list[tuple[str, dict]] = []
+    seen: set[str] = set()
+
+    def add(term: str | None, m: dict) -> None:
+        t = (term or "").strip()
+        if t and t.lower() not in seen:
+            seen.add(t.lower())
+            terms.append((t, m))
+
     for key in team.get("manager_keys", []):
         m = managers.get(key) or {}
         for alias in confirmed_aliases(m):
-            terms.append((alias, m))
-    if team.get("team_name"):
-        terms.append((team["team_name"], {}))
-    return [(t, m) for t, m in terms if t and len(t) >= 4]
+            add(alias, m)
+    for name in (team.get("display_name"), team.get("team_name")):
+        base, callsign = split_public_name(name)
+        add(base, {})
+        add(callsign, {})
+    return [(t, m) for t, m in terms if t and (len(t) >= SHORT_TERM or _is_callsign(t))]
+
+
+def _is_callsign(term: str) -> bool:
+    """A short callsign is all capitals ("POP"); a short team name is not."""
+    return len(term) >= 2 and term.isupper()
+
+
+def names_team(team: dict, managers: dict[str, dict], text: str) -> bool:
+    """Whether `text` names the team by any term the archive is searched
+    with: a short callsign exactly and in its own case, anything longer as
+    a whole word in any case."""
+    import re
+
+    for term, _ in _search_terms(team, managers):
+        if len(term) < SHORT_TERM:
+            if _names_whole_word(term, text):
+                return True
+        elif re.search(rf"(?<![\w'])" + re.escape(term) + r"(?![\w'])",
+                       text or "", re.I):
+            return True
+    return False
+
+
+def _names_whole_word(term: str, body: str) -> bool:
+    """A short term counts only where the body carries it exactly, as a
+    word, in its own case: "hop" in a sentence is not HOP."""
+    import re
+
+    return re.search(rf"(?<![\w'])" + re.escape(term) + r"(?![\w'])", body or "") is not None
 
 
 def retrieve_callbacks(
@@ -49,11 +105,17 @@ def retrieve_callbacks(
     in_scope = set(ARCHIVE_SCOPE.get(league_slug, [league_slug]))
     hits: list[dict] = []
     seen: set[int] = set()
+    bodies: dict[int, str] = {}
     for team in teams:
         for term, manager in _search_terms(team, managers):
             cross_ok = bool(manager.get("allow_cross_league_callbacks"))
             try:
-                results = storage.search_archive(f'"{term}"', limit=4)
+                # Scoped in the query, not after it: the four slots are
+                # this league's unless the manager allows cross-league
+                # callbacks, in which case the archive as a whole answers.
+                results = storage.search_archive(
+                    f'"{term}"', limit=4,
+                    league_slugs=None if cross_ok else tuple(sorted(in_scope)))
             except Exception:
                 continue
             for h in results:
@@ -62,8 +124,11 @@ def retrieve_callbacks(
                 same_league = h["league_slug"] in in_scope
                 if not same_league and not cross_ok:
                     continue  # hard scoping rule
-                seen.add(h["issue_id"])
                 issue = storage.get_archive_issue(h["issue_id"]) or {}
+                if len(term) < SHORT_TERM and not _names_whole_word(term, issue.get("body") or ""):
+                    continue  # "hop" is a verb; HOP is a manager
+                seen.add(h["issue_id"])
+                bodies[h["issue_id"]] = issue.get("body") or ""
                 confident = (issue.get("dating_confidence") or "high") == "high"
                 reuse = storage.usage_count(league_slug, season, "callback",
                                             evidence.archive_ref(h["issue_id"]))
@@ -82,11 +147,24 @@ def retrieve_callbacks(
                     "prior_reuse": reuse,
                     "evidence": evidence.archive_ref(h["issue_id"]),
                 })
-    # rank: unreused first, date-reliable first, same-league first, FTS order preserved
-    hits.sort(key=lambda h: (h["prior_reuse"], h["date_unreliable"], h["cross_league"]))
+    # In a matchup the callback worth a lift is one issue that names both
+    # sides. Searching callsigns made every roster findable, and a line about
+    # one team was scoring as a strong callback for whichever game it landed
+    # in: DIP against POP, the pairing the archive actually has, fell down
+    # the order behind games with one-sided hits.
+    matchup = len(teams) >= 2
+    for h in hits:
+        h["pair"] = matchup and all(
+            names_team(t, managers, bodies.get(h["issue_id"], "")) for t in teams)
+    # rank: a pair first in a matchup, then unreused, date-reliable,
+    # same-league; FTS order preserved within a tie
+    hits.sort(key=lambda h: (matchup and not h["pair"], h["prior_reuse"],
+                             h["date_unreliable"], h["cross_league"]))
     ranked = hits[:limit]
     for i, h in enumerate(ranked):
-        h["strength"] = "strong" if (i == 0 and not h["date_unreliable"] and h["prior_reuse"] == 0) else "supporting"
+        strong = (i == 0 and not h["date_unreliable"] and h["prior_reuse"] == 0
+                  and (h["pair"] or not matchup))
+        h["strength"] = "strong" if strong else "supporting"
     return ranked
 
 

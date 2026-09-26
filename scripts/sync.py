@@ -29,38 +29,28 @@ def main() -> int:
         # Issue Room reporting "synced 12 days ago" on data an hour old,
         # and a stale-data warning built on it would have been wrong in
         # the direction that matters.
-        from leaguepage.sync_jobs import LAST_SYNC_KEY, _now
+        from leaguepage.sync_jobs import LAST_SYNC_KEY, _now, record_league_context
         storage.set_meta(LAST_SYNC_KEY, _now())
         week = storage.get_meta("current_week")
         season_type = storage.get_meta("season_type")
 
-        # persist weekly analytical snapshots so later "X changed since last
-        # week" claims are historical fact, not retroactive recomputation
-        from leaguepage.matchup_analysis import weekly_scores
-        from leaguepage.team_analytics import get_snapshot, record_snapshot
-
+        # Everything a sync records after the fetch -- analytical snapshots
+        # (so "X changed since last week" is historical fact), the Change
+        # Inbox baseline, per-move positional context, the takes -- through
+        # the one function the Desk's sync job runs. This script used to
+        # carry its own copy of half of it and left the inbox a week stale.
         for r in results:
             if not r.ok:
                 continue
-            data = storage.get_league(r.league.league_id) or {}
-            season = str(data.get("season") or "")
-            if not season:
-                continue
-            if not get_snapshot(storage, r.league, season, 0):
-                record_snapshot(storage, r.league, season, 0)
-            scores = weekly_scores(storage, r.league.league_id, int(week or 1))
-            played = max((len(v) for v in scores.values()), default=0)
-            if played:
-                record_snapshot(storage, r.league, season, played)
-
-            # persist per-transaction before/after positional context while
-            # values are still current; render never reconstructs it later
-            from leaguepage.transaction_analysis import record_transaction_contexts
-
-            stored = record_transaction_contexts(storage, r.league)
-            if stored:
-                print(f"       stored positional context for {stored} "
-                      f"transaction(s) in {r.league.slug}")
+            # One league's recording failing must not skip the other or
+            # swallow the summary below; it is reported as that league's
+            # failure instead.
+            try:
+                for line in record_league_context(storage, r.league, int(week or 1)):
+                    print(f"       {line}")
+            except Exception as exc:  # noqa: BLE001 -- reported, then counted as a failure
+                r.ok = False
+                r.error = f"recording context failed: {exc!r}"
 
     print(f"\nFantasy week: {week} (NFL season_type: {season_type})")
     ok = True

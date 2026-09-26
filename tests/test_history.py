@@ -55,7 +55,7 @@ def env(tmp_path):
         s.upsert_archive_issue(
             league_slug="disco", season="2021", week=13, title="Disco 13",
             source_path="archive/disco/13.md",
-            body=("Round 3: Winner: Somebody (Team 1 x2) Loser: Nobody\n\n"
+            body=("Round 3: Winner: Somebody (Team 1 x2) Loser: Nobody.\n\n"
                   + PROSE + "\n\n"
                   "Team 1 has spent the whole year telling anyone who would "
                   "listen that the schedule is out to get him personally.\n"),
@@ -91,6 +91,9 @@ def _matchup(a=1, b=2, meetings=None):
 
 
 NAMES = {1: "Team 1", 2: "Team 2", 3: "Team 3", 4: "Team 4"}
+# The archive fixture's prose names these two, and a matchup quote has to
+# name both sides.
+PAIR = {1: "Corn-Fed Fatties", 2: "The Dude (DUDE)"}
 
 
 def test_no_history_means_no_history_section(env):
@@ -114,15 +117,17 @@ def test_an_archive_callback_quotes_prose_and_links_to_the_issue(env):
         env, LEAGUE, "2026", 2, _matchup(),
         {"callbacks": [{"issue_id": issue["issue_id"], "title": "Disco 13",
                         "source_path": "archive/disco/13.md",
-                        "season": "2021", "week": 13, "matched_term": "Team 1",
+                        "season": "2021", "week": 13,
+                        "matched_term": "Corn-Fed Fatties",
                         "strength": "strong", "date_unreliable": False,
                         "snippet": TABLE}]},
-        NAMES)
+        PAIR)
     assert len(items) == 1
     assert items[0]["kind"] == "From the archive"
     assert items[0]["href"] == "archive/issue/disco-13/index.html"
     assert "Disco 13" in items[0]["source"] and "2021" in items[0]["source"]
     assert "Round 14" not in items[0]["text"]      # the FTS snippet was rejected
+    assert "The Dude" in items[0]["text"] and "Corn-Fed Fatties" in items[0]["text"]
 
 
 def test_a_private_handle_never_leaves_the_archive(env):
@@ -134,7 +139,7 @@ def test_a_private_handle_never_leaves_the_archive(env):
                         "season": "2021", "week": 13, "matched_term": "Team 1",
                         "strength": "strong", "date_unreliable": False,
                         "snippet": ""}]},
-        NAMES, private_handles=["Team 1"])
+        PAIR, private_handles=["The Dude"])
     assert all(i["kind"] != "From the archive" for i in items)
 
 
@@ -147,7 +152,7 @@ def test_undated_archive_issues_are_not_quoted(env):
                         "season": "2021", "week": 13, "matched_term": "Team 1",
                         "strength": "strong", "date_unreliable": True,
                         "snippet": PROSE}]},
-        NAMES)
+        PAIR)
     assert items == []
 
 
@@ -161,7 +166,7 @@ def test_history_is_capped_at_two_items(env):
                         "season": "2021", "week": 13, "matched_term": "Team 1",
                         "strength": "strong", "date_unreliable": False,
                         "snippet": PROSE}]},
-        NAMES)
+        PAIR)
     assert len(items) <= history.MAX_ITEMS
 
 
@@ -175,11 +180,33 @@ def test_a_callback_used_recently_steps_aside(env):
                              "season": "2021", "week": 13, "matched_term": "Team 1",
                              "strength": "strong", "date_unreliable": False,
                              "snippet": PROSE}]}
-    week3 = history.matchup_history(env, LEAGUE, "2026", 3, m, memory, NAMES)
+    week3 = history.matchup_history(env, LEAGUE, "2026", 3, m, memory, PAIR)
     assert any(i["kind"] == "From the archive" for i in week3)
-    week4 = history.matchup_history(env, LEAGUE, "2026", 4, m, memory, NAMES)
+    week4 = history.matchup_history(env, LEAGUE, "2026", 4, m, memory, PAIR)
     archive_ids = [i["item_id"] for i in week4 if i["kind"] == "From the archive"]
     assert not archive_ids, "the same callback ran two weeks running"
+
+
+def test_a_quote_naming_one_side_is_not_a_matchup_quote(env):
+    """Searching callsigns made every roster findable, and a sentence about
+    one team was shipping as the matchup's history."""
+    issue = env.list_archive_issues("disco")[0]
+    items = history.matchup_history(
+        env, LEAGUE, "2026", 2, _matchup(),
+        {"callbacks": [{"issue_id": issue["issue_id"], "title": "Disco 13",
+                        "source_path": "archive/disco/13.md",
+                        "season": "2021", "week": 13,
+                        "matched_term": "Corn-Fed Fatties",
+                        "strength": "strong", "date_unreliable": False,
+                        "snippet": PROSE}]},
+        {1: "Corn-Fed Fatties", 2: "Wild SeeKats (POP)"})
+    assert all(i["kind"] != "From the archive" for i in items)
+
+
+def test_a_short_callsign_counts_only_in_capitals():
+    assert history._quote_names("Boutte QBs (DIP)", "DIP drafted a kicker.")
+    assert not history._quote_names("Boutte QBs (DIP)", "a dip in form")
+    assert history._quote_names("Wild SeeKats (Seebass/Kats)", "the kats again")
 
 
 def test_rebuilding_the_same_week_is_idempotent(env):

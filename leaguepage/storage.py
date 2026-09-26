@@ -814,17 +814,31 @@ class Storage:
     # Story memory searches the archive per team per matchup and the same
     # terms recur across a page: 90 FTS queries on one Room GET, 18 of them
     # distinct, each a dozen shadow-table reads.
-    @request_memo.cached(lambda self, query, limit=20: (request_memo.db_of(self),
-                                                        str(query), int(limit)))
-    def search_archive(self, query: str, limit: int = 20) -> list[dict]:
-        """Full-text search across imported newsletters. Returns snippets."""
-        rows = self._conn.execute(
-            "SELECT a.issue_id, a.league_slug, a.season, a.week, a.title, a.source_path, "
-            "snippet(archive_fts, 1, '[', ']', ' … ', 20) AS snippet "
-            "FROM archive_fts JOIN archive_issues a ON a.issue_id = archive_fts.rowid "
-            "WHERE archive_fts MATCH ? ORDER BY rank LIMIT ?",
-            (query, limit),
-        ).fetchall()
+    @request_memo.cached(lambda self, query, limit=20, league_slugs=None: (
+        request_memo.db_of(self), str(query), int(limit),
+        tuple(sorted(league_slugs)) if league_slugs else None))
+    def search_archive(self, query: str, limit: int = 20,
+                       league_slugs=None) -> list[dict]:
+        """Full-text search across imported newsletters. Returns snippets.
+
+        `league_slugs` scopes the search to those leagues' issues. The
+        scoping used to happen after the query: a caller asked for four
+        hits and filtered them by league, so a term that another league's
+        archive used more often filled the four and the caller's own
+        league got nothing. "McLovin" returned no Disco issue in its top
+        four while forty-two of them name him."""
+        sql = ("SELECT a.issue_id, a.league_slug, a.season, a.week, a.title, a.source_path, "
+               "snippet(archive_fts, 1, '[', ']', ' … ', 20) AS snippet "
+               "FROM archive_fts JOIN archive_issues a ON a.issue_id = archive_fts.rowid "
+               "WHERE archive_fts MATCH ?")
+        params: list = [query]
+        if league_slugs:
+            slugs = sorted(set(league_slugs))
+            sql += " AND a.league_slug IN (" + ",".join("?" * len(slugs)) + ")"
+            params += slugs
+        sql += " ORDER BY rank LIMIT ?"
+        params.append(limit)
+        rows = self._conn.execute(sql, params).fetchall()
         return [dict(r) for r in rows]
 
     @request_memo.cached(lambda self, issue_id: (request_memo.db_of(self), int(issue_id)))

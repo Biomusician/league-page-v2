@@ -163,14 +163,65 @@ def _ok_results(ctx: JobContext) -> list:
     return [r for r in _sync_results(ctx) if r.ok]
 
 
-def _stage_context(ctx: JobContext) -> str:
-    """Snapshots and transaction context: the same steps scripts/sync.py runs."""
+def record_league_context(s: Storage, league, week: int, *,
+                          timing=None) -> list[str]:
+    """Everything a sync records about one league after the fetch: the
+    analytics snapshots, the Change Inbox baseline, per-move positional
+    context and the re-read of every open take.
+
+    One function for both sync paths. The Desk job ran all of this and the
+    documented `scripts/sync.py` ran half of it: no change snapshot, no
+    take evaluation. So a Tuesday sync from the terminal left the inbox
+    diffing week-old states and the front page's result stories never
+    fired; the newest snapshot on file was the Desk's, from the Thursday
+    before. `timing(key, seconds)` is the job's per-step meter; the script
+    passes nothing.
+    """
     from leaguepage import change_inbox
     from leaguepage import takes as takes_mod
     from leaguepage.matchup_analysis import weekly_scores
     from leaguepage.team_analytics import get_snapshot, record_snapshot
     from leaguepage.transaction_analysis import record_transaction_contexts
 
+    bits: list[str] = []
+    data = s.get_league(league.league_id) or {}
+    season = str(data.get("season") or "")
+    if season:
+        if not get_snapshot(s, league, season, 0):
+            record_snapshot(s, league, season, 0)
+        scores = weekly_scores(s, league.league_id, int(week or 1))
+        played = max((len(v) for v in scores.values()), default=0)
+        if played:
+            record_snapshot(s, league, season, played)
+        # Change Inbox baseline. Stored per SYNC rather than per week,
+        # and skipped when nothing moved, so pressing Sync twice does
+        # not blank the inbox. Timed because the roadmap forbids
+        # making Sync feel slow.
+        t0 = time.monotonic()
+        snap = change_inbox.record(s, league, season, int(week or 1))
+        if timing:
+            timing(f"change_snapshot:{league.slug}", time.monotonic() - t0)
+        if snap:
+            bits.append(f"{league.slug}: change snapshot recorded")
+    stored = record_transaction_contexts(s, league)
+    if stored:
+        bits.append(f"{league.slug}: {stored} new move context(s)")
+    # Re-read every open take against the new state. Persisted here so
+    # the public build and the Desk both read a stored result rather
+    # than recomputing.
+    t0 = time.monotonic()
+    evaluated = takes_mod.evaluate_all(s, league, season, int(week or 1))
+    if timing:
+        timing(f"takes_eval:{league.slug}", time.monotonic() - t0)
+    moved = [e for e in evaluated
+             if e["recommended_status"] != (e.get("status") or "open")]
+    if moved:
+        bits.append(f"{league.slug}: {len(moved)} receipt(s) ready")
+    return bits
+
+
+def _stage_context(ctx: JobContext) -> str:
+    """Snapshots and transaction context: the same steps scripts/sync.py runs."""
     results = _ok_results(ctx)
     if not results:
         raise SkipStage("no league synced")
@@ -178,37 +229,9 @@ def _stage_context(ctx: JobContext) -> str:
     bits: list[str] = []
     with Storage(ctx.db_path) as s:
         for r in results:
-            data = s.get_league(r.league.league_id) or {}
-            season = str(data.get("season") or "")
-            if season:
-                if not get_snapshot(s, r.league, season, 0):
-                    record_snapshot(s, r.league, season, 0)
-                scores = weekly_scores(s, r.league.league_id, int(week or 1))
-                played = max((len(v) for v in scores.values()), default=0)
-                if played:
-                    record_snapshot(s, r.league, season, played)
-                # Change Inbox baseline. Stored per SYNC rather than per week,
-                # and skipped when nothing moved, so pressing Sync twice does
-                # not blank the inbox. Timed because the roadmap forbids
-                # making Sync feel slow.
-                t0 = time.monotonic()
-                snap = change_inbox.record(s, r.league, season, int(week or 1))
-                _timing(ctx, f"change_snapshot:{r.league.slug}", time.monotonic() - t0)
-                if snap:
-                    bits.append(f"{r.league.slug}: change snapshot recorded")
-            stored = record_transaction_contexts(s, r.league)
-            if stored:
-                bits.append(f"{r.league.slug}: {stored} new move context(s)")
-            # Re-read every open take against the new state. Persisted here so
-            # the public build and the Desk both read a stored result rather
-            # than recomputing.
-            t0 = time.monotonic()
-            evaluated = takes_mod.evaluate_all(s, r.league, season, int(week or 1))
-            _timing(ctx, f"takes_eval:{r.league.slug}", time.monotonic() - t0)
-            moved = [e for e in evaluated
-                     if e["recommended_status"] != (e.get("status") or "open")]
-            if moved:
-                bits.append(f"{r.league.slug}: {len(moved)} receipt(s) ready")
+            bits += record_league_context(
+                s, r.league, int(week or 1),
+                timing=lambda key, secs: _timing(ctx, key, secs))
     ctx.save()
     return "; ".join(bits) or "up to date"
 

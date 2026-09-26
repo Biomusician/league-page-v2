@@ -82,12 +82,14 @@ def reads_as_prose(text: str) -> bool:
     return numeric / len(words) < 0.25
 
 
-def archive_quote(storage: Storage, issue_id: int, terms: list[str]) -> str | None:
+def archive_quote(storage: Storage, issue_id: int, terms: list[str], *,
+                  keep=None) -> str | None:
     """The best complete sentence in an archived issue mentioning a term.
 
     The FTS snippet is a fixed-width window that starts and ends mid-word
     ("...and that could be the deciding"). Going back to the body and taking
-    the whole sentence is the difference between a quote and a fragment."""
+    the whole sentence is the difference between a quote and a fragment.
+    `keep` narrows the choice to sentences it accepts."""
     from leaguepage.receipts import _sentences
 
     issue = storage.get_archive_issue(issue_id) or {}
@@ -98,6 +100,8 @@ def archive_quote(storage: Storage, issue_id: int, terms: list[str]) -> str | No
     best = None
     for sentence in _sentences(body):
         if len(sentence) > MAX_QUOTE_CHARS or not reads_as_prose(sentence):
+            continue
+        if keep is not None and not keep(sentence):
             continue
         hits = sum(1 for p in patterns if p.search(sentence))
         if not hits:
@@ -136,6 +140,24 @@ def record_shown(storage: Storage, league_slug: str, season: str,
 def _recently_shown(log: dict[str, list[int]], item_id: str, week: int) -> bool:
     return any(week - w < REPEAT_COOLDOWN_WEEKS and w != week
                for w in log.get(item_id, []))
+
+
+def _quote_names(public_name: str, quote: str) -> bool:
+    """The team name, or its callsign or any part of one, as a whole word:
+    a short all-capitals callsign in its own case ("POP" is not "pop"),
+    anything longer in any case."""
+    from leaguepage.ownership import split_public_name
+
+    base, callsign = split_public_name(public_name)
+    terms = [base] + ([callsign] + callsign.split("/") if callsign else [])
+    for term in {t.strip() for t in terms if t and len(t.strip()) >= 2}:
+        short = len(term) < 4
+        if short and not term.isupper():
+            continue
+        pat = r"(?<![\w'])" + re.escape(term) + r"(?![\w'])"
+        if re.search(pat, quote, 0 if short else re.I):
+            return True
+    return False
 
 
 def matchup_history(storage: Storage, league: League, season: str, week: int,
@@ -194,8 +216,12 @@ def matchup_history(storage: Storage, league: League, season: str, week: int,
             continue        # an undated callback cannot carry "back in 2019"
         if not cb.get("source_path"):
             continue        # no path, no permalink, and no link is no callback
+        def both_sides(q: str) -> bool:
+            return _quote_names(name_a, q) and _quote_names(name_b, q)
+
         quote = archive_quote(storage, cb["issue_id"],
-                              [cb.get("matched_term"), name_a, name_b])
+                              [cb.get("matched_term"), name_a, name_b],
+                              keep=both_sides)
         if quote is None:
             quote = _clean_snippet(cb.get("snippet") or "")
             if not reads_as_prose(quote):
@@ -208,9 +234,12 @@ def matchup_history(storage: Storage, league: League, season: str, week: int,
         # production through exactly this gap.
         if any(handle_re(h).search(quote) for h in handles):
             continue
+        # A quote on a matchup card is about the matchup: it names both
+        # sides, by team name or by the callsign the archive used. A line
+        # about one of them was reading as a rivalry note it never was.
+        if not (_quote_names(name_a, quote) and _quote_names(name_b, quote)):
+            continue
         when = " ".join(str(x) for x in (cb.get("season"), cb.get("week")) if x)
-        both = sum(1 for nm in (name_a, name_b)
-                   if re.search(rf"\b{re.escape(nm.split(' (')[0])}\b", quote, re.I))
         candidates.append({
             "item_id": f"archive:{cb['issue_id']}",
             "kind": "From the archive",
@@ -218,8 +247,7 @@ def matchup_history(storage: Storage, league: League, season: str, week: int,
             "source": f"{cb.get('title') or 'archive issue'}"
                       + (f" · {when}" if when else ""),
             "href": archive.permalink_href(cb.get("source_path") or ""),
-            # a line naming both sides is a rivalry note; one side is colour
-            "weight": (78 if cb.get("strength") == "strong" else 60) + 12 * both,
+            "weight": (78 if cb.get("strength") == "strong" else 60) + 24,
         })
 
     # Facts may repeat; callbacks may not. "Team 1 leads 2–1" is the current
