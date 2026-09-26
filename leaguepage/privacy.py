@@ -26,6 +26,10 @@ ALWAYS_FORBIDDEN = [
     "AUTHORING", "commissioner_notes", "REVIEW_PACKET", "CTP_PACKAGE",
     "WEEKLY CTP THEME", "EDITORIAL INTENT:", "ctp-theme:",
     "C:/Users", "C:\\Users", "League-Page-PRIVATE",
+    # The head-to-head model is private: its version and stage strings ride
+    # on every ledger line and constants file, so a page carrying either one
+    # has leaked the model (docs/DECISIONS.md 2026-09-26).
+    "h2h-normal-shrink", "private-uncalibrated",
 ]
 
 # Shapes that are private wherever they appear, whatever the surrounding text

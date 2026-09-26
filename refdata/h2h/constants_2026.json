@@ -1,0 +1,72 @@
+{
+ "model_version": "h2h-normal-shrink-0.1",
+ "stage": "private-uncalibrated",
+ "season": "2026",
+ "derived_at": "2026-09-26T05:12:12+00:00",
+ "derived_from": "2026 completed weeks, both leagues pooled for sigma2/tau2",
+ "constants": {
+  "disco": {
+   "beta": 0.06399187833404495,
+   "sigma2": 394.18514650000003,
+   "tau2": 246.5394785133467,
+   "df_pool": 20,
+   "league_mean": 129.27916666666667,
+   "prior_intercept": 2.415267869422564,
+   "constants_source": "2026 weeks [1, 2], sigma2/tau2 pooled across leagues",
+   "weeks": [
+    1,
+    2
+   ]
+  },
+  "surfeit": {
+   "beta": 0.05067179012541674,
+   "sigma2": 394.18514650000003,
+   "tau2": 246.5394785133467,
+   "df_pool": 20,
+   "league_mean": 122.41,
+   "prior_intercept": 35.720701453437044,
+   "constants_source": "2026 weeks [1, 2], sigma2/tau2 pooled across leagues",
+   "weeks": [
+    1,
+    2
+   ]
+  }
+ },
+ "fits": {
+  "disco": {
+   "beta": 0.06399187833404495,
+   "intercept": 0.7889520873970177,
+   "n": 264,
+   "se": 0.009232009509886957,
+   "r2": 0.1549640999388292
+  },
+  "surfeit": {
+   "beta": 0.05067179012541674,
+   "intercept": 3.3349294236128717,
+   "n": 160,
+   "se": 0.01412065402280768,
+   "r2": 0.07535961016589454
+  }
+ },
+ "pooled": {
+  "sigma2": 394.18514650000003,
+  "tau2": 246.5394785133467,
+  "df_sigma": 20,
+  "df_tau": 20,
+  "var_between": 443.6320517633467,
+  "tau2_noise": 197.09257325000002,
+  "sigma2_interval": [
+   230.70947244013024,
+   823.3718494127316
+  ],
+  "tau2_interval": [
+   62.55728298793477,
+   729.5637103833343
+  ]
+ },
+ "decisions": [
+  "sigma2 and tau2 are pooled across both leagues by degrees of freedom; the formats differ (Disco 12-team superflex, Surfeit 10-team 1QB) and the per-league estimates differ, but neither league alone has enough weeks to carry its own",
+  "beta is fitted per league on QB/RB/WR/TE starter-weeks; kickers and defenses sit at the bottom of every reference board and score a flat number, which is the intercept's job",
+  "Questionable counts as available: no history of designations exists to fit a play rate to"
+ ]
+}
