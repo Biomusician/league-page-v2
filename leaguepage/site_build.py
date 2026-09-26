@@ -709,34 +709,76 @@ def build_league(
            analysis=st_analysis, current_nav="Standings")
 
     # power (commissioner ranking; published-safe only)
-    ranking_ctx, label = [], None
-    for candidate_label in ([f"week-{week:02d}", "preseason"]):
+    ranking_ctx, label, ranking_movers = [], None, None
+    board_key = None
+    from leaguepage.issue_builder import previous_ranking_label
+    from leaguepage.change_inbox import ordinal as _ordinal
+
+    def _published_board(candidate_label: str) -> list[dict]:
+        """The rows under a label, only when the issue that carried them
+        has shipped. A board he is still editing is not a public ranking,
+        and neither is the direction it would move the arrows."""
         rows = storage.get_power_rankings(league.slug, season, candidate_label)
-        if rows and not any(any(bm in (r.get("note") or "") for bm in BLOCKED_MARKERS) for r in rows):
-            issue_key = "draft" if candidate_label == "preseason" else candidate_label
-            if publish.is_published(league.slug, season, issue_key,
-                                    published_dir=published_dir):
-                label = candidate_label
-                tiers = {1: "Peer Competition", 2: "Near-Peer Competition",
-                         3: "Competitive but Flawed", 4: "Strategic Reassessment Required"}
-                prev = {p["roster_id"]: p for p in storage.get_power_rankings(
-                    league.slug, season, "preseason")} if candidate_label != "preseason" else {}
-                for r in rows:
-                    rid = r["roster_id"]
-                    p = prev.get(rid)
-                    movement = None
-                    if p and p.get("rank") and r.get("rank"):
-                        diff = p["rank"] - r["rank"]
-                        movement = f"▲{diff}" if diff > 0 else (f"▼{-diff}" if diff < 0 else "–")
-                    rec = next((s for s in standings if s["roster_id"] == rid), {})
-                    ranking_ctx.append({
-                        "rank": r["rank"], "name": names[rid]["name"] or f"Roster {rid}",
-                        "movement": movement, "tier_name": tiers.get(r.get("tier")),
-                        "record": f"{rec.get('wins', 0)}-{rec.get('losses', 0)} · {rec.get('pf', 0)} PF",
-                        "note": r.get("note"),
-                        "roster_id": rid,
-                    })
-                break
+        if not rows or any(any(bm in (r.get("note") or "") for bm in BLOCKED_MARKERS)
+                           for r in rows):
+            return []
+        issue_key = "draft" if candidate_label == "preseason" else candidate_label
+        return rows if publish.is_published(league.slug, season, issue_key,
+                                            published_dir=published_dir) else []
+
+    # The newest PUBLISHED board, walking back from the current week. This
+    # used to try the current week and "preseason" only, so from the first
+    # day of week 3 it skipped the week-2 ranking he had published, fell
+    # through to the prose of the Draft Issue, and every movement tag went
+    # blank because "preseason" is a label nothing has ever written.
+    for candidate_label in ([f"week-{w:02d}" for w in range(week, 0, -1)] + ["preseason"]):
+        rows = _published_board(candidate_label)
+        if not rows:
+            continue
+        label = "Draft Issue" if candidate_label == "preseason" else issue_label(candidate_label)
+        board_key = "draft" if candidate_label == "preseason" else candidate_label
+        tiers = {1: "Peer Competition", 2: "Near-Peer Competition",
+                 3: "Competitive but Flawed", 4: "Strategic Reassessment Required"}
+        # Week 5 is measured against week 4, not against August, and only
+        # against a board that was itself published. The Draft Issue's
+        # ranking is in draft-value units and is never a "previous rank".
+        prev_label = previous_ranking_label(candidate_label)
+        if prev_label == "preseason":
+            # The Desk offers week 1 against August; the public page does
+            # not, because the Draft Issue's board is in draft-value units.
+            prev_label = None
+        prev = {p["roster_id"]: p for p in (_published_board(prev_label) if prev_label else [])}
+        climbs: list[tuple[int, int, int, str]] = []
+        for r in rows:
+            rid = r["roster_id"]
+            p = prev.get(rid)
+            movement = None
+            nm_ = names[rid]["name"] or f"Roster {rid}"
+            if p and p.get("rank") and r.get("rank"):
+                diff = p["rank"] - r["rank"]
+                movement = (f"up {diff}" if diff > 0 else f"down {-diff}" if diff < 0 else None)
+                climbs.append((diff, p["rank"], r["rank"], nm_))
+            rec = next((s for s in standings if s["roster_id"] == rid), {})
+            ranking_ctx.append({
+                "rank": r["rank"], "name": nm_,
+                "movement": movement, "tier_name": tiers.get(r.get("tier")),
+                "record": f"{rec.get('wins', 0)}-{rec.get('losses', 0)} · {rec.get('pf', 0)} PF",
+                "note": r.get("note"),
+                "roster_id": rid,
+            })
+        if climbs and prev_label:
+            # Two facts, not a leaderboard: the one who climbed most and
+            # the one who fell most, as places, since the previous board.
+            up = max(climbs, key=lambda c: c[0])
+            down = min(climbs, key=lambda c: c[0])
+            ranking_movers = {
+                "since": issue_label(prev_label),
+                "climb": (f"{up[3]}, {_ordinal(up[1])} to {_ordinal(up[2])}"
+                          if up[0] > 0 else None),
+                "fall": (f"{down[3]}, {_ordinal(down[1])} to {_ordinal(down[2])}"
+                         if down[0] < 0 else None),
+            }
+        break
     ranking_source = None
     _unidentified: set[int] = set()
 
@@ -753,32 +795,62 @@ def build_league(
                 "scripts/backfill_legacy_identity.py --write")
         return then
 
+    def _ranking_in(snap: dict) -> dict | None:
+        from leaguepage.published_ranking import extract_ranking
+
+        pub_names = {rid: names[rid]["name"] or f"Roster {rid}" for rid in names}
+        # The names this issue knew, not today's: a rename after it
+        # shipped must not re-attribute its rows.
+        then = _reading_names(snap)
+        toks = {rid: {t.strip("()'\u2019.,").lower() for t in nm.split()}
+                for rid, nm in then.items()}
+        return extract_ranking(snap["sections"], league_slug=league.slug,
+                               season=snap["season"], issue_key=snap["issue_key"],
+                               name_tokens=toks, public_names=pub_names)
+
+    def _source_of(snap: dict, found: dict) -> dict:
+        return {"label": snap["issue_label"],
+                "section": found["section_title"],
+                "corrected": found.get("corrected"),
+                "href": f"{snap['href']}#{found['anchor']}"
+                if found["anchor"] else snap["href"]}
+
+    if ranking_ctx and board_key:
+        # A board kept in the table still has its argument in the issue
+        # that published it. The page showed the order with blank notes and
+        # no way to the section he wrote, so the capsules come from his
+        # published prose wherever the table has none, and the source line
+        # points at that section.
+        snap = next((sn for sn in snaps if sn["issue_key"] == board_key
+                     and sn["season"] == season), None)
+        found = _ranking_in(snap) if snap else None
+        if found:
+            ranking_source = _source_of(snap, found)
+            words = {row["roster_id"]: row.get("note") for row in found["rows"]}
+            for r_ in ranking_ctx:
+                if not r_.get("note") and words.get(r_["roster_id"]):
+                    r_["note"] = words[r_["roster_id"]]
+        elif snap:
+            # The reader parses ranked headings; his week-2 boards are bold
+            # lines and a numbered list, so no capsules come back. The link
+            # to the section he published still does.
+            sec = next((x for x in snap["sections"] if x["module_key"] == "power"), None)
+            if sec:
+                ranking_source = {"label": snap["issue_label"], "section": sec["title"],
+                                  "corrected": False, "href": f"{snap['href']}#power"}
+
     if not ranking_ctx:
         # He publishes the ranking as prose in the Draft Issue and nothing
         # ever put it in the power_rankings table, so the page showed the
         # model board alone and the most interesting argument on the site
         # sat two clicks away with nothing pointing at it. Read the order he
         # published.
-        from leaguepage.published_ranking import extract_ranking
-
-        pub_names = {rid: names[rid]["name"] or f"Roster {rid}" for rid in names}
         for snap in snaps:
-            # The names this issue knew, not today's: a rename after it
-            # shipped must not re-attribute its rows.
-            then = _reading_names(snap)
-            toks = {rid: {t.strip("()'\u2019.,").lower() for t in nm.split()}
-                    for rid, nm in then.items()}
-            found = extract_ranking(snap["sections"], league_slug=league.slug,
-                                    season=snap["season"], issue_key=snap["issue_key"],
-                                    name_tokens=toks, public_names=pub_names)
+            found = _ranking_in(snap)
             if not found:
                 continue
             label = snap["issue_label"]
-            ranking_source = {"label": snap["issue_label"],
-                              "section": found["section_title"],
-                              "corrected": found.get("corrected"),
-                              "href": f"{snap['href']}#{found['anchor']}"
-                              if found["anchor"] else snap["href"]}
+            ranking_source = _source_of(snap, found)
             for row in found["rows"]:
                 rid = row["roster_id"]
                 rec = next((s_ for s_ in standings if s_["roster_id"] == rid), {})
@@ -1012,7 +1084,7 @@ def build_league(
            description=(f"Where every {league.display_name} team ranks, "
                         f"{_through(weeks_played_league)} \u2014 and where the "
                         f"Commissioner and the model disagree."),
-           rankings=ranking_ctx, label=label, board=board,
+           rankings=ranking_ctx, label=label, board=board, movers=ranking_movers,
            board_provenance=(provenance.describe_machine("model-board")
                              if board and board.get("rows") else None),
            ranking_source=ranking_source, disagreements=disagreements_ctx,

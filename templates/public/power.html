@@ -8,8 +8,18 @@
 <p class="meta">The Commissioner's editorial ranking ({{ label }}). It is a
 judgment, published as one.{% if ranking_source %} Taken from
 <a href="{{ lroot }}{{ ranking_source.href }}">{{ ranking_source.section }}</a>
-in the {{ ranking_source.label }}{% if ranking_source.corrected %}, as
-corrected in that issue{% endif %}.{% endif %}</p>
+in the {{ ranking_source.label }}{% if 'Issue' not in ranking_source.label %} issue{% endif %}{% if ranking_source.corrected %}, as
+corrected in that issue{% endif %}.{% endif %}
+{%- if movers %} Movement is since the {{ movers.since }} board.{% endif %}</p>
+{#  Two facts about his own judgment moving, not a leaderboard: the
+    ranking is his, so the biggest fall is a roast of his forecasting
+    before it is a roast of anyone's roster. #}
+{% if movers and (movers.climb or movers.fall) %}
+<p class="meta movers">
+  {%- if movers.climb %}<b>Biggest climb:</b> {{ movers.climb }}.{% endif %}
+  {%- if movers.climb and movers.fall %} {% endif %}
+  {%- if movers.fall %}<b>Biggest fall:</b> {{ movers.fall }}.{% endif %}</p>
+{% endif %}
 
 {% for r in rankings %}
 <div class="card">
