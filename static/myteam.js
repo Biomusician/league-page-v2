@@ -71,6 +71,21 @@
       var card = chosen && document.querySelector('[data-team="' + CSS.escape(chosen) + '"]');
       el.textContent = card ? (card.getAttribute("data-team-name") || "") : "";
     });
+    /* The "named in" line on an issue page: shown only when the chosen
+     * team is named in this issue, or the line would say "is named in:"
+     * and then nothing. */
+    each("[data-named]", function (el) {
+      el.hidden = !chosen || !el.querySelector('[data-team]:not([hidden])');
+    });
+    /* The team page's own "This is my team" line disappears once it is,
+     * so the page does not keep offering a choice already made, and the
+     * "Your team" line takes its place. */
+    each("[data-pick-here]", function (el) {
+      el.hidden = !!chosen && el.getAttribute("data-pick-here") === chosen;
+    });
+    each("[data-mine-here]", function (el) {
+      el.hidden = !(chosen && el.getAttribute("data-mine-here") === chosen);
+    });
   }
 
   document.addEventListener("click", function (ev) {

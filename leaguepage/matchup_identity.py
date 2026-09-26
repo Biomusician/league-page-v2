@@ -241,6 +241,12 @@ def _ends_sentence(text: str, i: int) -> bool:
     """Is the terminator at `text[i]` really the end of one?"""
     if text[i] != ".":
         return True
+    # A point between two digits is a decimal, and his previews are
+    # number-dense by design: the week-3 drafts cut at the cap gave "Sealed
+    # lost to DIP by 23." for 23.76 and "Bryce Young's 24." for 24.08, a
+    # wrong number inside his own sentence under his byline.
+    if 0 < i < len(text) - 1 and text[i - 1].isdigit() and text[i + 1].isdigit():
+        return False
     m = _ABBREV_RE.search(text[:i])
     if not m:
         return True

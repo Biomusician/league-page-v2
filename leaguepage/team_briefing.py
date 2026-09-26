@@ -91,7 +91,7 @@ def _best_and_worst(profile: dict, rid: int) -> tuple[dict | None, dict | None]:
 
 def storyline(*, state: str, record: dict, form: dict | None, streak: dict | None,
               all_play: dict | None, best: dict | None, worst: dict | None,
-              key_move: dict | None, weeks_played: int) -> str | None:
+              weeks_played: int) -> str | None:
     """One line for what this season is about so far.
 
     Derived from signals that exist, deliberately hedged. "Strong roster, bad
@@ -111,18 +111,17 @@ def storyline(*, state: str, record: dict, form: dict | None, streak: dict | Non
             return ("Strong roster, bad schedule: the all-play record is well "
                     "ahead of the real one.")
         if real_rate - ap_rate >= 0.25:
-            return ("The record is ahead of the performance — this team has "
+            return ("The record is ahead of the performance. This team has "
                     "been winning the weeks it needed to.")
     if streak and streak.get("length", 0) >= 3:
-        return (f"{streak['length']} straight weeks of {streak['kind']}, and "
-                "the table has started to notice.")
+        return f"{streak['length']} straight weeks of {streak['kind']}."
     if wins + losses >= 4 and losses >= 2 and wins >= 3:
         return f"{wins}-{losses} after a slow start."
-    if worst and worst["rank"] >= round(0.8 * (worst["n"] or 1)):
-        return (f"{worst['pos']} is still the problem, and it has not been "
-                "solved from the wire yet.")
-    if key_move:
-        return "The roster has been actively worked; the wire is doing real work here."
+    # Nothing else is a storyline. The line used to fall through to "<POS>
+    # is still the problem, and it has not been solved from the wire yet",
+    # which fired on 18 of 22 cards in week 3 as one template in both
+    # leagues: the machine hanging a verdict on a squadron mate's roster.
+    # A weak room is a fact the positional table already states as a rank.
     return None
 
 
@@ -134,7 +133,7 @@ def build(*, state: str, name: str, record: dict, standing: int | None,
     """The briefing block. Every field is optional; the template renders
     whatever is real and nothing else."""
     best, worst = _best_and_worst(profile, rid)
-    key_move = key_moves[-1] if key_moves else None
+    key_move = key_moves[0] if key_moves else None      # newest first
 
     position = None
     if weeks_played:
@@ -162,7 +161,7 @@ def build(*, state: str, name: str, record: dict, standing: int | None,
     watch: list[str] = []
     if worst and worst["rank"] >= round(0.7 * worst["n"]):
         watch.append(f"{worst['pos']} is the room most likely to cost a week"
-                     + (f" — {worst['nuance']}" if worst["nuance"] else ""))
+                     + (f": {worst['nuance']}" if worst["nuance"] else ""))
     if best and best.get("nuance") and "nothing behind" in (best["nuance"] or ""):
         watch.append(f"{best['pos']} carries this roster and has no cover behind it")
     for r in receipts[:1]:
@@ -186,8 +185,7 @@ def build(*, state: str, name: str, record: dict, standing: int | None,
         "watch": watch[:2],
         "storyline": storyline(state=state, record=record, form=form,
                                streak=streak, all_play=all_play, best=best,
-                               worst=worst, key_move=key_move,
-                               weeks_played=weeks_played),
+                               worst=worst, weeks_played=weeks_played),
         "receipts": receipts[:2],
     }
 

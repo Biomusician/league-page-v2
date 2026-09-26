@@ -206,6 +206,20 @@ def test_a_player_name_does_not_end_a_sentence():
     assert ex2.endswith("watch here.")
 
 
+def test_a_decimal_point_does_not_end_a_sentence():
+    """His previews are number-dense: the cap fell on "lost to DIP by 23."
+    with the 76 cut off behind it, a wrong margin under his byline."""
+    body = ("Sealed lost to DIP by 23.76 last week and the roster has not moved since, "
+            "which is the whole story of a team that drafted three tight ends and started "
+            "the wrong one twice in a row. Still, a win is a win.")
+    ex = excerpt_of(body, names=("Sealed", "DIP"))
+    assert "23.76" in ex
+    assert not ex.endswith("23.")
+    short = excerpt_of("POP scored 111.86 with Bryce Young's 24.08 doing the work. Eek.",
+                       names=("POP",))
+    assert short.startswith("POP scored 111.86 with Bryce Young's 24.08")
+
+
 def test_a_terminator_inside_a_quote_does_not_end_the_sentence():
     ex = excerpt_of('He called it "the worst roster I have ever seen!" and then '
                     "drafted three kickers on purpose.")

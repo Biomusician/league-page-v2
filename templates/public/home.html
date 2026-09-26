@@ -113,24 +113,38 @@
   </div>
 
   {% for t in myteam %}
+  {#  This week and this reader: what happened, what is next, where the
+      paper named them, the one thing that changed, the one thing to watch.
+      Five rows at most, one column, no storyline and no grade: a template
+      sentence fired on 18 of 22 cards and the Strength row was August's
+      ranks. The position line is the one place the standing appears. #}
   <div class="card" data-team="{{ t.slug }}" data-team-name="{{ t.name }}" hidden>
-    <p style="margin:.1rem 0"><strong>{{ t.name }}</strong></p>
-    {% if t.storyline %}<p class="detail">{{ t.storyline }}</p>{% endif %}
-    <dl>
-      {% if t.next %}<div><dt>Next</dt><dd>
+    <p style="margin:.1rem 0"><strong>{{ t.name }}</strong>
+      {% if t.position %}<span class="meta">· {{ t.position }}</span>{% endif %}</p>
+    <dl class="rows">
+      {% if t.last %}<div><dt>Last week</dt><dd>{{ t.last.verb }} {{ t.last.score }} vs
+        {%- if t.last.opponent_slug %} <a href="{{ lroot }}team/{{ t.last.opponent_slug }}/index.html">{{ t.last.opponent }}</a>
+        {%- else %} {{ t.last.opponent }}{% endif %}
+        {%- if t.last.median %} · {{ t.last.median }}{% endif %}
+        · outscored {{ t.last.outscored }} of {{ t.last.field }}</dd></div>{% endif %}
+      {% if t.next %}<div><dt>This week</dt><dd>
         {%- if t.next.opponent and t.next.opponent.slug %}vs <a href="{{ lroot }}team/{{ t.next.opponent.slug }}/index.html">{{ t.next.opponent.name }}</a>
         {%- else %}{{ t.next.names }}{% endif %}
         <span class="meta">{{ t.next.note }} ·
-          <a href="{{ lroot }}matchups/index.html#{{ t.next.anchor }}">on the board &rarr;</a></span></dd></div>{% endif %}
-      {% if t.position %}<div><dt>Where they stand</dt><dd>{{ t.position }}</dd></div>{% endif %}
-      {#  The one fact Sleeper does not push to their phone: what the record
-          would be against the whole league, which is the difference between
-          a good team with a bad schedule and a lucky one. #}
-      {% if t.all_play %}<div><dt>Against everybody</dt><dd>{{ t.all_play }}</dd></div>{% endif %}
-      {% if t.playoff %}<div><dt>Playoff outlook</dt><dd>{{ t.playoff }}</dd></div>{% endif %}
-      {% if t.strength %}<div><dt>Strength</dt><dd>{{ t.strength }}</dd></div>{% endif %}
-      {% if t.weakness %}<div><dt>Concern</dt><dd>{{ t.weakness }}</dd></div>{% endif %}
-      {% if t.key_move %}<div><dt>Recent move</dt><dd>{{ t.key_move }}</dd></div>{% endif %}
+          <a href="{{ lroot }}matchups/index.html#{{ t.next.anchor }}">on the board &rarr;</a></span>
+        {#  His own opening sentence about the game, once the preview is
+            published. The card never writes a pressure point of its own. #}
+        {% if t.pressure %}<span class="sub">{{ t.pressure }}</span>{% endif %}</dd></div>{% endif %}
+      {#  Three sections at most, then a count that opens the issue, where
+          the full list sits under the contents. Five links wrapped to 148px
+          of a 390px card. #}
+      {% if t.named %}<div><dt>Named in {{ t.named.label }}</dt><dd>
+        {%- for s in t.named.sections[:3] %}<a href="{{ lroot }}{{ t.named.href }}#{{ s.anchor }}">{{ s.title }}</a>{% if not loop.last %} · {% endif %}{% endfor %}
+        {%- if t.named.sections|length > 3 %} · <a href="{{ lroot }}{{ t.named.href }}">{{ t.named.sections|length - 3 }} more</a>{% endif %}</dd></div>{% endif %}
+      {#  One of the two, never both: what moved is news, and the room to
+          watch is the team page's to say when nothing moved. #}
+      {% if t.changed %}<div><dt>Changed</dt><dd>{{ t.changed }}</dd></div>
+      {% elif t.watch %}<div><dt>Watch</dt><dd>{{ t.watch }}</dd></div>{% endif %}
       {% if t.stake %}<div><dt>What Sunday is worth</dt><dd>{{ t.stake.if_win }} with a win,
         {{ t.stake.if_lose }} with a loss</dd></div>{% endif %}
     </dl>

@@ -58,6 +58,8 @@ def build(storage: Storage, league: League, week: int, names: dict[int, str],
     line = statistics.median(scores)
     high, low = scores[-1], scores[0]
     plays_median = median_game(storage.get_league(league.league_id) or {})
+    reserve_by_rid = {r["roster_id"]: set(r.get("reserve") or [])
+                      for r in storage.get_rosters(league.league_id)}
 
     out: dict[int, dict] = {}
     for pair in pairs:
@@ -67,6 +69,12 @@ def build(storage: Storage, league: League, week: int, names: dict[int, str],
             theirs = float(them.get("points") or 0)
             margin = round(abs(mine - theirs), 2)
             result = "W" if mine > theirs else "L" if mine < theirs else "T"
+            # The week against the whole league: the one number Sleeper
+            # never puts next to a result. "Outscored 9 of 11" is what
+            # separates a good week that lost from a bad week that won.
+            others = [float(row.get("points") or 0)
+                      for p in pairs for row in p if row["roster_id"] != rid]
+            outscored = sum(1 for s in others if s < mine)
 
             context = []
             if mine == high:
@@ -76,13 +84,20 @@ def build(storage: Storage, league: League, week: int, names: dict[int, str],
             if plays_median:
                 # On a league with a median game this is not colour, it is
                 # half the week's result.
-                med = ("beat the median too" if mine > line
-                       else "lost the median" if mine < line else "tied the median")
-                context.append(f"{med} ({line:g})")
+                # "Too" only when both halves went the same way: a loss
+                # above the median beat it anyway, and saying "too" after a
+                # loss read as a second loss.
+                if mine == line:
+                    med = "tied the median"
+                elif mine > line:
+                    med = "beat the median too" if result == "W" else "but beat the median"
+                else:
+                    med = "lost the median too" if result == "L" else "but lost the median"
+                context.append(f"{med} ({line:.2f})")
             elif mine > line:
-                context.append(f"above the week's median of {line:g}")
+                context.append(f"above the week's median of {line:.2f}")
             else:
-                context.append(f"below the week's median of {line:g}")
+                context.append(f"below the week's median of {line:.2f}")
 
             # The line Sleeper does not put in front of you: the difference
             # between being beaten and beating yourself. One swap, not a
@@ -91,17 +106,33 @@ def build(storage: Storage, league: League, week: int, names: dict[int, str],
             # kicker he had no choice about starting.
             bench = None
             if slots:
-                swap = best_bench_swap(storage, slots, me)
+                swap = best_bench_swap(storage, slots, me, reserve=reserve_by_rid.get(rid))
                 if swap and swap.get("delta", 0) > 0.01:
                     d = round(swap["delta"], 2)
+                    flips_game = result == "L" and d > margin
+                    # On a median league the swap can also flip the other
+                    # half of the week's result. The median is recomputed
+                    # with the swap applied, because the team's own score
+                    # is one of the twelve it is measured against.
+                    flips_median = False
+                    if plays_median and mine <= line:
+                        with_swap = sorted(others + [mine + d])
+                        flips_median = (mine + d) > statistics.median(with_swap)
+                    tail = ""
+                    if flips_game and flips_median:
+                        tail = ", which would have won it and beaten the median"
+                    elif flips_game:
+                        tail = ", which would have won it"
+                    elif flips_median:
+                        tail = ", which would have beaten the median"
                     bench = (f"{swap['benched']} on the bench outscored "
-                             f"{swap['started']} by {d:g}"
-                             + (", which would have won it"
-                                if result == "L" and d > margin else ""))
+                             f"{swap['started']} by {d:g}{tail}")
             out[rid] = {
                 "week": wk,
                 "result": result,
-                "score": f"{mine:g} – {theirs:g}",
+                # Sleeper keeps two decimals and so does every other score
+                # on the site; "110 – 98.2" read as a typo next to them.
+                "score": f"{mine:.2f} – {theirs:.2f}",
                 "points": round(mine, 2),
                 "margin": margin,
                 "opponent": names.get(them["roster_id"]) or f"Roster {them['roster_id']}",
@@ -109,5 +140,7 @@ def build(storage: Storage, league: League, week: int, names: dict[int, str],
                 "context": context,
                 "bench": bench,
                 "median_league": plays_median,
+                "outscored": outscored,
+                "field": len(others),
             }
     return out

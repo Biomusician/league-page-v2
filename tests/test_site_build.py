@@ -107,9 +107,10 @@ def test_standings_ten_and_twelve_team(site_env):
     _build(db, tmp)
     s10 = (tmp / "dist" / "surfeit" / "standings" / "index.html").read_text(encoding="utf-8")
     s12 = (tmp / "dist" / "disco" / "standings" / "index.html").read_text(encoding="utf-8")
-    assert s10.count("<tr><td>") == 10          # primary table, one row per team
+    # primary table, one row per team; the rank cell is hidden on phones
+    assert len(re.findall(r'<tr><td( class="ph")?>', s10)) == 10
     assert "Under the Hood" in s10              # advanced view present (weeks played)
-    assert s12.count("<tr><td>") == 12
+    assert len(re.findall(r'<tr><td( class="ph")?>', s12)) == 12
     assert "Team 12" in s12
 
 

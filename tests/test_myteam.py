@@ -138,12 +138,16 @@ def test_the_card_carries_the_team_briefing_not_a_stub(built):
     start = home.find('<div class="card" data-team=')
     assert start >= 0, "no team card rendered"
     body = home[start:home.find('<div class="card" data-team=', start + 10)]
-    # "Concern" is deliberately absent here: in this fixture no team has a
-    # reference rank, so every skill room scores the same and the briefing
-    # now refuses to name one room as both the strength and the concern.
-    for label in ("Next", "Where they stand", "Strength"):
+    # The card is about this week and this reader: the finished game and the
+    # next one are always there once a week has been played. No Strength row
+    # (August's ranks are not news) and no storyline slot (one template fired
+    # on 18 of 22 cards).
+    for label in ("Last week", "This week"):
         assert f"<dt>{label}</dt>" in body, label
-    assert body.count("<dt>") >= 3
+    for gone in ("Strength", "Concern", "Playoff outlook", "Where they stand"):
+        assert f"<dt>{gone}</dt>" not in body, gone
+    assert "outscored" in body and "against everybody" in body
+    assert body.count("<dt>") >= 2
 
 
 def test_personalisation_does_not_displace_the_commissioner(built):
@@ -175,3 +179,23 @@ def test_every_team_is_still_reachable_without_choosing(built):
 
 def test_the_personalisation_markup_leaks_nothing(built):
     assert audit_output(built, public_names=[]) == []
+
+
+def test_changed_is_a_move_from_the_latest_week_that_still_holds():
+    """The card's Changed row printed the team's first claim of the season
+    as news in week three."""
+    from leaguepage.site_build import newest_standing_move
+
+    def move(week, add, drop=None):
+        return {"week": week, "adds": [{"pid": add, "rid": 4}],
+                "drops": [{"pid": drop, "rid": 4}] if drop else []}
+
+    rows = [move(3, "p9"), move(2, "p7", "p1"), move(1, "p5")]     # newest first
+    assert newest_standing_move(rows, 4, 2, {"p9", "p7"}) is rows[0]
+    # p9 was cut again: the next newest in range stands
+    assert newest_standing_move(rows, 4, 2, {"p7"}) is rows[1]
+    # the dropped player came back: that move no longer holds
+    assert newest_standing_move(rows[1:], 4, 2, {"p7", "p1"}) is None
+    # nothing filed since the latest finished week
+    assert newest_standing_move(rows[2:], 4, 2, {"p5"}) is None
+    assert newest_standing_move(rows, 4, None, {"p9"}) is None

@@ -41,15 +41,22 @@ def _eligible(player_pos: str, slot: str) -> bool:
     return player_pos == slot
 
 
-def best_bench_swap(storage: Storage, roster_positions: list[str], row: dict) -> dict | None:
+def best_bench_swap(storage: Storage, roster_positions: list[str], row: dict,
+                    *, reserve: set[str] | None = None) -> dict | None:
     """Largest legal single benched-over-started improvement for one team-week.
-    Returns {benched, started, slot, delta, benched_points, started_points}."""
+    Returns {benched, started, slot, delta, benched_points, started_points}.
+
+    `reserve` is the roster's IR list. A matchup row's `players` carries
+    the reserve slots too, and a player on IR is not a bench a manager
+    could have started; without this the swap could name him. Sleeper
+    keeps no per-week reserve record, so a caller passes today's."""
     starters = row.get("starters") or []
     players_points = row.get("players_points") or {}
     if not starters or not players_points:
         return None
     layout = _slot_layout(roster_positions)
-    benched_ids = [pid for pid in players_points if pid not in starters]
+    benched_ids = [pid for pid in players_points
+                   if pid not in starters and pid not in (reserve or ())]
     best = None
     for i, sid in enumerate(starters):
         slot = layout[i] if i < len(layout) else "FLEX"

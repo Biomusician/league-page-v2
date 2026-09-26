@@ -47,7 +47,9 @@ LABELS = {
     "availability": "Starting Short", "cutline": "The Cutline",
     "draft": "Boldest Call", "value": "Best Value",
 }
-FORM_LABELS = {"hot": "Running Hot", "trouble": "In Trouble"}
+# Both are states of the scoring, and the headline under them carries the
+# number. "In Trouble" was the machine grading a peer; cold is a temperature.
+FORM_LABELS = {"hot": "Running Hot", "trouble": "Running Cold"}
 
 # Families whose story is one roster's, so the link is that team's page.
 _TEAM_PAGE = {"watch", "availability", "room", "standings", "form", "record"}

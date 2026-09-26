@@ -18,6 +18,16 @@ Preseason · no games played
 Record {{ team.record }} · standings #{{ team.standing }} · PF {{ team.pf }}
 {%- endif -%}
 {% if team.co_managed %} · co-managed command structure{% endif %}</p>
+{#  Enrolment from the page a shared link lands on. The home page's picker
+    was the only way in, and a reader sent straight here never saw it.
+    Without JavaScript this is a working link to that picker. #}
+<p class="pickme" data-pick-here="{{ team.slug }}"><a href="{{ lroot }}index.html#myteam"
+   data-pick-team="{{ team.slug }}">This is my team</a>
+  <span class="meta">saved in this browser only</span></p>
+{#  Once chosen the offer goes, line and all, and the page says whose it
+    is with the way back to the week. #}
+<p class="pickme" data-mine-here="{{ team.slug }}" hidden>Your team ·
+  <a href="{{ lroot }}index.html#myteam">see your week &rarr;</a></p>
 
 {#  LAST WEEK. Twenty-two team pages and one of them named a game result:
     this page answered "how am I doing" three times -- position, playoff

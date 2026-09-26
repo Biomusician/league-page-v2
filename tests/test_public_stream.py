@@ -76,7 +76,7 @@ def test_public_families_and_their_labels(item_id, kind, label):
 def test_form_is_labelled_by_its_direction():
     hot, cold = (public([inbox("signal:form:7", roster_ids=[7], direction=d)])[0]
                  for d in ("hot", "trouble"))
-    assert (hot["label"], cold["label"]) == ("Running Hot", "In Trouble")
+    assert (hot["label"], cold["label"]) == ("Running Hot", "Running Cold")
 
 
 def test_his_decisions_are_reused_not_second_guessed():

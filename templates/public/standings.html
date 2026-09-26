@@ -13,14 +13,14 @@ rooms &rarr;</a></p>
 <div class="tablewrap" tabindex="0" role="region" aria-label="{{ league.display_name }} standings">
 <table data-sortable>
   <caption class="meta">{{ league.display_name }} standings{% if weeks_played %}, through week {{ weeks_played }}{% endif %}.</caption>
-  <tr>{% if weeks_played %}<th scope="col" data-sort-type="number">#</th>{% endif %}<th scope="col" data-sort-type="text">Team</th>
+  <tr>{% if weeks_played %}<th scope="col" class="ph" data-sort-type="number">#</th>{% endif %}<th scope="col" data-sort-type="text">Team</th>
       <th scope="col" data-sort-type="number" data-sort-dir="desc">W</th>
       <th scope="col" data-sort-type="number" data-sort-dir="desc">L</th>
       <th scope="col" data-sort-type="number" data-sort-dir="desc">PF</th>
       <th scope="col" data-sort-type="number" data-sort-dir="desc">PA</th>
       {% if weeks_played %}<th scope="col" data-nosort>Streak</th>{% endif %}</tr>
   {% for t in standings %}
-  <tr>{% if weeks_played %}<td>{{ loop.index }}</td>{% endif %}<th scope="row" class="wrap">{{ team(t.name, team_links) }}</th><td>{{ t.wins }}</td><td>{{ t.losses }}</td>
+  <tr>{% if weeks_played %}<td class="ph">{{ loop.index }}</td>{% endif %}<th scope="row" class="wrap">{{ team(t.name, team_links) }}</th><td>{{ t.wins }}</td><td>{{ t.losses }}</td>
       <td>{{ t.pf }}</td><td>{{ t.pa }}</td>{% if weeks_played %}<td>{{ t.streak or "—" }}</td>{% endif %}</tr>
   {% endfor %}
 </table>
@@ -31,11 +31,11 @@ rooms &rarr;</a></p>
 <ul>{% for m in analysis.movers %}<li>{{ m }}</li>{% endfor %}</ul>
 {% endif %}
 {% if analysis and analysis.hot %}
-<h2 class="section-label">Hot</h2>
+<h2 class="section-label">Running Hot</h2>
 <ul>{% for m in analysis.hot %}<li>{{ m }}</li>{% endfor %}</ul>
 {% endif %}
 {% if analysis and analysis.trouble %}
-<h2 class="section-label">In Trouble</h2>
+<h2 class="section-label">Running Cold</h2>
 <ul>{% for m in analysis.trouble %}<li>{{ m }}</li>{% endfor %}</ul>
 {% endif %}
 {% if analysis and analysis.playoff %}

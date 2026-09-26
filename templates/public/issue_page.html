@@ -46,6 +46,16 @@
   </ol>
 </nav>
 {% endif %}
+{#  Where this issue names the reader's team, for the reader who picked
+    one on the home page: the sentence about him is what he opened the
+    link for, and it was at screen 3.6 of 19.9 with no way to jump. One
+    hidden line per team; the script reveals one. Says where, never what. #}
+{% if named %}
+<p class="meta named" data-named hidden><b><span data-myteam-name></span></b> is named in:
+  {% for n in named %}<span data-team="{{ n.slug }}" data-team-name="{{ n.name }}" hidden>
+    {%- for s in n.sections %}<a href="#{{ s.anchor }}">{{ s.title }}</a>{% if not loop.last %} · {% endif %}{% endfor -%}
+  </span>{% endfor %}</p>
+{% endif %}
 {% for s in issue.sections %}
 <section class="module" id="{{ s.anchor }}">
   <h2 class="section-label">{{ s.title }}</h2>

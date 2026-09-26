@@ -31,7 +31,7 @@ from leaguepage.config import (DIST_DIR, LEAGUES, PUBLISHED_DIR, SITE_URL, STATI
                                TEMPLATES_DIR, League, week_of, issue_label)
 from leaguepage.privacy import (ALWAYS_FORBIDDEN, MIN_HANDLE_LEN, PRIVATE_PATTERNS,
                                 handle_re, published_matcher)
-from leaguepage import (archive as _archive, last_week, matchup_identity,
+from leaguepage import (archive as _archive, last_week, matchup_identity, named_in,
                        prose, provenance, publish)
 from leaguepage.draft_value import SKILL_POSITIONS
 from leaguepage.editorial import load_coalitions
@@ -113,15 +113,25 @@ def _issue_description(ctx: dict, league) -> str:
 
 def _home_description(league, front: dict | None, latest: dict | None,
                       weeks_played: int, week: int) -> str:
-    """The front page's own lead is the hook. Falling back to a generic line
-    is fine; inventing one is not."""
+    """What a link to the league home shows in the group chat.
+
+    His own opening sentence from the newest published issue, verbatim.
+    The front page's curated lead came first here, and for four weeks the
+    chat card read "Double TDs (Double) took James Conner": a machine
+    line grading a peer's draft pick, stale since August. Never from an
+    unpublished preview build. Falling back to a generic line is fine;
+    inventing one is not."""
+    if latest and not latest.get("preview"):
+        hook = (latest.get("hook") or "").strip()
+        if hook:
+            return f"{hook} \u00b7 {league.display_name}, {_through(weeks_played)}."
+        head = (latest.get("headline") or "").strip()
+        if head:
+            return f"{head} \u00b7 {league.display_name}."
     lead = ((front or {}).get("lead") or {})
     hook = (lead.get("headline") or "").strip()
     if hook:
         return f"{hook} \u00b7 {league.display_name}, {_through(weeks_played)}."
-    head = ((latest or {}).get("headline") or "").strip()
-    if head:
-        return f"{head} \u00b7 {league.display_name}."
     return (f"{league.display_name}: the week read through synced data, "
             f"{_through(weeks_played)}.")
 
@@ -381,6 +391,13 @@ def _issue_ctx(snap: dict, *, preview: bool = False, live: dict | None = None) -
         # published file is ever rewritten to achieve it.
         if s["module_key"] in PERSISTENT_TAB_MODULES:
             continue
+        html = _render_md(_strip_duplicate_heading(s["content_md"], s["title"]))
+        if s["module_key"] == matchup_identity.CTP_MODULE:
+            # Each preview heading gets the id its game carries everywhere
+            # else, so a reader can be sent to his own game rather than to
+            # the top of nineteen screens. Render-time only: the frozen
+            # prose is untouched.
+            html = named_in.add_heading_ids(html, snap.get("matchups") or [])
         sections.append({
             "anchor": s["module_key"],
             "title": s["title"],
@@ -389,7 +406,7 @@ def _issue_ctx(snap: dict, *, preview: bool = False, live: dict | None = None) -
             # which is the right answer for them: nothing was recorded, so
             # nothing is claimed.
             "provenance": provenance.public_shape(s.get("provenance")),
-            "html": _render_md(_strip_duplicate_heading(s["content_md"], s["title"])),
+            "html": html,
         })
     lowdown = next((s for s in snap["sections"] if s["module_key"] == "lowdown"), None)
     excerpt = headline = hook = None
@@ -513,6 +530,24 @@ def _coalition_card(coalitions: dict, league: League, rid: int) -> dict | None:
     return None
 
 
+def newest_standing_move(rows: list[dict], rid: int, since_week: int | None,
+                         held: set[str]) -> dict | None:
+    """The newest move filed in the latest finished week or after it, while
+    it still holds: the players it added are still on the roster and the
+    ones it dropped have not come back. `rows` are newest first. A card's
+    "Changed" row read a week-one claim as this week's news."""
+    if since_week is None:
+        return None
+    for m in rows:
+        if m["week"] < since_week:
+            return None
+        adds = {a["pid"] for a in m.get("adds") or [] if a.get("rid") == rid}
+        drops = {d["pid"] for d in m.get("drops") or [] if d.get("rid") == rid}
+        if adds <= held and not (drops & held):
+            return m
+    return None
+
+
 def _published_module_sections(snaps: list[dict], module_key: str) -> list[dict]:
     out = []
     for snap in snaps:
@@ -613,8 +648,74 @@ def build_league(
                                 previews=previews, final=week_is_final)
     cards = [v.as_card(render_md=_render_md) for v in views]
 
+    # Which sections of an issue name which team: the index a reader who
+    # arrived from the group chat actually wants. Read with the names the
+    # issue froze, so a rename never re-attributes an old sentence, and
+    # against the rostered players' names, so a team called by a first
+    # name is not found in a player's.
+    from leaguepage.pubqa import _norm_tokens
+    from leaguepage.receipts import _distinctive_tokens
+
+    player_names: set[str] = set()
+    for r_ in storage.get_rosters(league.league_id):
+        for pid in (r_.get("players") or []):
+            nm_ = (storage.get_player(pid) or {}).get("full_name")
+            if nm_:
+                player_names.add(nm_)
+
+    players_by_word = named_in.player_index(player_names)
+
+    def _named_index(snap: dict, ctx: dict) -> list[dict]:
+        """Per team, the sections of this issue that name it, as links the
+        page can land: a section the page renders, or a game id it placed.
+        A game heading the page could not place sends the reader to the
+        preview section instead. A section naming every team says nothing
+        about any one of them and is left out; the reader's own game comes
+        first, then the sections that name the fewest teams."""
+        then = matchup_identity.snapshot_names(snap)
+        if not then:
+            return []
+        rendered = {sec["anchor"] for sec in ctx["sections"]}
+        placed = set().union(*(named_in.placed_ids(sec["html"]) for sec in ctx["sections"]))
+        distinct = _distinctive_tokens({rid: _norm_tokens(nm) for rid, nm in then.items()})
+        per_rid: dict[int, list[dict]] = {}
+        for rid, nm in then.items():
+            if rid not in slugs:
+                continue
+            secs = []
+            for sec in named_in.sections_naming(
+                    snap, rid, name=nm,
+                    distinctive={t for t, r_ in distinct.items() if r_ == rid},
+                    player_names=players_by_word):
+                if sec.get("game"):
+                    if sec["anchor"] not in placed:
+                        if sec["section"] not in rendered:
+                            continue
+                        sec = dict(sec, anchor=sec["section"])
+                elif sec["anchor"] not in rendered:
+                    continue
+                secs.append(sec)
+            per_rid[rid] = secs
+        reach: dict[str, int] = {}
+        for secs in per_rid.values():
+            for sec in secs:
+                if not sec.get("game"):
+                    reach[sec["anchor"]] = reach.get(sec["anchor"], 0) + 1
+        everyone = len(then)
+        out = []
+        for rid, secs in per_rid.items():
+            keep = [sec for sec in secs
+                    if sec.get("game") or reach.get(sec["anchor"], 0) < everyone]
+            keep.sort(key=lambda sec: (not sec.get("game"), reach.get(sec["anchor"], 0)))
+            if keep:
+                out.append({"slug": slugs[rid], "name": public_by_rid.get(rid, then[rid]),
+                            "sections": [{"title": sec["title"], "anchor": sec["anchor"]}
+                                         for sec in keep]})
+        return out
+
     # issue permalinks from frozen snapshots
     latest_ctx = None
+    named_newest: dict[str, dict] = {}
     # `snaps` is newest first, so the neighbour before an issue in the list
     # is the newer one. The imported archive pages have carried prev/next
     # since they were built; the issues published this season never had it,
@@ -623,8 +724,12 @@ def build_league(
         ctx = _issue_ctx(snap, live=(_live_strip(cards, week, week_is_final)
                                      if snap.get("issue_key") == f"week-{week:02d}"
                                      else None))
+        named = _named_index(snap, ctx)
         if latest_ctx is None:
             latest_ctx = ctx
+            named_newest = {n["slug"]: dict(n, href=snap["href"],
+                                            label=snap.get("issue_label") or "this issue")
+                            for n in named}
 
         def _neighbour(j: int) -> dict | None:
             if not 0 <= j < len(snaps):
@@ -634,7 +739,7 @@ def build_league(
 
         render(f"{snap['season']}/{snap['issue_key']}/index.html", "public/issue_page.html",
                2, description=_issue_description(ctx, league), og_type="article",
-               issue=ctx, current_nav="Archive",
+               issue=ctx, current_nav="Archive", named=named,
                newer=_neighbour(i - 1), older=_neighbour(i + 1),
                comments=_comments_ctx(league, snap["season"], snap["issue_key"]))
 
@@ -926,6 +1031,14 @@ def build_league(
             for _rid in _row["rids"]:
                 tx_by_rid.setdefault(_rid, []).append(_row)
 
+    held = {r_["roster_id"]: set(r_.get("players") or [])
+            for r_ in storage.get_rosters(league.league_id)}
+
+    def fresh_move(rid: int, since_week: int | None) -> dict | None:
+        row = newest_standing_move(tx_by_rid.get(rid, []), rid, since_week,
+                                   held.get(rid, set()))
+        return _move_ctx(row) if row else None
+
     def _move_ctx(row: dict) -> dict:
         # One shape for every surface that shows a move, with the team(s)
         # carried structurally so the page can put them first and link them.
@@ -1136,6 +1249,12 @@ def build_league(
     # one; the alternative is an account, and this product does not want one.
     myteam_cards: list[dict] = []
     team_cards = []
+    card_by_key = {c["key"]: c for c in cards}
+    # His ranking moving is the one "what changed" a reader cannot get
+    # from Sleeper. Same rows the power page prints, so the two agree.
+    rank_move_by_rid = {r_["roster_id"]: {"movement": r_["movement"], "rank": r_["rank"],
+                                          "since": (ranking_movers or {}).get("since")}
+                        for r_ in ranking_ctx if r_.get("movement") and ranking_movers}
     # The same derived record the standings table uses, so a team page
     # cannot say 2-0 while the table it links to says 1-0.
     _by_rid = {s["roster_id"]: s for s in standings}
@@ -1206,7 +1325,10 @@ def build_league(
             t_ = outlook["teams"][rid]
             playoff_line = (t_["band"] if outlook["stage"] == "bands"
                             else f"{t_['odds']:.0%} ({t_['band']})")
-        moves_ctx = [_move_ctx(m) for m in tx_by_rid.get(rid, [])[-3:]]
+        # The newest three. The rows are newest first, and `[-3:]` kept the
+        # three OLDEST, so a team page read its August claims as its key
+        # moves all season and the briefing's key move was the first one.
+        moves_ctx = [_move_ctx(m) for m in tx_by_rid.get(rid, [])[:3]]
         from leaguepage.leverage import rooting_interest
 
         rooting = []
@@ -1248,22 +1370,48 @@ def build_league(
                                 if d.startswith("playoff")), None),
             key_moves=moves_ctx, next_matchup=next_card,
             deltas=deltas.get(rid, []), receipts=team_receipts_by_rid.get(rid, []))
+        # The card is about this week and this reader: what happened, what
+        # is next, where the paper named them, the one thing that changed
+        # and the one thing to watch. It used to carry a template storyline
+        # (one sentence on 18 of 22 cards), a playoff placeholder on all 22,
+        # and a Strength row from August's ranks; none of those was news.
+        lw_ = last_week_by_rid.get(rid)
+        last_card = None
+        if lw_:
+            last_card = {
+                "verb": {"W": "Won", "L": "Lost", "T": "Tied"}[lw_["result"]],
+                "score": lw_["score"], "week": lw_["week"],
+                "opponent": lw_["opponent"], "opponent_slug": lw_.get("opponent_slug"),
+                "median": next((c_ for c_ in lw_["context"] if "median" in c_), None),
+                "outscored": lw_["outscored"], "field": lw_["field"],
+            }
+        my_card = card_by_key.get(mine.key) if mine else None
+        rank_move = rank_move_by_rid.get(rid)
+        new_move = fresh_move(rid, lw_["week"] if lw_ else None)
+        changed = None
+        if rank_move:
+            changed = (f"The Commissioner's ranking moved them {rank_move['movement']}, "
+                       f"to {_ordinal(rank_move['rank'])}, since the {rank_move['since']} board")
+        elif new_move:
+            changed = new_move["line"]
+        elif deltas.get(rid):
+            changed = deltas[rid][0]
+        position_bits = [briefing.get("position")]
+        if apd:
+            position_bits.append(f"{apd['wins']}-{apd['losses']} against everybody")
+        if outlook.get("stage") not in (None, "too_early") and playoff_line:
+            position_bits.append(playoff_line)
         myteam_cards.append({
             "slug": slugs[rid], "name": nm,
-            # What the record would be against the whole league: the
-            # difference between a good team with a bad schedule and a
-            # lucky one, and the one number Sleeper does not already
-            # push to their phone.
-            "all_play": ((_by_rid.get(rid) or {}).get("all_play")
-                         and f"{rec['wins']}-{rec['losses']} in the table, "
-                             f"{_by_rid[rid]['all_play']} against everybody"),
-            "storyline": briefing.get("storyline"),
-            "position": briefing.get("position"),
-            "playoff": briefing.get("playoff"),
-            "strength": briefing.get("strength"),
-            "weakness": briefing.get("weakness"),
-            "key_move": (briefing.get("key_move") or {}).get("line"),
+            "position": " · ".join(b_ for b_ in position_bits if b_),
+            "last": last_card,
             "next": briefing.get("next"),
+            # His own opening sentence about this game, once the preview is
+            # published; the card never writes a pressure point of its own.
+            "pressure": (my_card or {}).get("excerpt"),
+            "named": named_newest.get(slugs[rid]),
+            "changed": changed,
+            "watch": (briefing.get("watch") or [None])[0],
             "stake": _own_stake(leverage_teams.get(rid), public_names, next_card),
             "receipt": (briefing.get("receipts") or [None])[0],
         })
@@ -1276,7 +1424,8 @@ def build_league(
                description=(f"{nm}: {rec['wins']}-{rec['losses']}, "
                             f"{rec['fpts']:g} points for, positional room ranks, "
                             f"draft recap and what changed."),
-               team={"name": nm, "record": f"{rec['wins']}-{rec['losses']}",
+               team={"name": nm, "slug": slugs[rid],
+                     "record": f"{rec['wins']}-{rec['losses']}",
                      "standing": st, "pf": rec["fpts"],
                      "co_managed": bool(r.get("co_owners")),
                      "coalition": _coalition_card(coalitions, league, rid),
