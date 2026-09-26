@@ -90,4 +90,83 @@ def test_a_room_that_did_not_move_says_so(storage):
     aged = how_it_aged(storage, DISCO, row, through_week=3,
                        profile=profile, context=context)
     assert aged["room"]["solved"] is False
-    assert "still #12" in aged_line(aged)
+    # The data says so; the page does not. "The TE room is still #7" ran
+    # seven times down Disco's Force Flow as the only thing eleven moves
+    # had to report, which is filler, so a room that did not move and a
+    # player who has not started make no line at all.
+    assert aged_line(aged) == ""
+
+
+def test_the_drop_week_game_belongs_to_the_team_that_let_him_go(storage):
+    """Sleeper files the post-game waiver run in the week just played, so
+    the drop week holds the player's last game for the dropping team. The
+    live page credited 12.82 of those points to the team that claimed him
+    ("scored 21.8 for" a team he had scored 9.02 for)."""
+    row = _env(storage)
+    _week(storage, 1, points={3: {"cut": 12.82}}, starters={3: ["cut"]})
+    _week(storage, 2, points={7: {"cut": 9.02}}, starters={7: ["cut"]})
+    aged = how_it_aged(storage, DISCO, row, through_week=2,
+                       names={7: "Corn-Fed Fatties"})
+    dropped = aged["dropped"][0]
+    assert dropped["points"] == 9.02
+    assert dropped["claimed_by"] == "Corn-Fed Fatties"
+
+
+def test_bench_points_are_nobodys_points(storage):
+    row = _env(storage)
+    _week(storage, 2, points={7: {"cut": 30.0}}, starters={7: []})
+    _week(storage, 3, points={7: {"cut": 20.0}}, starters={7: ["cut"]})
+    aged = how_it_aged(storage, DISCO, row, through_week=3,
+                       names={7: "Corn-Fed Fatties"})
+    assert aged["dropped"][0]["points"] == 20.0
+    assert "Old Back has scored 20 for Corn-Fed Fatties" in aged_line(aged)
+
+
+def test_points_for_two_teams_are_not_credited_to_one(storage):
+    row = _env(storage)
+    _week(storage, 2, points={7: {"cut": 10.0}}, starters={7: ["cut"]})
+    _week(storage, 3, points={9: {"cut": 11.0}}, starters={9: ["cut"]})
+    aged = how_it_aged(storage, DISCO, row, through_week=3,
+                       names={7: "Corn-Fed Fatties", 9: "The Dude"})
+    assert aged["dropped"][0]["claimed_by"] is None
+    assert "Old Back has scored 21 elsewhere" in aged_line(aged)
+
+
+def test_a_bracketed_stage_name_is_the_same_stage(storage):
+    """August contexts spell the stage "preseason (consensus ranks)"; the
+    profile spells it without brackets. The comparison dropped every room
+    line as a stage change it was not."""
+    row = _env(storage)
+    _week(storage, 2, points={3: {"added": 9.0}}, starters={3: ["added"]})
+    profile = {"stage": "preseason consensus ranks", "ranks": {"RB": {3: 4}}}
+    context = {"stage": "preseason (consensus ranks)",
+               "adds": {"added": {"pos": "RB", "before": 12, "after": 12}}}
+    aged = how_it_aged(storage, DISCO, row, through_week=2,
+                       profile=profile, context=context)
+    assert aged["room"]["now"] == 4
+    other = dict(profile, stage="in-season blend")
+    aged = how_it_aged(storage, DISCO, row, through_week=2,
+                       profile=other, context=context)
+    assert aged["room"] is None
+
+
+def test_a_drop_filed_before_the_add_in_the_same_leg_is_not_a_second_thought(storage):
+    """Sleeper's leg holds a whole waiver run. A drop of the same player
+    that settled before the add is the old stint ending, and read as
+    "dropped again" it contradicted the move it was describing."""
+    row = dict(_env(storage), settled=5000)
+    storage.save_transactions(DISCO.league_id, 1, [
+        {"transaction_id": "early", "type": "free_agent", "status": "complete",
+         "adds": None, "drops": {"added": 3}, "roster_ids": [3], "leg": 1,
+         "status_updated": 4000, "created": 3990, "settings": {}, "metadata": None},
+    ])
+    _week(storage, 2, points={3: {"added": 12.0}}, starters={3: ["added"]})
+    aged = how_it_aged(storage, DISCO, row, through_week=2)
+    assert aged["added"][0]["dropped_after"] is None
+    storage.save_transactions(DISCO.league_id, 2, [
+        {"transaction_id": "late", "type": "free_agent", "status": "complete",
+         "adds": None, "drops": {"added": 3}, "roster_ids": [3], "leg": 2,
+         "status_updated": 9000, "created": 8990, "settings": {}, "metadata": None},
+    ])
+    aged = how_it_aged(storage, DISCO, row, through_week=2)
+    assert aged["added"][0]["dropped_after"]["week"] == 2

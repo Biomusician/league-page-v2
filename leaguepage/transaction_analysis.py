@@ -305,18 +305,41 @@ def _rationale(storage: Storage, league: League, tx: dict, ctx: dict | None,
 
 
 def _player_since(storage: Storage, league: League, pid: str, rid: int | None,
-                  after_week: int, through_week: int) -> dict:
+                  after_week: int, through_week: int, *,
+                  exclude_rid: int | None = None) -> dict:
     """Starts, points and weeks for one player since a move.
 
     `rid` of None follows the player wherever he went, which is how the
     dropped side gets read: the interesting question about a drop is what he
     did next, and for whom.
+
+    COMPLETE weeks only, and the week of the move counts: a claim made on
+    Wednesday whose player started on Sunday is what the reader asked
+    about, and it was invisible because the scan began the week after
+    (thirteen of The Surfeit's thirty-eight adds). Every week Sleeper has
+    pre-fetched holds a September starters list and zero points; scanning
+    those read a week-1 defense as "started 13 of 13 weeks since".
+
+    `exclude_rid` is for the dropped side. Sleeper's week N includes the
+    waiver run after week N's games, so the drop week holds the player's
+    last game for the team that let him go: "Drake Maye has scored 21.8
+    for Statistical Anomalies" counted 12.82 he scored for Los Bandidos
+    before they dropped him. Points are started points: a bench week is
+    not points scored for anybody.
     """
+    from leaguepage.matchup_analysis import COMPLETE, week_states
+
+    states = week_states(storage, league.league_id, through_week)
     starts = pts = weeks = 0
     holder = None
-    for wk in range(after_week + 1, through_week + 1):
+    holders: set[int] = set()
+    for wk in range(max(1, after_week), through_week + 1):
+        if states.get(wk) != COMPLETE:
+            continue
         for row in storage.get_matchups(league.league_id, wk):
             if rid is not None and row.get("roster_id") != rid:
+                continue
+            if exclude_rid is not None and row.get("roster_id") == exclude_rid:
                 continue
             pp = (row.get("players_points") or {}).get(pid)
             started = pid in (row.get("starters") or [])
@@ -324,11 +347,35 @@ def _player_since(storage: Storage, league: League, pid: str, rid: int | None,
                 continue
             holder = row.get("roster_id")
             weeks += 1
-            pts += float(pp or 0)
-            starts += 1 if started else 0
-    return {"starts": starts, "points": round(pts, 1), "weeks": weeks,
-            "roster_id": holder,
+            if started:
+                holders.add(holder)
+                starts += 1
+                pts += float(pp or 0)
+    return {"starts": starts, "points": round(pts, 2), "weeks": weeks,
+            "roster_id": holder, "lineups": len(holders),
             "ppg": round(pts / starts, 1) if starts else None}
+
+
+def _dropped_after(storage: Storage, league: League, pid: str, rid: int,
+                   after_week: int, through_week: int, *,
+                   after_ms: int | None = None) -> dict | None:
+    """The first later move in which the roster that added `pid` let him go
+    again, and what it took instead. Trades are not drops. "Later" is by
+    the moment a move settled when the add's is known: inside one leg a
+    drop filed before the add is the old stint, not a second thought."""
+    for wk in range(after_week, through_week + 1):
+        for tx in storage.get_transactions(league.league_id, wk):
+            if tx.get("status") != "complete" or tx.get("type") == "trade":
+                continue
+            settled = tx.get("status_updated") or tx.get("created")
+            if after_ms is not None and settled is not None and int(settled) <= int(after_ms):
+                continue
+            if (tx.get("drops") or {}).get(pid) != rid:
+                continue
+            adds = [p for p, r in (tx.get("adds") or {}).items() if r == rid]
+            return {"week": wk,
+                    "replacement": (_player(storage, adds[0]).get("name") if adds else None)}
+    return None
 
 
 def how_it_aged(storage: Storage, league: League, row: dict, *,
@@ -354,16 +401,30 @@ def how_it_aged(storage: Storage, league: League, row: dict, *,
         since = _player_since(storage, league, a["pid"], a["rid"], wk, through_week)
         if since["weeks"]:
             added.append({**since, "name": a.get("name") or a["pid"],
-                          "position": a.get("pos")})
+                          "position": a.get("pos"),
+                          "dropped_after": _dropped_after(storage, league, a["pid"],
+                                                          a["rid"], wk, through_week,
+                                                          after_ms=row.get("settled"))})
     for d in row.get("drops") or []:
-        since = _player_since(storage, league, d["pid"], None, wk, through_week)
+        since = _player_since(storage, league, d["pid"], None, wk, through_week,
+                              exclude_rid=d.get("rid"))
         if since["weeks"]:
+            # Points started for two different teams are nobody's "for X".
+            one_team = since.get("lineups", 0) <= 1
             dropped.append({**since, "name": d.get("name") or d["pid"],
                             "position": d.get("pos"),
-                            "claimed_by": names.get(since["roster_id"])})
+                            "claimed_by": (names.get(since["roster_id"])
+                                           if one_team else None)})
     room = None
     ctx = context or {}
-    if profile and ctx.get("adds"):
+    # The room comparison holds only inside one methodology stage: a rank
+    # recorded under the preseason board against today's in-season blend
+    # credits the move with a re-rank it did not cause. A context that
+    # recorded no stage predates the field and was preseason.
+    same_stage = (not profile or profile.get("stage") is None
+                  or _stage_key(ctx.get("stage") or "preseason consensus ranks")
+                  == _stage_key(profile.get("stage")))
+    if profile and ctx.get("adds") and same_stage:
         for pid, meta in ctx["adds"].items():
             pos, before = meta.get("pos"), meta.get("after")
             ranks = (profile.get("ranks") or {}).get(pos) or {}
@@ -378,28 +439,41 @@ def how_it_aged(storage: Storage, league: League, row: dict, *,
             "through_week": through_week}
 
 
+def _stage_key(stage: str | None) -> str:
+    """A methodology stage compared as words: contexts stored in August
+    spell it "preseason (consensus ranks)", today's profile without the
+    brackets, and the two are the same stage."""
+    import re as _re
+
+    return _re.sub(r"[^a-z]", "", (stage or "").lower())
+
+
 def aged_line(aged: dict) -> str:
-    """One sentence a reader can take at face value."""
+    """One sentence a reader can take at face value, or nothing.
+
+    Only bits that say something: a start, a later drop, a dropped player
+    scoring for somebody, a room that moved or stayed. "Has not started
+    since" said nothing eleven times down the Disco page and is gone; a
+    move with nothing to report yet gets no line rather than a filler."""
     bits = []
     for a in aged["added"]:
         if a["starts"]:
             bits.append(f"{a['name']} has started {a['starts']} of "
                         f"{a['weeks']} weeks since, for {a['points']:g} points")
-        else:
-            bits.append(f"{a['name']} has not started since")
+        later = a.get("dropped_after")
+        if later:
+            swap = f" for {later['replacement']}" if later.get("replacement") else ""
+            bits.append(f"{a['name']} was dropped again in week {later['week']}{swap}")
     for d in aged["dropped"]:
         where = f" for {d['claimed_by']}" if d.get("claimed_by") else " elsewhere"
         if d["starts"]:
             bits.append(f"{d['name']} has scored {d['points']:g}{where}")
-        else:
-            bits.append(f"{d['name']} has not started since{where}")
     room = aged.get("room")
-    if room:
-        if room["solved"]:
-            bits.append(f"the {room['position']} room went "
-                        f"#{room['before']} to #{room['now']}")
-        else:
-            bits.append(f"the {room['position']} room is still #{room['now']}")
+    if room and room["now"] != room["before"]:
+        # Movement either way is a fact worth a clause; "still #12" was the
+        # only thing eleven moves had to say and said it identically.
+        bits.append(f"the {room['position']} room went "
+                    f"#{room['before']} to #{room['now']}")
     if not bits:
         return ""
     # str.capitalize lowercases the rest, which turned "New Back" into "New
@@ -485,6 +559,7 @@ def analyze_transactions(storage: Storage, league: League,
                 "txn_id": txn_id, "week": wk,
                 "type": (tx.get("type") or "?").replace("_", " "),
                 "created": tx.get("created"),
+                "settled": tx.get("status_updated") or tx.get("created"),
                 "rids": rids, "adds": adds, "drops": drops,
                 "team_names": [public_names.get(r, f"Roster {r}") for r in rids],
                 "faab": bid or None, "faab_share": round(faab_share, 2),

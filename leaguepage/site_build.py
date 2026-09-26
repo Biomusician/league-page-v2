@@ -1266,12 +1266,17 @@ def build_league(
     # language model, so it says that rather than wearing a Claude badge it
     # has not earned.
     ff_prov = provenance.describe_machine("transactions") if meaningful else None
+    # What the market said: prices and counts from every claim, completed
+    # and failed, with fixed labels and no losing bidder named.
+    from leaguepage.wire_ledger import ledger as wire_ledger
+
+    wire = wire_ledger(storage, league, public_by_rid) if log else None
     render("transactions/index.html", "public/transactions.html", 2,
            force_flow_provenance=ff_prov,
            description=(f"Every completed add, drop and trade in "
                         f"{league.display_name}, with what each move was reading "
                         f"and what it cost."),
-           log=log, meaningful=meaningful,
+           log=log, meaningful=meaningful, wire=wire,
            editorial_groups=editorial_groups,
            current_nav="Force Flow")
 

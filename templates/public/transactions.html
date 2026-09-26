@@ -89,6 +89,46 @@ reading get labelled, not hidden.</p>
 </section>
 {% endif %}
 
+{% if wire %}
+<section class="module wire">
+  <h2 class="section-label">The Wire Ledger</h2>
+  {#  Prices and counts from every claim, completed and failed. Sleeper
+      shows a manager his own claims and nobody else's losing bids; this
+      says what a player cleared at and by how much, and never who lost.
+      Fixed labels, no verdicts. #}
+  <p class="meta">{{ wire.spend_line }}</p>
+  {% if wire.top_spenders %}
+  <p class="meta"><b>Top spenders:</b>
+    {% for t in wire.top_spenders %}{{ team(t.team, team_links) }} ${{ t.spent }} of ${{ t.budget }}{% if not loop.last %} · {% endif %}{% endfor %}</p>
+  {% endif %}
+  {% if wire.contested %}
+  <h3>Contested claims</h3>
+  {#  Five, newest first; the rest wait behind a count so the ledger does
+      not outgrow the moves it is reading. #}
+  <ul class="facts">
+    {% for c in wire.contested[:5] %}
+    <li>{% if c.label != "Outbid" %}<span class="tag">{{ c.label }}</span> {% endif %}{{ c.line }}</li>
+    {% endfor %}
+  </ul>
+  {% if wire.contested|length > 5 %}
+  <details><summary class="meta">{{ wire.contested|length - 5 }} earlier contested claim{{ "" if wire.contested|length == 6 else "s" }}</summary>
+    <ul class="facts">{% for c in wire.contested[5:] %}
+      <li>{% if c.label != "Outbid" %}<span class="tag">{{ c.label }}</span> {% endif %}{{ c.line }}</li>{% endfor %}</ul>
+  </details>
+  {% endif %}
+  {% endif %}
+  {% if wire.round_trips %}
+  <h3>Round trip</h3>
+  <ul class="facts">{% for r in wire.round_trips %}<li>{{ r.line }}</li>{% endfor %}</ul>
+  {% endif %}
+  {% if wire.untouched %}
+  <h3>Untouched</h3>
+  <p class="meta">No completed move since the draft and every draftee still on the roster:
+    {% for u in wire.untouched %}{{ team(u.team, team_links) }}{% if u.record %} ({{ u.record }}){% endif %}{% if not loop.last %} · {% endif %}{% endfor %}.</p>
+  {% endif %}
+</section>
+{% endif %}
+
 {% if log %}
 <section class="module">
   <h2 class="section-label">Transaction Log</h2>
