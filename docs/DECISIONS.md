@@ -3380,3 +3380,183 @@ modules that read the vocabulary and never make a request stay light. A
 test runs a subprocess and asserts `requests` is absent from
 `sys.modules` after importing them. Why: the owner stays the owner; the
 cost was the import, never the ownership.
+
+## 2026-09-26 — The head-to-head model exists, privately, and the header stays empty
+
+`leaguepage/h2h_model.py` is a documented win-probability model
+(`h2h-normal-shrink-0.1`): each team's score is normal, its mean is a
+shrinkage blend of the de-weeked observed mean and a preseason
+lineup-value prior adjusted for who is out, and the weight on observed
+scoring is the random-effects posterior weight n·τ²/(n·τ²+σ²). β is fitted
+per league on skill-position starter-weeks; σ² and τ² are pooled across
+both leagues by degrees of freedom (Disco 283 and Surfeit 530 alone, 394
+pooled on 20 df), and `refdata/h2h/constants_2026.json` records the fit,
+the intervals and those three choices. It passes every calibration
+property the brief set (identical teams 50:50, swap exactly
+complementary, variance pulls toward even, an Out starter costs on both
+layers, observed weeks earn weight) and still does not clear for print:
+the one backtest available scored a Brier of 0.261 against a coin flip's
+0.250, τ² on 20 degrees of freedom has a 95% interval of roughly 63 to
+730 (the spread's chi-square interval less the noise term, with σ²
+treated as known, so if anything too narrow), and the flagship week-3
+game moves from 73:27 to 88:12 across it (one Surfeit game from 63:37 to
+91:9).
+So the stage is `private-uncalibrated`. Nothing public imports it, the
+authoring packets do not carry it (a number in the packet would leak into
+previews the CTP contract keeps free of splits), and `ctp_header` still
+receives no odds. Its only surface is `scripts/h2h_forecast.py`, which
+writes each week's pre-kickoff forecasts once to a gitignored ledger and
+scores them when the week completes. Why: DECISIONS 2026-09-17 forbade
+invented odds, not a model; the honest next step is to let an
+out-of-sample record accumulate. The header opens when that ledger beats
+a coin flip on at least 84 games with an 80+ band that wins at 70% or
+better, ideally after a Disco prior-season refit; The Surfeit has no
+prior season and stays closed until Jonathan accepts Disco's record as a
+proxy. On Disco the number is head-to-head only; the median game is not
+in it. Two rules came out of the final review. A lineup mostly off the
+reference board (under half its starters rated) drops the prior on BOTH
+sides, so the league level still cancels, and the game runs on scoring
+alone only when each side has three observed weeks; otherwise it
+abstains. And a forecast for week N waits for week N−1 to be final and
+for constants fitted through it: week 4's eleven forecasts had been
+recorded while week 3 was still being played, and were removed from the
+ledger.
+
+## 2026-09-26 — The home card is about this week, and it says where the paper named you
+
+The Your Week card lost its storyline slot (one template sentence, "<POS>
+is still the problem, and it has not been solved from the wire yet", on
+18 of 22 cards in both leagues), the playoff placeholder (22 of 22 until
+week 3), and the Strength and Concern rows (August's reference ranks).
+It carries Last week (result, the median half on Disco, outscored N of
+M), This week (opponent and, once published, his own opening sentence),
+Named in (the sections of the newest issue that name the team, three
+links and a count), and one of Changed or Watch. The same index puts a
+hidden "is named in" line under an issue's contents, revealed for the
+reader's chosen team, and every preview heading now carries
+`id="game-lo-hi"` from the frozen roster pair, added at render time so
+no published file changes. The index links only what the page carries: a
+heading the renderer changed past matching (emphasis, a dash) sends the
+reader to the section instead of a dead anchor. His own game comes
+first, labelled as the game preview, then the sections naming the fewest
+teams; a section naming every team says nothing about any one and is
+left out. Why: readers arrive from the group chat on
+the issue page and want the sentence about them; it sat at screen 3.6 of
+19.9 with no way to jump. "Named in" indexes and never quotes, and a
+bare team name that is also a rostered player's first name does not
+count inside that player's name, in any word position ("Kats" in a
+player's surname is the player).
+
+## 2026-09-26 — Since-last-visit is not built
+
+The design exists (a per-league manifest of public stream ids and
+thresholded team state, diffed in localStorage) and was cut after the
+red team. The site redeployed three times per league in 27 days, all at
+publication, so on the two days anyone visits it would say what the hero
+already says or nothing; its fetch would also break the no-network
+promise `test_myteam` pins. Why: a return-visit feature without a
+refresh cadence is a manifest maintained forever to say "nothing
+changed". It comes back with a data-only redeploy job, which is an
+outward-facing action and Jonathan's to schedule.
+
+## 2026-09-26 — The wire ledger names prices, never losing bidders
+
+Force Flow gains "The Wire Ledger": spent of budget per team, the
+league's median winning bid above zero, contested claims from the
+winner's side ("claimed Drew Lock at $25, $6 clear of the next bid"),
+round trips (a drop the same roster reversed), and untouched rosters
+with their record. Claims are paired by player and settlement moment,
+never by week, because Sleeper's leg rolls over on different days in the
+two leagues; a winning bid a rival matched is "Won on priority", and
+the line says how many matched and how many bid less; rivals are counted
+by roster, never the winner's own; a winner below a losing bid is a
+record this reading does not understand and is left out; a claim bounced
+for a full roster never competed. Why: Sleeper shows a manager his own
+claims and nobody else's losing bids, so naming the runner-up is a
+disclosure and a social decision, which is Jonathan's and not a build
+step's. The fixed vocabulary is the one the voice review approved.
+
+## 2026-09-26 — "How it aged" says something or says nothing
+
+The line reads COMPLETE weeks only, counts the claim week (thirteen of
+The Surfeit's thirty-eight adds started the week they arrived and were
+invisible), names a later drop and its replacement, and drops the
+filler: "has not started since" and "the room is still #N" ran eleven
+times down Disco's page as the only thing those moves had to report. A
+room comparison holds only inside one methodology stage. Why: a
+pre-fetched future week carries a September starters list and zero
+points, which one refactor away would have printed "started 13 of 13
+weeks since"; and eleven identical sentences train a reader to skip the
+line on the week it finally says something. The dropped side excludes
+the dropping team's own drop-week game and counts started points only:
+Sleeper files a waiver run in the week just played, and the live page
+had credited one player's last game for the team that cut him to the
+team that claimed him (21.8 printed against 9.02 true). A drop filed
+earlier in the same waiver run than the add is the old stint, not
+"dropped again".
+
+## 2026-09-26 — Three regressions in what had shipped
+
+The public power page showed the Draft Issue's ranking after week 2's
+had been published, because it looked up the current week's label and a
+"preseason" label nothing writes; it now walks back to the newest
+published board and measures movement against the previous published
+one (never against the Draft Issue, which is in draft-value units).
+Story memory never searched the archive for a team's callsign and
+scoped the search by league after four slots had filled, so six of
+twelve Disco rosters got no callback; the callsign is a term now (short
+ones confirmed as a whole word in their own case, so "dip" is not DIP),
+and `search_archive` takes `league_slugs` into the query and the memo
+key. In a matchup only an archive issue naming both sides earns the
+"strong" callback and the interest lift, and a matchup's History quote
+must name both teams: callsign search had made every roster findable,
+and one-sided lines were outranking the pairings the archive actually
+has. `scripts/sync.py` recorded half of what the Desk's sync job does;
+both call `sync_jobs.record_league_context`. A team's Key Moves were its
+three OLDEST significant moves (the list is newest first and the code
+took the tail), so a team page read its August claims all season; they
+are the newest three now, and the card's Changed row takes only a move
+from the latest finished week that still holds. Why: each was a feature
+that existed and was silently not working.
+
+## 2026-09-26 — What changed since he wrote it is a QA finding, not a panel
+
+Publication QA gains `moved_since_saved`: a player named in a section
+who was added, dropped or traded after the section was last saved is a
+warning that names the move and the dates and rewrites nothing. The
+Room's chip ("data changed after this was written", no longer "research
+moved on") reads that finding. It used to compare a stored brief digest
+and store the new one on the same GET, so it showed for one page load
+and cleared itself; a save may not write the digest either, because the
+mutation audit pins what a save writes. Previews are checked one by
+one against their own `matchup:<slug>` save, and the finding carries
+that key so the chip lands on the preview; the first version read the
+assembled section against a "ctp" save time that almost never exists
+and checked no preview at all. Prose written straight to the store and
+never saved through the Desk has no save time and is not checked.
+Nothing prefills a rewrite request or a correction note from it. Why: the window between writing
+and publishing is hours in one sitting, and the surface he reads is QA.
+
+## 2026-09-26 — Smaller Desk corrections
+
+The Desk home counts only true blockers (`BLOCKING_KINDS`), matching the
+Room; its Next step skips triage when no story decision exists on this
+issue or the last one (none since 2026-09-04); and "Preview and publish"
+links to the publish page, not the POST-only route that answered 405.
+The direct `POST /issue/{key}/publish` route is deleted: it was the one
+publish outside the job table. Why: each was the Desk telling him
+something untrue about his own week.
+
+## 2026-09-26 — Machine lines drop their verdict words
+
+"In Trouble" became "Running Cold" on the front page and standings; the
+two em-dashes in the team briefing are gone; the bench line on Disco
+also says when one legal swap would have beaten the median, with the
+median recomputed with the swap applied and IR players excluded from the
+bench; a decimal point no longer ends a sentence in the card excerpt,
+which had cut "lost to DIP by 23.76" to "by 23." at the cap. Public CSS
+floors every label at 12px, shrinks the masthead on phones (222px to
+139px on Disco, 272px to 167px on The Surfeit), hints that the phone nav
+scrolls, and makes sort headers full-cell targets. Why: each machine
+line sits next to his prose, and the voice review found these were the
+ones that sounded like a grade or broke a number.

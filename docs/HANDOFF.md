@@ -11,6 +11,62 @@ work)**, POST_MVP.md (backlog).
 
 This file is IMPLEMENTATION STATE. Future features belong in ROADMAP.md.
 
+## Product tranche: useful, fun, habit-forming (2026-09-26)
+
+Nothing published, deployed or pushed. No historical prose touched. The
+week-3 editorial package and Jonathan's uncommitted week-2 files are as
+they were.
+
+**What shipped (reader).** The Your Week card is about this week: Last
+week, This week (with his published opening sentence), Named in (the
+sections of the newest issue that name the team, deep-linked, his own
+game first), and one of Changed (a ranking move, or a move from the
+latest finished week that still holds) or Watch; the template
+storyline, playoff placeholder and Strength/Concern rows are gone. Issue
+pages give every preview heading `id="game-lo-hi"` and show a hidden "is
+named in" line for the reader's chosen team; a heading the page cannot
+place links to the section instead. Team pages carry "This is my team",
+which becomes "Your team · see your week" once chosen. Team pages' Key
+Moves are the newest three (they were the oldest three). The home page's chat
+card uses his Lowdown opener. The power page shows the newest published
+ranking with movement and the biggest climb and fall (it was stuck on
+the Draft Issue), with his capsules and a link to the section he
+published it in. Force Flow has The Wire Ledger (prices, never losing
+bidders) and a "How it aged" line that only speaks when it has
+something. The bench line on Disco names a swap that would have beaten
+the median. Mobile: masthead 222px to 139px (Disco) and 272px to 167px
+(Surfeit) at 390, a 12px label floor, a scroll hint on the phone nav,
+full-cell sort targets, no horizontal scroll on any measured page at
+320.
+
+**What shipped (Commissioner).** A QA finding for a player who moved
+after a section was saved, checked preview by preview, which the Room's
+chip now reads (it used to clear itself on one page load). Desk home: true blockers only, triage
+skipped when he does not triage, the publish link fixed (it 405'd). The
+terminal sync records what the Desk sync records, and one league's
+failure there no longer skips the other. Callbacks search the callsign
+and scope by league inside the query; in a matchup only an issue naming
+both sides is a strong callback.
+
+**The model.** `leaguepage/h2h_model.py` + `h2h_inputs.py`, constants in
+`refdata/h2h/constants_2026.json`, private stage only. Run
+`scripts/derive_h2h_constants.py` after each completed week and
+`scripts/h2h_forecast.py` before kickoff and again after; the ledger is
+`data/h2h/forecasts_2026.json` (gitignored). The ledger is empty on
+purpose: week 4's eleven forecasts had been recorded while week 3 was in
+progress and were removed (a backup is in the session scratchpad, not
+the repo); a week-N forecast now waits for week N−1 to be final and for
+constants refitted through it. So the Tuesday routine is: sync with
+`--weeks-back 2`, `derive_h2h_constants.py`, then `h2h_forecast.py`.
+Nothing public or in the authoring packets reads it.
+
+**Removed.** The direct publish route, `static/surfeit-logo.jpg`,
+`templates/public/full_issue.html`.
+
+**Left for Jonathan.** The data-only refresh job (deploys); whether a
+losing bidder may ever be named in the ledger; whether the model's
+number may ever enter an immutable snapshot; the ROADMAP's next ten.
+
 ## Legacy identity, cleanup, performance, push readiness (2026-09-24, phase 5)
 
 Decisions in docs/DECISIONS.md (2026-09-24, seven entries after phase 4's
@@ -3115,7 +3171,8 @@ one of those exists, no remote path can be finished.
   root card), static/disco-logo-light.png (unused, kept for light
   contexts), static/surfeit-badge.png (Skunk Works roundel, transparent
   background for the dark theme; masthead + root card),
-  static/surfeit-logo.jpg (superseded white-background version, kept).
+  static/surfeit-logo.jpg (superseded white-background version; deleted
+  2026-09-26, nothing referenced it).
   build_site copies static/ -> dist/assets/.
 
 ## Private/public boundary (non-negotiable)
