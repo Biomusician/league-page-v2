@@ -327,10 +327,6 @@ CLAIMS: dict[str, Claim] = {
                        why="renders to a temp path, writes nothing "
                            "authoritative", exercised=False),
     # ----------------------------------------------------------- publish
-    "issue_publish": C((), ("published/**.json", "issues"), kind="publish",
-                       fs_dep="PUBLICATION ARTIFACT: the immutable snapshot",
-                       why="out of scope for hosted execution by decision, "
-                           "not by defect", exercised=False),
     "publish_start": C((), (), owner="job", kind="publish",
                        why="queues the publish job", exercised=False),
     # -------------------------------------------------------------- auth

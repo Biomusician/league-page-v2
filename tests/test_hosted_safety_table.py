@@ -36,7 +36,9 @@ def rows():
 
 
 def test_every_route_the_audit_finds_is_in_the_table(rows):
-    assert len(rows) >= 44, f"only {len(rows)} routes; the audit lost some"
+    # 43 since 2026-09-26: the direct POST /issue/{key}/publish route was
+    # deleted on purpose (the one publish outside the job table).
+    assert len(rows) >= 43, f"only {len(rows)} routes; the audit lost some"
     assert len({r["route"] for r in rows}) == len(rows), "duplicate route"
 
 

@@ -357,29 +357,6 @@ def test_the_site_build_names_a_snapshot_it_cannot_read(tmp_path):
         site_build._load_snapshots(LEAGUE, pdir)
 
 
-# ------------------------------------------------------ the direct route
-
-def test_the_direct_publish_route_will_not_race_a_live_job(env, monkeypatch):
-    """The one caller that did not go through the job table. It now asks
-    the table first and sends him to the progress panel if a publish of
-    this issue is already running, rather than starting a second one."""
-    from leaguepage import publish_jobs
-    from leaguepage.desk import create_app
-
-    db, tmp = env
-    _write_lowdown(tmp, ORIGINAL)
-    with Storage(db) as s:
-        _ready(s, tmp)
-    monkeypatch.setattr(publish_jobs, "get_job_for",
-                        lambda *a, **k: {"job_id": "j1", "active": True})
-    client = TestClient(create_app(db_path=db))
-    r = client.post(f"/commissioner/{LEAGUE.slug}/{SEASON}/issue/{KEY}/publish",
-                    follow_redirects=False)
-    assert r.status_code == 303
-    assert r.headers["location"].endswith(f"/issue/{KEY}/edit/publish")
-    assert _state(db, tmp)["files"] == []
-
-
 # ------------------------------------------- what the machine regenerates
 
 def _ctp(sec):

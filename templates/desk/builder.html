@@ -24,9 +24,10 @@
 
 <div class="card">
   <a href="/commissioner/{{ league.slug }}/{{ season }}/issue/{{ issue_key }}/preview"><b>Preview assembled issue →</b></a>
-  <form class="inline" method="post" action="/commissioner/{{ league.slug }}/{{ season }}/issue/{{ issue_key }}/publish">
-    <button class="primary" {% if blocking %}disabled{% endif %}>PUBLISH {{ issue_key|upper }}</button>
-    {% if blocking %}<span class="meta">blocked: {{ blocking|join("; ") }}</span>{% endif %}
-  </form>
+  {#  Publishing goes through the job table and nowhere else. This form used
+      to post to a second route that published directly, the one path that
+      could run beside a live publish job for the same issue. #}
+  <a class="btn primary" href="/commissioner/{{ league.slug }}/{{ season }}/issue/{{ issue_key }}/edit/publish">Publish {{ issue_key|upper }} →</a>
+  {% if blocking %}<span class="meta">blocked: {{ blocking|join("; ") }}</span>{% endif %}
 </div>
 {% endblock %}

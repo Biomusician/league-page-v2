@@ -636,7 +636,7 @@ they actually write, and the rest by reading the code:
 | `editor_approve` | `set_issue_status` | writes `issue_modules`, `matchup_state` |
 | `lowdown_save` | `set_issue_status` | prose plus `section_prose_state`, `issue_modules` |
 | `issue_build` | `set_meta` | `set_issue_status` only |
-| `issue_publish` | four file writes | the snapshot only; the HTML is the site build's |
+| `issue_publish` (deleted 2026-09-26) | four file writes | the snapshot only; the HTML is the site build's |
 | `sync_start` | file writes | none |
 | `publish_start`, `qa_action` | extra aliases of the same write | the writes they have |
 

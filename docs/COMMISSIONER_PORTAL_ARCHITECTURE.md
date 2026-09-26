@@ -598,11 +598,14 @@ Once the two halves of a click live in two databases, nothing does.
 | `issue_build` °<br><sub>/commissioner/{lg}/{yr}/issue/{issue}/build</sub> | — | — | n/a | NO |
 | `sync_start` °<br><sub>/commissioner/sync-start</sub> | — | — | job | NO |
 
-#### Publication (2 routes)
+#### Publication (1 route)
+
+The direct `issue_publish` route (POST .../issue/{issue}/publish) was
+deleted on 2026-09-26: it was the one publish outside the job table.
+Publishing is `publish_start` only.
 
 | route / action | cloud writes | local authoritative writes | transaction owner | safe hosted |
 | --- | --- | --- | --- | --- |
-| `issue_publish` °<br><sub>/commissioner/{lg}/{yr}/issue/{issue}/publish</sub> | — | `published/**.json`, `issues` | none | NO |
 | `publish_start` °<br><sub>/commissioner/{lg}/{yr}/issue/{issue}/edit/publish-start</sub> | — | — | job | NO |
 
 #### Authentication (3 routes)
