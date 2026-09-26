@@ -50,6 +50,8 @@ PRIVACY = "privacy"
 COHERENCE = "coherence"
 
 BLOCKER = "blocker"
+# The one freshness finding with a time axis; the Desk reads it by name.
+MOVED_SINCE_SAVED = "Player moved after this was saved"
 WARNING = "warning"
 
 CATEGORY_LABELS = {
@@ -982,9 +984,111 @@ def check_issue(storage: Storage, league: League, season: str, issue_key: str,
                                base_dir=base_dir, week=week)
     sections = [s for s in assembled["sections"] if s.get("included", True)]
     findings = check_sections(sections, ctx)
+    findings += moved_since_saved(storage, league, season, issue_key, sections, ctx,
+                                  base_dir=base_dir, week=week)
     rep = report(findings, ignored=ignored_findings(storage, league.slug, season, issue_key))
     rep["issue_key"] = issue_key
     return rep
+
+
+def _epoch_ms_to_iso(ms) -> str | None:
+    import datetime as _dt
+
+    try:
+        return _dt.datetime.fromtimestamp(int(ms) / 1000, tz=_dt.timezone.utc).isoformat()
+    except (TypeError, ValueError, OSError):
+        return None
+
+
+def moved_since_saved(storage: Storage, league: League, season: str, issue_key: str,
+                      sections: list[dict], ctx: QAContext, *,
+                      base_dir=None, week: int | None = None) -> list[Finding]:
+    """A player named in a section who was added, dropped or traded AFTER
+    the section was last saved.
+
+    The one question the Desk could not answer midweek: "what changed
+    since I wrote this?" The freshness checks compare prose against the
+    rosters as they stand; this one has a time axis. Every completed
+    transaction carries the moment it settled, and every saved section
+    carries the moment it was saved, so a claim that cleared on Wednesday
+    against a preview written on Tuesday is a fact, and this says so.
+    Advisory: it names the move and where it sits; it rewrites nothing.
+
+    The Common Tactical Picture is read preview by preview: each preview is
+    saved under its own `matchup:<slug>` key with its own save time, and
+    the finding carries that key so the Room's chip lands on the preview
+    it is about. Reading the assembled section against a "ctp" save time
+    that almost never exists checked no preview at all.
+
+    A section with no recorded save time (prose written straight to the
+    store and never saved through the Desk) is not checked: there is no
+    moment to compare against, and guessing one would invent the finding.
+    """
+    from leaguepage.matchup_identity import CTP_MODULE
+    from leaguepage.transaction_analysis import MAX_SCAN_WEEK
+
+    saved = storage.get_prose_state_rows(league.slug, season, issue_key)
+    if not saved:
+        return []
+    moves: list[tuple[str, str, str, int | None]] = []     # (when, player, what, rid)
+    for wk in range(0, MAX_SCAN_WEEK + 1):
+        for tx in storage.get_transactions(league.league_id, wk):
+            if tx.get("status") != "complete":
+                continue
+            when = _epoch_ms_to_iso(tx.get("status_updated") or tx.get("created"))
+            if not when:
+                continue
+            kind = "traded" if tx.get("type") == "trade" else None
+            for pid, rid in (tx.get("adds") or {}).items():
+                p = storage.get_player(pid) or {}
+                if p.get("full_name"):
+                    moves.append((when, p["full_name"], kind or "added", int(rid)))
+            for pid, rid in (tx.get("drops") or {}).items():
+                p = storage.get_player(pid) or {}
+                if p.get("full_name"):
+                    moves.append((when, p["full_name"], kind or "dropped", int(rid)))
+    if not moves:
+        return []
+
+    pieces: list[tuple[str, str, str]] = []      # (key, text, where)
+    for s in sections:
+        key = s.get("module_key") or ""
+        if key == CTP_MODULE and week is not None:
+            from leaguepage.issue_builder import _prose_of, issue_dir, matchup_children
+
+            kids = matchup_children(storage, league, season, issue_key, week,
+                                    base_dir=base_dir)
+            if kids:
+                idir = issue_dir(league, season, issue_key, base_dir)
+                for child in kids:
+                    pieces.append((child["section"], _prose_of(idir, child["section"]) or "",
+                                   f"the {child['title']} preview"))
+                continue
+        pieces.append((key, s.get("content_md") or "", "this section"))
+
+    out: list[Finding] = []
+    for key, text, where in pieces:
+        written_at = (saved.get(key) or {}).get("updated_at")
+        if not written_at or not text:
+            continue
+        seen: set[str] = set()
+        for when, name, what, rid in moves:
+            if when <= written_at or name in seen:
+                continue
+            if not re.search(rf"(?<![\w'])" + re.escape(name) + r"(?![\w'])", text):
+                continue
+            seen.add(name)
+            team = ctx.public_names.get(rid, f"Roster {rid}")
+            verb = {"added": f"was claimed by {team}", "dropped": f"was dropped by {team}",
+                    "traded": f"moved in a trade involving {team}"}[what]
+            out.append(Finding(
+                FRESHNESS, WARNING, MOVED_SINCE_SAVED,
+                f"{name} {verb} on {when[:10]}, after {where} was last saved "
+                f"({written_at[:10]}). Worth a look; nothing here is rewritten.",
+                key, excerpt=name,
+                evidence=[f"saved {written_at[:16]}", f"move settled {when[:16]}",
+                          f"{name}: {what}"]))
+    return out
 
 
 def check_snapshot(storage: Storage, league: League, snapshot: dict) -> dict:

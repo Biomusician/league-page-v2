@@ -25,7 +25,7 @@
             class="chip {% if c.children_written == c.children_total %}approved{% else %}edited{% endif %}"
             title="Matchup previews written, out of the week's total.">{{ c.children_written }} / {{ c.children_total }} written</span>{% endif %}
       {% if c.brief and c.brief.stale_prose %}<span class="chip stale"
-            title="Sleeper data was synced after this section was written; check the writing brief.">data updated since written</span>{% endif %}
+            title="A player named in this section was added, dropped or traded after it was last saved; the check below names the move.">data changed after this was written</span>{% endif %}
     {% endif %}
     {#  An included section with nothing in it is his call, not the
         system's: it used to remove itself, which hid the decision. #}

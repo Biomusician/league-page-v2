@@ -167,7 +167,7 @@ WEAK = [{"strength": "weak", "short": "origin unknown", "text": "x"}]
     # one section that never takes it.
     ({"included": True, "editable": True, "not_written": True, "empty": True},
      ("needs writing", "work")),
-    ({"included": True, "brief": {"stale_prose": True}}, ("research moved on", "ai")),
+    ({"included": True, "brief": {"stale_prose": True}}, ("data changed after this was written", "ai")),
 ])
 def test_rail_state_precedence(card, expected):
     assert _rail_state(card) == expected

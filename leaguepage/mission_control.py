@@ -97,14 +97,34 @@ def _section_counts(storage: Storage, league: League, season: str,
 def _blockers(storage: Storage, league: League, season: str,
               issue_key: str) -> list[str]:
     """What would refuse to publish, asked before he walks into it."""
-    from leaguepage.issue_builder import assemble_issue
+    from leaguepage.issue_builder import BLOCKING_KINDS, assemble_issue
 
     try:
         result = assemble_issue(storage, league, season, issue_key,
                                 enforce=False)
     except Exception as exc:                            # noqa: BLE001
         return [f"assembly failed: {type(exc).__name__}"]
-    return list(result.get("warnings") or [])
+    # The same filter the Issue Room applies. This returned every warning
+    # the assembler raised, so the home said "6 would block publish" while
+    # the Room, which publishes, said none would: the same disagreement the
+    # 09-08 fix closed in the other direction.
+    rows = result.get("warning_rows")
+    if rows is None:
+        return list(result.get("warnings") or [])
+    return [w["text"] for w in rows if w.get("kind") in BLOCKING_KINDS]
+
+
+def _triages(storage: Storage, league: League, season: str, week: int) -> bool:
+    """Has he recorded a story decision on this issue or the last one?
+    The draft issue counts as the one before week 1."""
+    keys = [f"week-{week:02d}", f"week-{week - 1:02d}" if week > 1 else "draft"]
+    for key in keys:
+        try:
+            if storage.get_story_decisions(league.slug, season, key):
+                return True
+        except Exception:                                # noqa: BLE001
+            continue
+    return False
 
 
 def _source_health(storage: Storage, league: League, season: str,
@@ -169,6 +189,11 @@ def league_status(storage: Storage, league: League) -> dict:
         if ((i.get("significance") or {}).get("score") or 0) >= WORTH_A_LOOK)
 
     out["sections"] = _section_counts(storage, league, season, issue_key, week)
+    # Whether the inbox is part of his practice at all. No decision on the
+    # current issue or the one before it means triage is not how he works
+    # this week, and "Triage 46 items" as the next step is a rung he has
+    # stepped over every week since the draft.
+    out["triages"] = _triages(storage, league, season, week)
     issue = storage.get_issue(league.slug, season, issue_key)
     # Published is answered by published/, the directory the site renders
     # from, never by the row: the row is written after the file, and a
@@ -223,7 +248,9 @@ def _next_action(row: dict) -> dict:
 
     if row["sync_stale"] and (row["worth_a_look"] or sec["empty"]):
         return sync
-    if row["worth_a_look"]:
+    # Triage leads only for a commissioner who triages. A row that does
+    # not say (an older caller, a test fixture) keeps the rung.
+    if row["worth_a_look"] and row.get("triages", True):
         n = row["worth_a_look"]
         return {"text": f"Triage {n} item{'' if n == 1 else 's'} in the Change Inbox",
                 "href": inbox,
@@ -238,8 +265,10 @@ def _next_action(row: dict) -> dict:
                 "href": f"{base}/issue/{key}/room",
                 "why": row["blockers"][0][:120]}
     if sec["total"] and not row.get("published"):
+        # The page, not the POST: `/issue/{key}/publish` answers a GET with
+        # 405, and the Next link pointed there for weeks.
         return {"text": f"Preview and publish week {week}",
-                "href": f"{base}/issue/{key}/publish",
+                "href": f"{base}/issue/{key}/edit/publish",
                 "why": "nothing blocks it; the publish page lists anything that looks unread"}
     if row["sync_stale"]:
         return sync
