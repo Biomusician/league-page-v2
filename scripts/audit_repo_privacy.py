@@ -4,8 +4,14 @@ This is the source-repo counterpart of the public-site audit in
 site_build.audit_output (which checks dist/). Run it before any push of
 main to GitHub:
 
-    .venv/Scripts/python.exe scripts/audit_repo_privacy.py            # HEAD
-    .venv/Scripts/python.exe scripts/audit_repo_privacy.py --history  # all commits
+    .venv/Scripts/python.exe scripts/audit_repo_privacy.py             # HEAD
+    .venv/Scripts/python.exe scripts/audit_repo_privacy.py --unpushed  # commits a push would send
+    .venv/Scripts/python.exe scripts/audit_repo_privacy.py --history   # all commits
+
+`--unpushed` is the pre-push check: every commit between the branch's
+upstream and HEAD, which is exactly what `git push` is about to publish.
+Each distinct file version is scanned once however many commits carry it,
+so even `--history` takes minutes rather than most of an hour.
 
 Checks every tracked file for:
   - private Sleeper handles (loaded from local editorial/managers.json,
@@ -68,6 +74,27 @@ HANDLE_EXEMPT = ("archive/",)
 TOKEN_EXEMPT = (".env.example",
                 "tests/test_project_consistency.py",
                 "tests/test_auth_chain_end_to_end.py")
+
+# Exact historical file versions (git blob ids) whose credential-shaped
+# strings are invented, checked one by one on 2026-12-01. They are already
+# on GitHub, and their files' current versions assemble the same fakes so
+# they never match. Without this list --history could never pass. A blob id
+# is those exact bytes: any later edit gets a new id and is scanned like
+# everything else, so nothing new can hide here. Only the credential
+# patterns are skipped; the handle scan still runs. Every entry is checked
+# against the live configuration by tests/test_repo_privacy_exemptions.py.
+KNOWN_INVENTED_BLOBS = {
+    "7f2ad0b49d02229bd8aad4b603dde2974f060bd2":
+        "docs/HANDOFF.md: names the bare postgres URL scheme",
+    "0a61c2488694f1f2f7c9c0e9f2954d0fbd75b2d3":
+        "tests/test_build_audit.py: fake tokens the site audit must catch",
+    "d2d708bcce7031faa5e8bbc5037daf873bd3f6c1":
+        "tests/test_build_audit.py: fake tokens the site audit must catch",
+    "87f5e3ca4334c782f2d2a3c161cc637b28bb8c41":
+        "tests/test_prose_repository.py: bare schemes in a list of leak markers",
+    "6a404e1847ae0d8d5ad48c069993e5f19bd35620":
+        "tests/test_supabase_auth.py: a 'proj' project URL and a u:pw@host DSN",
+}
 
 
 def _git(*args: str) -> str:
@@ -145,28 +172,51 @@ def _public_names() -> list[str]:
     return out
 
 
+def _scan(path: str, sha: str, text: str,
+          handle_pats: list[tuple[str, re.Pattern]]) -> list[str]:
+    """What one file version holds, as finding text without the commit."""
+    found = []
+    if not path.startswith(HANDLE_EXEMPT):
+        for h, pat in handle_pats:
+            if pat.search(text):
+                found.append(f"private handle ({h[:3]}***) in {path}")
+    if path not in TOKEN_EXEMPT and sha not in KNOWN_INVENTED_BLOBS:
+        for pat, label in TOKEN_PATTERNS:
+            if pat.search(text):
+                found.append(f"{label} pattern in {path}")
+    return found
+
+
 def audit(revs: list[str]) -> list[str]:
-    handles = _handles()
+    handle_pats = [(h, handle_re(h)) for h in _handles()]
     violations: list[str] = []
+    # A file version is the same bytes in every commit that carries it, so
+    # it is read and scanned once. Reading every file of every commit made
+    # --history take over forty minutes for 258 commits.
+    scanned: dict[tuple[str, str], list[str]] = {}
     for rev in revs:
-        files = _git("ls-tree", "-r", "--name-only", rev).splitlines()
-        for path in files:
+        for line in _git("ls-tree", "-r", rev).splitlines():
+            meta, path = line.split("\t", 1)
+            _mode, kind, sha = meta.split()
             if FORBIDDEN_PATHS.search(path):
                 violations.append(f"{rev[:10]}: forbidden path tracked: {path}")
-        blobs = {p: _git("show", f"{rev}:{p}") for p in files
-                 if not p.endswith((".jpg", ".png", ".gif", ".ico"))}
-        for path, text in blobs.items():
-            if not path.startswith(HANDLE_EXEMPT):
-                for h in handles:
-                    if handle_re(h).search(text):
-                        violations.append(
-                            f"{rev[:10]}: private handle ({h[:3]}***) in {path}")
-            for pat, label in TOKEN_PATTERNS:
-                if path in TOKEN_EXEMPT:
-                    break
-                if pat.search(text):
-                    violations.append(f"{rev[:10]}: {label} pattern in {path}")
+            if kind != "blob" or path.endswith((".jpg", ".png", ".gif", ".ico")):
+                continue
+            if (sha, path) not in scanned:
+                scanned[(sha, path)] = _scan(path, sha, _git("cat-file", "blob", sha),
+                                             handle_pats)
+            violations.extend(f"{rev[:10]}: {f}" for f in scanned[(sha, path)])
     return violations
+
+
+def _unpushed_revs() -> list[str]:
+    """Commits between the branch's upstream and HEAD: what a push sends."""
+    try:
+        upstream = _git("rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}").strip()
+    except subprocess.CalledProcessError:
+        raise SystemExit("this branch has no upstream, so 'unpushed' means nothing; "
+                         "run with --history instead") from None
+    return _git("rev-list", f"{upstream}..HEAD").split()
 
 
 def main() -> int:
@@ -177,8 +227,16 @@ def main() -> int:
         # handle). This audit covers the SOURCE history only.
         revs = _git("rev-list", "--exclude=refs/heads/site",
                     "--exclude=refs/remotes/*/site", "--all").split()
+        scope = "all reachable history"
+    elif "--unpushed" in sys.argv:
+        revs = _unpushed_revs()
+        scope = "unpushed commits"
+        if not revs:
+            print("repo privacy audit: nothing unpushed, nothing to check.")
+            return 0
     else:
         revs = ["HEAD"]
+        scope = "HEAD"
     violations = audit(revs)
     if violations:
         print(f"REPO PRIVACY AUDIT FAILED - {len(violations)} finding(s):")
@@ -189,7 +247,6 @@ def main() -> int:
                 print(f"  {v}")
         print("Do not push until these are resolved.")
         return 1
-    scope = "all reachable history" if "--history" in sys.argv else "HEAD"
     print(f"repo privacy audit clean ({scope}, {len(revs)} commit(s)).")
     return 0
 

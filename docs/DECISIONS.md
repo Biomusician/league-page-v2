@@ -3681,3 +3681,33 @@ suite tried to reach the live database (a network call the suite must
 never make) and failed whenever the host was unreachable. The subprocess
 now gets `DATABASE_URL` set empty, which wins over the file, unless the
 opt-in `LEAGUEPAGE_TEST_DATABASE_URL` is given.
+
+## 2026-12-01 — The repo audit can pass on history, and checks what a push sends
+
+`scripts/audit_repo_privacy.py --history` could never pass: 88 findings
+across five old file versions, all already on GitHub. Each was checked
+against every value in this machine's `.env` and none carries one. They
+are fake tokens in `tests/test_build_audit.py` (the site audit's own test
+fixtures), a "proj" Supabase URL and `u:pw@host` in an early
+`tests/test_supabase_auth.py`, and the bare postgres scheme in a leak list
+and in HANDOFF. The current versions of those files already avoid the
+patterns.
+
+They are exempt by git blob id (`KNOWN_INVENTED_BLOBS`), not by path or by
+string. A path exemption would hide whatever is later written into the
+file; a blob id is those exact bytes, so any edit is scanned normally. The
+exemption covers the credential patterns only, and
+`tests/test_repo_privacy_exemptions.py` checks every listed version
+against the live configuration.
+
+Two more changes. `--unpushed` audits exactly the commits between the
+branch's upstream and HEAD, which is what a push publishes; DEPLOY.md now
+names it as the pre-push check. And each distinct file version is scanned
+once however many commits carry it, so `--history` takes about 90 seconds
+instead of over forty minutes.
+
+The exemption tests had compared against the live configuration in name
+only. conftest points the settings loader at a missing file, so every one
+of them skipped. They now read `.env` themselves, assert only absences,
+and print nothing from it. Why: a check that can never pass gets skipped,
+and a pre-push check that takes forty minutes does not get run.

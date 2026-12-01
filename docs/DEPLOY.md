@@ -55,11 +55,16 @@ locally; Git carries only the finished audited artifact. That is the
 deliberate boundary, not a shortcut.
 
 Before ever pushing `main`, run the source-repo audit (tracked files for
-handles/credentials; `--history` for every commit):
+handles/credentials) over exactly the commits the push will send:
 
 ```
-.venv\Scripts\python.exe scripts\audit_repo_privacy.py --history
+.venv\Scripts\python.exe scripts\audit_repo_privacy.py --unpushed
 ```
+
+`--history` checks every commit (about 90 seconds) and passes since
+2026-12-01. Five old file versions whose fake test credentials were
+already on GitHub are listed by blob id in `KNOWN_INVENTED_BLOBS`, each
+checked against the live `.env` by `tests/test_repo_privacy_exemptions.py`.
 
 ## Deploy / redeploy to Vercel (direct CLI — still the Desk's method)
 

@@ -36,13 +36,34 @@ def _exempt() -> tuple[str, ...]:
     return tuple(re.findall(r'"([^"]+)"', body))
 
 
+def _live_env() -> dict[str, str]:
+    """This machine's `.env`, read directly.
+
+    Through `settings` these checks always skipped: conftest points the
+    loader at a file that does not exist, so no test sees real config by
+    accident. These are the tests that need it, and they only ever assert
+    an absence, so they read the file themselves and print nothing from it.
+    """
+    path = REPO / ".env"
+    out: dict[str, str] = {}
+    if not path.exists():
+        return out
+    for raw in path.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if line and not line.startswith("#") and "=" in line:
+            key, _, value = line.partition("=")
+            out[key.strip()] = value.strip().strip('"').strip("'")
+    return out
+
+
 def _real_refs() -> set[str]:
     """The project refs this machine is actually configured with, read at
     run time and never written down."""
     from leaguepage import project_check, settings
 
-    refs = {project_check.ref_of_dsn(settings.get(settings.DATABASE_URL)),
-            project_check.ref_of_url(settings.get(settings.SUPABASE_URL))}
+    env = _live_env()
+    refs = {project_check.ref_of_dsn(env.get(settings.DATABASE_URL)),
+            project_check.ref_of_url(env.get(settings.SUPABASE_URL))}
     return {r for r in refs if r}
 
 
@@ -51,7 +72,7 @@ def _real_password() -> str | None:
 
     from leaguepage import settings
 
-    dsn = settings.get(settings.DATABASE_URL)
+    dsn = _live_env().get(settings.DATABASE_URL)
     if not dsn:
         return None
     try:
@@ -105,3 +126,54 @@ def test_the_exempt_test_files_are_the_ones_that_need_the_shapes():
         assert "project_check" in text, (
             f"{rel} is exempt from the credential patterns but does not test "
             f"the module that needs those shapes")
+
+
+# ------------------------------------------------------------ historical versions
+#
+# Exact old file versions (blob ids) are exempt from the credential
+# patterns: already on GitHub, invented values, and the only reason
+# --history could not pass. They earn it the same way the exempt files do.
+
+def _known_blobs() -> dict[str, str]:
+    """Read the dict from the audit's source, as _exempt() does: importing
+    the script pulls in the whole package."""
+    src = (REPO / "scripts" / "audit_repo_privacy.py").read_text(encoding="utf-8")
+    body = src[src.index("KNOWN_INVENTED_BLOBS = {"):]
+    body = body[:body.index("\n}") + 2]
+    return dict(re.findall(r'"([0-9a-f]{40})":\s*"([^"]+)"', body))
+
+
+def _blob(sha: str) -> str | None:
+    import subprocess
+
+    out = subprocess.run(["git", "cat-file", "blob", sha], cwd=REPO,
+                         capture_output=True, text=True, encoding="utf-8",
+                         errors="replace")
+    return out.stdout if out.returncode == 0 else None
+
+
+def test_the_historical_list_is_short_and_every_version_exists():
+    blobs = _known_blobs()
+    assert 0 < len(blobs) <= 6, f"the historical exemption list is growing: {len(blobs)}"
+    for sha, why in blobs.items():
+        assert ":" in why, f"{sha} needs 'path: reason'"
+        if _blob(sha) is None:
+            pytest.skip("git objects not available in this checkout")
+
+
+@pytest.mark.parametrize("sha", sorted(_known_blobs()))
+def test_no_historical_version_carries_real_configuration(sha):
+    env = _live_env()
+    values = [v for v in env.values() if len(v) >= 10]
+    values += sorted(_real_refs())
+    password = _real_password()
+    if password and len(password) >= 6:
+        values.append(password)
+    if not values:
+        pytest.skip("no configuration on this machine to compare to")
+    text = _blob(sha)
+    if text is None:
+        pytest.skip("git objects not available in this checkout")
+    assert not any(v in text for v in values), (
+        f"historical version {sha[:10]} carries a real configuration value; "
+        f"it cannot stay exempt")
