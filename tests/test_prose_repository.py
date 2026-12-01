@@ -8,6 +8,7 @@ a store that was never contacted is worse than an honest gap.
 """
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 import threading
@@ -342,9 +343,16 @@ def test_the_postgres_write_is_one_guarded_statement():
 # -------------------------------------------------------- tools on disk
 
 def _tool(*args):
+    # The subprocess loads the repo's real .env, so on a machine with a
+    # DATABASE_URL in it the suite tried to reach the live database -- a
+    # network call, and a failure whenever that host was unreachable. A
+    # set-but-empty variable wins over the file; the opt-in live DSN still
+    # reaches the tool when it is given.
+    env = dict(os.environ)
+    env["DATABASE_URL"] = os.environ.get("LEAGUEPAGE_TEST_DATABASE_URL", "")
     return subprocess.run(
         [sys.executable, str(REPO_ROOT / "scripts" / "prose_tool.py"), *args],
-        capture_output=True, text=True, cwd=str(REPO_ROOT))
+        capture_output=True, text=True, cwd=str(REPO_ROOT), env=env)
 
 
 def test_the_inventory_round_trips_every_key_to_one_path(tmp_path):

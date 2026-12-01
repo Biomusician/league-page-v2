@@ -446,7 +446,10 @@ def self_inflicted(storage: Storage, league: League, team: dict,
 
     rid = team["roster_id"]
     out = []
-    eff = team.get("lineup_efficiency")
+    # lineup_efficiency is {actual, optimal, efficiency}. Comparing the dict
+    # itself to 0.9 raised TypeError, which took the whole matchup brief
+    # down the first time a week had any points in it.
+    eff = (team.get("lineup_efficiency") or {}).get("efficiency")
     if eff is not None and eff < 0.9:
         out.append(f"  left {round((1 - eff) * 100)}% of their own best lineup "
                    f"on the bench this week")
@@ -535,12 +538,25 @@ def notable_callback(matchup: dict, resolved: dict) -> tuple[str | None, list[st
     if reason is None:
         return None, []
     winner = _name(resolved, last.get("winner")) if last.get("winner") else "nobody"
-    return reason, [f"  week {last['week']}: {last['points']} — {reason}, "
+    when = f"{last['season']} week {last['week']}" if last.get("season") else f"week {last['week']}"
+    return reason, [f"  {when}: {_score_text(last, resolved)} — {reason}, "
                     f"won by {winner}"]
 
 
-def _points(meeting: dict) -> list[float]:
+def _score_text(meeting: dict, resolved: dict) -> str:
     raw = meeting.get("points")
+    if isinstance(raw, dict):
+        return ", ".join(f"{_name(resolved, rid)} {float(pts):.2f}" for rid, pts in raw.items())
+    return str(raw)
+
+
+def _points(meeting: dict) -> list[float]:
+    # matchup_analysis.head_to_head keys points by roster id. Reading only
+    # strings and lists made every real meeting unreadable, so this
+    # callback had never fired on real data: it saw (None, []) every week.
+    raw = meeting.get("points")
+    if isinstance(raw, dict):
+        return [float(x) for x in raw.values() if x is not None]
     if isinstance(raw, str):
         try:
             return [float(x.strip()) for x in raw.replace("–", "-").split("-")]

@@ -19,7 +19,7 @@ REPO = Path(__file__).resolve().parent.parent
 MIGRATIONS = REPO / "migrations"
 
 # The SQLite tables a hosted Desk needs. The Sleeper cache (players,
-# leagues, rosters, matchups, transactions, drafts, draft_picks) and the
+# leagues, rosters, matchups, transactions, drafts, draft_picks, brackets) and the
 # local archive index are deliberately absent: a hosted Desk re-syncs
 # those from Sleeper and re-indexes the archive, so they never migrate.
 EDITORIAL_TABLES = {

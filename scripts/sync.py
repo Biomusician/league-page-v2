@@ -1,6 +1,11 @@
 """Sync both leagues from Sleeper and print a status summary.
 
-Usage: .venv/Scripts/python.exe scripts/sync.py [--weeks-back N]
+Usage: .venv/Scripts/python.exe scripts/sync.py [--weeks-back N] [--history-only]
+
+A normal sync fetches every week of the current season not yet final on
+disk, then any past season not yet stored. --history-only does the second
+part alone: it touches no current-season data and moves no week the Desk
+reads, so it can run in the middle of an issue.
 """
 from __future__ import annotations
 
@@ -11,16 +16,39 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from leaguepage.ingest import sync_all
+from leaguepage.ingest import HistoryResult, sync_all, sync_history_all
 from leaguepage.storage import Storage
+
+
+def _print_history(h: HistoryResult | None) -> None:
+    if h is None:
+        return
+    seasons = sorted(h.fetched + h.stored)
+    span = f"{seasons[0]}-{seasons[-1]}" if seasons else "none"
+    print(f"       history: past seasons on disk {span}; fetched now: "
+          f"{', '.join(sorted(h.fetched)) or 'none'}")
+    for w in h.warnings:
+        print(f"       history warning: {w}")
 
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--weeks-back", type=int, default=1)
+    parser.add_argument("--weeks-back", type=int, default=1,
+                        help="refetch at least this many recent weeks (weeks not yet "
+                             "final on disk are always fetched)")
+    parser.add_argument("--history-only", action="store_true",
+                        help="fetch past seasons only; leave the current season alone")
     args = parser.parse_args()
 
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+
+    if args.history_only:
+        with Storage() as storage:
+            histories = sync_history_all(storage)
+        for h in histories:
+            print(f"[{'OK ' if not h.warnings else 'WARN'}] {h.league.slug:8s}")
+            _print_history(h)
+        return 1 if any(h.warnings for h in histories) else 0
 
     with Storage() as storage:
         results = sync_all(storage, weeks_back=args.weeks_back)
@@ -62,6 +90,7 @@ def main() -> int:
         )
         for w in r.warnings:
             print(f"       warning: {w}")
+        _print_history(r.history)
         if r.error:
             print(f"       error: {r.error}")
             ok = False

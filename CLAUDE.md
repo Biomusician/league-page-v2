@@ -9,7 +9,9 @@ docs/DECISIONS.md; current state in docs/HANDOFF.md.
 ## Run it
 
 ```
-.venv/Scripts/python.exe scripts/sync.py            # pull Sleeper data (both leagues)
+.venv/Scripts/python.exe scripts/sync.py            # pull Sleeper data (both leagues, every week not yet final, past seasons once)
+.venv/Scripts/python.exe scripts/sync.py --history-only   # past seasons only; leaves the current season alone
+.venv/Scripts/python.exe scripts/league_history.py --league disco   # all-time records, streaks, record book (also: h2h A B | book | crosscheck)
 .venv/Scripts/python.exe scripts/import_archive.py  # index archive/*.md newsletters
 .venv/Scripts/python.exe scripts/import_fantasy_bot.py --league disco --week 3
 .venv/Scripts/python.exe scripts/import_dfs.py --week 3
@@ -40,6 +42,12 @@ Tests are fully synthetic — no network. Keep it that way.
 - `leaguepage/storage.py` — one SQLite DB (`data/league.sqlite3`): raw Sleeper payloads
   as JSON blobs + editorial tables (archive_issues with FTS5, takes, bit_usage).
 - `leaguepage/ingest.py` — idempotent sync, incl. drafts. Players dict cached 20h.
+  Fetches every week not yet final; walks `previous_league_id` and stores each
+  finished season once (Disco reaches back to 2019; The Surfeit starts in 2026).
+- `leaguepage/league_history.py` — one game log across every stored season,
+  bound by owner_id (never roster id), and the views on it: all-time records,
+  season finishes, head-to-head, streaks, record book. Private packet surfaces
+  read it; public pages still read the current season only.
 - `leaguepage/archive.py` — indexes `archive/**/*.md` (frontmatter + filename fallback).
 - `archive/` — imported historical newsletters, **checked into git**. This is the
   editorial memory corpus; never delete or regenerate it casually.

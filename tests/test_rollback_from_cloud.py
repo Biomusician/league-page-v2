@@ -128,7 +128,7 @@ def about_row():
 # the rows are copied from this machine's own cache instead, which is the
 # same rows the same sync would fetch.
 SLEEPER_TABLES = ("leagues", "league_users", "rosters", "matchups", "drafts",
-                  "draft_picks", "players", "transactions", "meta",
+                  "draft_picks", "brackets", "players", "transactions", "meta",
                   "sync_snapshots")
 
 

@@ -201,6 +201,20 @@ def test_roast_ammo_is_never_invented(env):
     assert all(line.startswith("  ") for line in lines)
 
 
+def test_bench_points_read_the_efficiency_inside_the_dict(env):
+    """analyze_week gives lineup_efficiency as {actual, optimal, efficiency}.
+    Comparing the dict to 0.9 raised TypeError and took the whole brief
+    down the first week any team had points with a lineup on it."""
+    s, _db = env
+    _a, m = _week(s)
+    team = {**m["teams"][0],
+            "lineup_efficiency": {"actual": 80.0, "optimal": 100.0, "efficiency": 0.8}}
+    lines = research.self_inflicted(s, LG, team, weeks_played=1)
+    assert any("left 20% of their own best lineup" in line for line in lines)
+    team["lineup_efficiency"] = {"actual": 0.0, "optimal": 0.0, "efficiency": None}
+    research.self_inflicted(s, LG, team, weeks_played=1)
+
+
 def test_a_kicker_reach_is_not_ammunition(env):
     """Consensus ranks every kicker below the draftable range while lineups
     force each team to draft one, so the deviation measures the reference
@@ -270,6 +284,18 @@ def test_the_callback_names_the_winner_by_public_name():
     m = {"h2h": {"meetings": [_meeting(3, 118.0, 115.5, winner=7)]}}
     _reason, lines = research.notable_callback(m, {7: {"name": "Wild SeeKats"}})
     assert "Wild SeeKats" in lines[0]
+
+
+def test_the_real_head_to_head_shape_is_read():
+    """matchup_analysis and league_history key points by roster id. The
+    callback read only strings and lists, so on real data it never fired."""
+    m = {"h2h": {"meetings": [
+        {"season": "2024", "week": 14, "points": {3: 207.24, 7: 112.32}, "winner": 3}]}}
+    reason, lines = research.notable_callback(m, {3: {"name": "Boutte QBs"},
+                                                  7: {"name": "Secret Asian Man"}})
+    assert reason is not None and "beating" in reason
+    assert "2024 week 14" in lines[0]
+    assert "Boutte QBs 207.24" in lines[0] and "Secret Asian Man 112.32" in lines[0]
 
 
 def test_a_meeting_with_unreadable_points_is_not_guessed_at():

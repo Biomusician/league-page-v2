@@ -15,7 +15,7 @@ ranked by what it unlocks for the reader against what it costs:
 | # | Item | Why it is next | Cost |
 | --- | --- | --- | --- |
 | 1 | A data-only refresh job: sync, record, build, deploy without an issue | The site changed three times per league in 27 days. Every return-visit idea (since-last-visit, live moves, a Tuesday Force Flow) waits on this. It deploys, so it is Jonathan's to schedule. | small, Jonathan |
-| 2 | Disco prior-season chain sync (`previous_league_id`) | Real head-to-head history for the rivalry card and "last meeting", last season's champion, and ~170 scores to refit the model's variance. Fetch once; bind people by `owner_id`, never roster id. | medium |
+| 2 | ~~Disco prior-season chain sync (`previous_league_id`)~~ | **Done 2026-11-30**, and the chain reaches 2019, not one season. See HANDOFF and the follow-ups below. | done |
 | 3 | Keep the model's ledger running each week | Once the previous week is final: `scripts/derive_h2h_constants.py`, then `scripts/h2h_forecast.py` before kickoff, and again after the week completes to score it. The header opens only when the ledger beats a coin flip on 84+ games (DECISIONS 2026-09-26). | weekly, trivial |
 | 4 | "In the archive" list on Disco team pages | Links only (issue title and week), whole-token callsigns, league-scoped, closed behind a count. Built on the callback fix that shipped. | small |
 | 5 | Force Flow: this week above last week's selections, the log closed on phones | 10.6 screens on Disco; the ledger added a screen on The Surfeit. | small |
@@ -24,6 +24,16 @@ ranked by what it unlocks for the reader against what it costs:
 | 8 | Collapse the Desk's workspace, builder, preview, Lowdown page and long-form editor into the Room | Five pages he never walks; `set_theme` must move to the Room first; ten or more test files each. | large |
 | 9 | Merge the Change Inbox's redundant producers | 98 of 109 items sit in the collapsed Context group; three producers per transaction. The scorer is untouched. | medium |
 | 10 | Pageview counts, if he wants them | Nobody can tell whether anyone reads the paper. A privacy decision before it is a technical one. | Jonathan |
+
+### Follow-ups from the history warehouse (2026-11-30)
+
+| Item | Why | Cost |
+| --- | --- | --- |
+| Current-season backfill: one ordinary sync once week 2 is published | The database stops at week 2; Sleeper is in week 12. Held so the Desk's week did not move under week 2. | trivial, Jonathan |
+| Confirm the aliases hop, sealed, emco, fingers in `editorial/managers.json` | The schedule pins each to one Sleeper account and the 2021 results all agree, but only a confirmed alias may resolve a name to a team page. | trivial, Jonathan |
+| A notability rule for history, then let interest and angles read all seasons | With seven seasons nearly every pair has met, so "has history" separates nothing. A playoff meeting, a lopsided series, a recent rematch. | small |
+| Public surfaces: all-time record and rivalry line on team and matchup pages | The data and the verified finishes exist; what to show publicly is his call. Names through the existing privacy audit. | medium, Jonathan first |
+| Refit the h2h model's variance on seven seasons of scores | The roadmap wanted ~170 more scores; there are now ~1,100 regular-season team-games. Scoring changed slightly in 2020, 2021, 2024. | small |
 
 Decided against in the tranche and not to be re-proposed without new
 evidence: public odds in the CTP header (until item 3 says otherwise), a

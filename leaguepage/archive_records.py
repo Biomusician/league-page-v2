@@ -1,9 +1,15 @@
-"""Six seasons of titles that Sleeper cannot tell you about.
+"""Six seasons of titles, as the newsletter's own masthead recorded them.
 
-The Sleeper API reaches back one previous season. The `Seasons Past` block
-that ran in the masthead of thirty-three Disco issues reaches back to 2019,
-including 2024 — a season for which no issue exists at all, because the 2025
-issues carried the ledger forward.
+The `Seasons Past` block that ran in the masthead of thirty-three Disco
+issues reaches back to 2019, including 2024 — a season for which no issue
+exists at all, because the 2025 issues carried the ledger forward.
+
+This was written believing Sleeper reached back one season. It reaches back
+to 2019 (`previous_league_id`, see league_history), and the ledger has since
+been checked against Sleeper's brackets: every champion agrees, and the
+masthead's "Loser" is the toilet-bowl loser, not regular-season last
+(`scripts/league_history.py --league disco crosscheck`). The ledger stays
+what it is -- what the newsletter said at the time.
 
 This is the one thing in the archive worth parsing by machine. Everything
 else in those newsletters names its winner in free prose, in every syntactic
@@ -155,6 +161,7 @@ def ledger_note(rows: list[dict]) -> str:
     if not rows:
         return ""
     span = f"{rows[-1]['season']}–{rows[0]['season']}"
+    # It used to add that Sleeper's records do not reach back this far.
+    # They do, to 2019, so the claim came out rather than shipping false.
     return (f"Read out of the masthead of the newsletters themselves, "
-            f"{span}. Sleeper's records do not reach back this far; these do "
-            f"because somebody wrote them down at the time.")
+            f"{span}, as somebody wrote them down at the time.")

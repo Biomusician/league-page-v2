@@ -167,4 +167,6 @@ def test_a_name_nobody_claims_still_appears():
 def test_the_note_says_where_the_numbers_came_from():
     note = ledger_note([{"season": "2024"}, {"season": "2019"}])
     assert "2019" in note and "2024" in note
-    assert "Sleeper" in note
+    assert "masthead" in note
+    # Sleeper reaches back to 2019, so the note must not say it cannot
+    assert "do not reach back" not in note

@@ -154,8 +154,14 @@ def _stage_sleeper(slug: str):
                 "(if it synced) is kept.",
                 code="league_sync_failed",
                 detail=result.error or "unknown error")
-        return (f"{result.rosters} teams, {result.picks} picks, "
-                f"weeks {result.weeks_synced or '—'}")
+        msg = (f"{result.rosters} teams, {result.picks} picks, "
+               f"weeks {result.weeks_synced or '—'}")
+        history = result.history
+        if history and history.fetched:
+            msg += f"; past seasons fetched: {', '.join(sorted(history.fetched))}"
+        if history and history.warnings:
+            msg += f"; history: {history.warnings[0]}"
+        return msg
     return run
 
 

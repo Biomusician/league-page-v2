@@ -1710,8 +1710,9 @@ def build_league(
             _write(out_dir, f"{league.slug}/archive/a{legacy_id}/index.html",
                    _redirect_html(f"../issue/{slug}/"), pages)
 
-    # Six seasons of titles Sleeper cannot reach, read out of the mastheads
-    # that recorded them at the time. Names resolve to team pages only where
+    # Six seasons of titles, read out of the mastheads that recorded them at
+    # the time (checked against Sleeper's brackets: league_history
+    # crosscheck). Names resolve to team pages only where
     # a CONFIRMED alias says who they are.
     from leaguepage.archive_records import (drop_private_names, ledger_note,
                                             resolve_handles, season_ledger)
@@ -1725,8 +1726,9 @@ def build_league(
           "manager_keys": manager_for_roster(_managers, league.slug, rid)}
          for rid in names],
         _managers)
-    # Seasons Sleeper cannot reach, recovered from the records printed in
-    # the previews rather than from any stated result. Inference, labelled
+    # Seasons recovered from the records printed in the previews rather
+    # than from any stated result (2021's 52 games all match Sleeper, which
+    # turned out to reach back that far after all). Inference, labelled
     # as inference; a season whose names are not all publishable does not
     # ship at all, because publishing half of it misstates every record.
     from leaguepage.archive_results import (coverage_note, drop_private_results,

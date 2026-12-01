@@ -224,15 +224,9 @@ def derived_records(storage: Storage, league_id: str,
             # can answer: both leagues pair every roster every week.
             played_rows = [r for pair in by_mid.values() if len(pair) == 2
                            for r in pair]
-            if played_rows:
-                line = statistics.median(float(r.get("points") or 0)
-                                         for r in played_rows)
-                for r in played_rows:
-                    rec = out.setdefault(r["roster_id"], dict(blank))
-                    pts = float(r.get("points") or 0)
-                    key = ("wins" if pts > line
-                           else "losses" if pts < line else "ties")
-                    rec[key] += 1
+            for rid, outcome in median_results(played_rows).items():
+                rec = out.setdefault(rid, dict(blank))
+                rec[_RECORD_KEY[outcome]] += 1
         for pair in by_mid.values():
             if len(pair) == 1:
                 rec = out.setdefault(pair[0]["roster_id"], dict(blank))
@@ -252,6 +246,20 @@ def derived_records(storage: Storage, league_id: str,
         rec["fpts"] = round(rec["fpts"], 2)
         rec["pa"] = round(rec["pa"], 2)
     return out
+
+
+def median_results(played_rows: list[dict]) -> dict[int, str]:
+    """roster_id -> W/L/T against the week's median score.
+
+    `played_rows` are the rows of rosters that played a paired game that
+    week; the median is over exactly those, and only they get a result.
+    One definition for this season's records and for every past season's.
+    """
+    if not played_rows:
+        return {}
+    line = statistics.median(float(r.get("points") or 0) for r in played_rows)
+    return {r["roster_id"]: _outcome(float(r.get("points") or 0), line)
+            for r in played_rows}
 
 
 def all_play(scores: dict[int, list[tuple[int, float]]]) -> dict[int, dict]:
@@ -396,6 +404,7 @@ def season_efficiency(storage: Storage, roster_positions: list[str],
 
 
 WIN, LOSS, TIE = "W", "L", "T"
+_RECORD_KEY = {WIN: "wins", LOSS: "losses", TIE: "ties"}
 
 
 def _outcome(mine: float, theirs: float) -> str:

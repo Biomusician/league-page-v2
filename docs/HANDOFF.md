@@ -11,6 +11,58 @@ work)**, POST_MVP.md (backlog).
 
 This file is IMPLEMENTATION STATE. Future features belong in ROADMAP.md.
 
+## Sleeper history warehouse (2026-11-30)
+
+Nothing published, deployed or pushed. Jonathan's uncommitted week-2
+files are untouched.
+
+**State of the data.** Disco's seven finished Sleeper seasons, 2019-2025,
+are in `data/league.sqlite3` (pulled with `scripts/sync.py --history-only`,
+about 300 requests, once). The Surfeit has no season before 2026. The
+CURRENT season is still as it was: weeks 1-2 final, week 3 partial, and
+`current_week` = 3, while Sleeper is in week 12. **The current-season
+backfill was held on purpose** until week 2 is published, because it moves
+the Desk's current week to 12 and refreshes the live data pages. The next
+ordinary sync (Desk button or `scripts/sync.py`) does it by itself: it
+fetches every week not yet final, so weeks 3-11 arrive in one run. A copy
+of the database from before the history pull is at
+`data/league.sqlite3.pre-history.bak` (gitignored; delete when happy).
+
+**What exists.**
+- `ingest.sync_history` walks `previous_league_id` and stores each finished
+  season once, in one transaction with a `history_synced:<league_id>`
+  marker; after that a run makes zero history requests. `sync_all` runs it
+  after the current season; `scripts/sync.py --history-only` runs it alone.
+- `sync_league` fetches from the first week not yet final
+  (`weeks_final_through:<league_id>` in meta) and saves brackets once the
+  playoffs start. The Tuesday `--weeks-back 2` habit is no longer needed.
+- `leaguepage/league_history.py`: one game log across seasons (by owner_id,
+  results from points, kinds regular/playoff/consolation, median separate)
+  and the views: all-time records, season finishes, head-to-head, streaks,
+  record book, plus the archive cross-checks. `history_md` renders it.
+- The weekly packet writes `generated/league_history.md`; each matchup's
+  `history.md` has this season and every season; the Lowdown and section
+  briefs point at the file; the Desk brief's "these two, last time" judges
+  the last meeting in any season. Public pages, interest scores and angles
+  still read this season only (DECISIONS 2026-11-30).
+- `scripts/league_history.py --league disco [h2h A B | book | crosscheck]`.
+
+**Verified.** 34 new tests: 32 in `tests/test_league_history.py` (synthetic
+seasons with seat changes, a tie, a median switch, both bracket meanings,
+failed and partial fetches) and 2 regressions in
+`tests/test_matchup_research.py` for the bugs below. Real
+data: 1,274 team-games; champions agree with the masthead ledger 6 of 6;
+the 2021 reconstruction agrees with Sleeper 52 of 52. A week-3 Disco
+packet built from a copy of the database into the scratchpad wrote both
+files; two of six briefs fired a callback (both decided by under 5).
+
+**Bugs fixed on the way.** The brief's "these two, last time" had never
+fired on real data (it could not read points keyed by roster id), and
+`self_inflicted` raised TypeError on the lineup-efficiency dict, taking the
+whole matchup brief down for any week with points (DECISIONS 2026-11-30).
+And one test helper in `test_prose_repository.py` was reaching the live
+database through the real `.env`; it no longer can.
+
 ## Product tranche: useful, fun, habit-forming (2026-09-26)
 
 Nothing published, deployed or pushed. No historical prose touched. The
@@ -56,8 +108,9 @@ both sides is a strong callback.
 purpose: week 4's eleven forecasts had been recorded while week 3 was in
 progress and were removed (a backup is in the session scratchpad, not
 the repo); a week-N forecast now waits for week N−1 to be final and for
-constants refitted through it. So the Tuesday routine is: sync with
-`--weeks-back 2`, `derive_h2h_constants.py`, then `h2h_forecast.py`.
+constants refitted through it. So the Tuesday routine is: sync (any
+missed week is fetched automatically since 2026-11-30; `--weeks-back 2`
+is no longer needed), `derive_h2h_constants.py`, then `h2h_forecast.py`.
 Nothing public or in the authoring packets reads it.
 
 **Removed.** The direct publish route, `static/surfeit-logo.jpg`,

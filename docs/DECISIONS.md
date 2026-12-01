@@ -3560,3 +3560,124 @@ floors every label at 12px, shrinks the masthead on phones (222px to
 scrolls, and makes sort headers full-cell targets. Why: each machine
 line sits next to his prose, and the voice review found these were the
 ones that sounded like a grade or broke a number.
+
+## 2026-11-30 — The Sleeper warehouse is this repo's database, not a second repo
+
+The request was a small separate repo that pulls both leagues into SQLite
+weekly. This repo already did that for the current season
+(`scripts/sync.py` into `data/league.sqlite3`), and prep packets, rankings
+and callbacks already read the database rather than Sleeper. What was
+missing was every season before this one and the views across them.
+A second repo would have meant a second Sleeper client, a second schema,
+a second database and a second copy of the manager-identity binding, all
+drifting from the ones the product reads. So past seasons go into the same
+tables (each season is its own Sleeper league id, so nothing collides),
+plus one new local-only table, `brackets`, and the views live in
+`leaguepage/league_history.py`. Why: one copy of the data, read by the
+code that already uses it.
+
+## 2026-11-30 — Disco's Sleeper history reaches back to 2019
+
+Three places in this repo said the Sleeper API reaches back one previous
+season, and two features were built on that belief: the Seasons Past
+ledger read out of mastheads, and the 2021 season reconstructed from
+consecutive previews. Following `previous_league_id` from 2026 reaches
+2025, 2024 and on to 2019, seven finished seasons. The Surfeit started on
+Sleeper in 2026 and has none. Both archive readings were then checked
+against Sleeper (`scripts/league_history.py --league disco crosscheck`):
+
+- Seasons Past: all six champions agree. The masthead's "Loser" is the
+  toilet-bowl loser, not regular-season last: three seasons confirm it by
+  confirmed alias, and the other three (HOP twice, Sealed) agree by name
+  but their aliases are not confirmed in `editorial/managers.json`.
+- 2021 reconstruction: 52 of 52 recovered results match Sleeper. Six names
+  matched by confirmed alias; emco, fingers, hop and sealed were pinned
+  by schedule alone (who each played, week by week), which is reported as
+  inference and used nowhere as fact.
+
+Both archive features stay as they are: they are what the newsletter said
+at the time, and now they are verified. The public Seasons Past note said
+"Sleeper's records do not reach back this far"; that clause was removed
+rather than left false. Why: the premise was wrong, and the two readings
+that rested on it turned out right, which is worth knowing either way.
+
+## 2026-11-30 — History is people, points and each season's own rules
+
+`league_history` builds one game log (one row per team per game) across
+every stored season and derives everything from it. The rules:
+
+- A manager is a Sleeper `owner_id`. Two Disco roster ids changed hands
+  in 2021; a roster-keyed history credits one person's games to another.
+- Results come from points. Sleeper's brackets say which game was the
+  final, but its losers bracket marks the team that LOST the toilet-bowl
+  game as `w` (losing is how a team advances there). Every past season
+  shows it: winners-bracket `w` is the higher scorer 7 of 7 times, losers-
+  bracket `w` the lower scorer every time. Where `w` and points ever
+  disagree, the finish row says so instead of picking one.
+- Kinds: regular; playoff (winners bracket, title path); consolation
+  (third and fifth place, toilet bowl). The median game is its own record
+  and never enters head-to-head.
+- Each season's teams, median setting and playoff start come from that
+  season's payload. Disco went 10 to 12 teams in 2022, added the median
+  in 2024, and moved its playoffs from week 14 to 15 in 2021. Scoring
+  changed in small ways in 2020, 2021 and 2024; the history file says so
+  beside the all-time score records.
+- The current season counts completed weeks only.
+- Ownership is the end-of-season owner Sleeper reports. A mid-season
+  takeover is credited to the final owner; the API keeps no handover.
+
+"Worst loss of the year" is defined as the largest margin of defeat. The
+record book also carries highest and lowest score, closest game,
+unluckiest loss (most points in a loss) and luckiest win (fewest points
+in a win), each with its definition printed beside it. Why: every one of
+these is a question with more than one reasonable answer, so the answer
+this product gives is written down.
+
+## 2026-11-30 — Sync fetches every week that is not yet final
+
+`sync_league` fetched `--weeks-back` weeks (default 1) and nothing else,
+so any week nobody synced stayed a hole: on 2026-11-30 the database held
+weeks 1-2 while Sleeper was in week 12, and nothing said so. Each league
+now records `weeks_final_through:<league_id>` in `meta`, and every sync
+fetches from the first week after it. A week becomes final once it was
+fetched after the week AFTER it had begun, so the week just before the
+current one is always fetched again (stat corrections). A week that fails
+to fetch holds the marker below it. A database without the marker fetches
+the whole season once. `--weeks-back` remains as a floor. Brackets are
+saved once the current week reaches the playoffs. Why: the Tuesday
+`--weeks-back 2` habit was a workaround for this, and a missed week
+should repair itself.
+
+## 2026-11-30 — All-time head-to-head is private for now
+
+The matchup packet's `history.md`, the week's new
+`generated/league_history.md` and the brief's "these two, last time" read
+every season. The public matchup-page callbacks (`history.py`), the
+interest score and the angle generator still read this season's
+`matchup["h2h"]`, unchanged. Two reasons. Public surfaces were deferred
+until Jonathan has seen the numbers. And with seven seasons nearly every
+pair has met, so "they have history" stops separating one matchup from
+another: the interest score's `h2h_history` component and the "grudge
+ledger" angle would fire on every game. Those need a notability rule
+(a playoff meeting, a lopsided series, a recent rematch) before they read
+all seasons. Why: widening what the public pages say is his call, and a
+signal that fires everywhere carries no information.
+
+## 2026-11-30 — Two bugs found on the way
+
+The brief's "these two, last time" (`matchup_research.notable_callback`)
+read meeting points only as a string or a list, but every real meeting
+keys points by roster id, so it had never fired on real data. It reads
+the dict now and names the season. Separately, `self_inflicted` compared
+the lineup-efficiency dict to 0.9 and raised TypeError, taking the whole
+matchup brief down for any week with points; it reads `efficiency` inside
+the dict, as `weekly_awards` always did. Both have regression tests. Why:
+each was a feature that existed and silently did nothing, or worse.
+
+A third, in the suite rather than the product: `test_prose_repository`'s
+`_tool` runs `scripts/prose_tool.py` in a subprocess, which reads the
+repo's real `.env`. On this machine that holds a `DATABASE_URL`, so the
+suite tried to reach the live database (a network call the suite must
+never make) and failed whenever the host was unreachable. The subprocess
+now gets `DATABASE_URL` set empty, which wins over the file, unless the
+opt-in `LEAGUEPAGE_TEST_DATABASE_URL` is given.

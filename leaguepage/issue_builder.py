@@ -32,6 +32,7 @@ from leaguepage.config import EDITORIAL_DIR, League, week_of
 from leaguepage import provenance
 from leaguepage.prose import BLOCKED_MARKERS, ROUGH_DRAFT_MARKER
 from leaguepage.cross_source import FILE_NAME as CROSS_SOURCE_NAME
+from leaguepage.league_history import FILE_NAME as HISTORY_NAME
 from leaguepage.ownership import FILE_NAME as OWNERSHIP_NAME
 from leaguepage.storage import Storage
 from leaguepage.team_names import require_public_names, resolve_public_names
@@ -1252,6 +1253,11 @@ Outside evidence for the week, with its own freshness on it, is in
 `../generated/{CROSS_SOURCE_NAME}`. Publish the implication, never the
 dashboard.
 
+The league's history across every Sleeper season it has (season finishes,
+all-time records, streaks, this season's and the all-time record book) is
+in `../generated/{HISTORY_NAME}`. Cite a line from it with its season and
+week, the way it is written there.
+
 Facts come from PREP.md and the issue's packets. No em-dashes; no negated
 parallels; run `scripts/style_check.py` on anything you produce.
 {f"Issue theme selected by the commissioner: {theme}. Weave it in where it fits; never force every section to participate." if theme else ""}
@@ -1342,6 +1348,11 @@ def build_section_authoring(
             "other or with the box score. It states its own freshness and says so",
             "when a source is stale or missing. Publish the implication, never the",
             "dashboard, and never let an outside number outrank what happened.",
+            "",
+            f"`../generated/{HISTORY_NAME}` is the league's history across every",
+            "Sleeper season it has: season finishes, all-time records, streaks, and",
+            "the record book for this season and all-time. Cite a line with its",
+            "season and week, the way it is written there.",
         ]
         if theme:
             head.append(f"Issue theme: {theme} (weave in only where it genuinely fits).")

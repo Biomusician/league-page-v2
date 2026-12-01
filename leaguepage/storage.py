@@ -145,6 +145,18 @@ CREATE TABLE IF NOT EXISTS draft_picks (
     PRIMARY KEY (draft_id, pick_no)
 );
 
+-- Sleeper's playoff brackets, as returned. The matchup rows of a playoff
+-- week pair the title games and the consolation games alike, so only the
+-- bracket says which game was for the championship. Local cache, like the
+-- rest of the Sleeper mirror: a hosted Desk re-syncs it.
+CREATE TABLE IF NOT EXISTS brackets (
+    league_id TEXT NOT NULL,
+    bracket TEXT NOT NULL,          -- winners | losers
+    data TEXT NOT NULL,
+    fetched_at TEXT NOT NULL,
+    PRIMARY KEY (league_id, bracket)
+);
+
 CREATE TABLE IF NOT EXISTS archive_issues (
     issue_id INTEGER PRIMARY KEY,
     league_slug TEXT NOT NULL,      -- "disco", "daddy", "surfeit", ...
@@ -760,6 +772,25 @@ class Storage:
             "SELECT data FROM draft_picks WHERE draft_id = ? ORDER BY pick_no", (draft_id,)
         ).fetchall()
         return [json.loads(r["data"]) for r in rows]
+
+    # -- brackets ------------------------------------------------------
+
+    def save_bracket(self, league_id: str, bracket: str, rows: list[dict]) -> None:
+        if bracket not in ("winners", "losers"):
+            raise ValueError(f"unknown bracket {bracket!r}")
+        with self._cursor() as cur:
+            cur.execute(
+                "INSERT INTO brackets (league_id, bracket, data, fetched_at) VALUES (?, ?, ?, ?) "
+                "ON CONFLICT(league_id, bracket) DO UPDATE SET "
+                "data=excluded.data, fetched_at=excluded.fetched_at",
+                (league_id, bracket, json.dumps(rows), utcnow_iso()),
+            )
+
+    def get_bracket(self, league_id: str, bracket: str) -> list[dict]:
+        row = self._conn.execute(
+            "SELECT data FROM brackets WHERE league_id = ? AND bracket = ?", (league_id, bracket)
+        ).fetchone()
+        return json.loads(row["data"]) if row else []
 
     # -- archive -------------------------------------------------------
 

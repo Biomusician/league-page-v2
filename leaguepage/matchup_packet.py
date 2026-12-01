@@ -87,19 +87,55 @@ def _write(path: Path, text: str) -> None:
     path.write_text(text, encoding="utf-8")
 
 
-def _history_md(matchup: dict) -> str:
-    lines = [f"# History — {matchup['matchup_slug']}", ""]
+def _history_md(matchup: dict, all_time: dict | None = None,
+                names: dict[int, str | None] | None = None) -> str:
+    """These two teams' meetings: this season, then every stored season.
+
+    `all_time` is league_history.matchup_history for the pair; it matches
+    the two managers across seasons, so an earlier season's meeting counts
+    whatever team names or roster numbers they had then.
+    """
+    names = names or {}
+    a, b = (t["roster_id"] for t in matchup["teams"])
+
+    def nm(rid):
+        return names.get(rid) or f"Roster {rid}"
+
+    def score(m):
+        pa, pb = m["points"].get(a, 0.0), m["points"].get(b, 0.0)
+        won = nm(m["winner"]) if m.get("winner") else "tie"
+        return f"{nm(a)} {pa:.2f}, {nm(b)} {pb:.2f} (won by {won})"
+
+    lines = [f"# History — {matchup['matchup_slug']}", "", "## This season", ""]
     h2h = matchup.get("h2h") or {}
     if h2h.get("meetings"):
-        lines.append(f"- H2H record (this league's synced history): {h2h['record']}")
+        rec = h2h["record"]
+        lines.append(f"- Record this season: {nm(a)} {rec.get(a, 0)}, {nm(b)} {rec.get(b, 0)}")
         for m in h2h["meetings"]:
-            lines.append(f"- Week {m['week']}: {m['points']} (winner roster {m['winner']})")
-        last = h2h.get("last_meeting")
-        if last:
-            lines.append(f"- Last meeting: week {last['week']}, {last['points']}")
+            lines.append(f"- Week {m['week']}: {score(m)}")
     else:
-        lines.append("- No prior meetings in the synced league history. Do not invent any.")
-    lines.append("")
+        lines.append("- They have not met yet this season.")
+
+    lines += ["", "## Every season on Sleeper", ""]
+    meetings = (all_time or {}).get("meetings") or []
+    if not meetings:
+        lines.append("- No prior meetings in any synced season. Do not invent any.")
+    else:
+        rec = all_time["record"]
+        ties = all_time.get("ties") or 0
+        seasons = all_time.get("seasons") or []
+        span = f"{seasons[0]}-{seasons[-1]}" if len(seasons) > 1 else seasons[0]
+        lines.append(f"- All-time head-to-head ({len(meetings)} meetings, {span}): "
+                     f"{nm(a)} {rec.get(a, 0)}, {nm(b)} {rec.get(b, 0)}"
+                     + (f", {ties} tied" if ties else ""))
+        lines.append("- Matched by Sleeper account, so a meeting counts for these two")
+        lines.append("  managers whatever their teams were called that season. The median")
+        lines.append("  game is not a meeting and is not in this record.")
+        for m in meetings:
+            kind = "" if m["kind"] == "regular" else f", {m['kind']}"
+            lines.append(f"- {m['season']} week {m['week']}{kind}: {score(m)} (`{m['evidence']}`)")
+    lines += ["", "League-wide records, streaks and season finishes: "
+              "`../../../generated/league_history.md`.", ""]
     return "\n".join(lines)
 
 
@@ -271,7 +307,10 @@ the dashboard.
 
 ## Provenance classes in this packet — what each may support
 
-- **FACT** (`data.json`, `history.md`): state freely, phrased with its source.
+- **FACT** (`data.json`, `history.md`, and the week's
+  `../../../generated/league_history.md`: every Sleeper season this league
+  has, with all-time records, streaks and record book): state freely,
+  phrased with its source.
 - **COMPUTED METRIC** (`analytics.json` components): state with its basis; the
   interest scores themselves are editorial heuristics, never "objective".
 - **CONFIRMED EDITORIAL LORE** (`story_memory.md` recurring bits, coalition
@@ -486,7 +525,18 @@ def build_weekly_packet(
     planned = ctp_theme.plan_state(
         league, season, issue_key, theme_rec["theme"], base_dir,
         {s["matchup"]["matchup_slug"] for s in scored_matchups})
-    from leaguepage import prose_store
+    from leaguepage import league_history, prose_store
+    from leaguepage.team_names import resolve_public_names
+
+    # Every stored season, read once for the week. history.md and the
+    # week's league_history.md are private packet files; the public pages
+    # and the interest scores still read this season only (`matchup["h2h"]`).
+    games = league_history.game_log(storage, league.league_id)
+    public_names = {rid: v["name"] for rid, v in resolve_public_names(storage, league).items()}
+    _write(root / "generated" / league_history.FILE_NAME,
+           league_history.history_md(storage, league.league_id,
+                                     display_name=league.display_name,
+                                     current_names=public_names, games=games))
 
     queue = []
     package_rows = []
@@ -520,7 +570,10 @@ def build_weekly_packet(
             "score_disclaimer": "Interest scores are editorial heuristics with visible "
                                 "components; they are not objective measurements.",
         }, indent=1, ensure_ascii=False))
-        _write(gen / "history.md", _history_md(matchup))
+        rid_a, rid_b = (t["roster_id"] for t in matchup["teams"])
+        all_time = league_history.matchup_history(storage, league.league_id, rid_a, rid_b,
+                                                  week - 1, games)
+        _write(gen / "history.md", _history_md(matchup, all_time, public_names))
         # The same research the Desk card shows him, so a Claude Code
         # session drafting from the packet is working from what he read.
         _write(gen / "research.md", _research_md(storage, league, season, week, slug))

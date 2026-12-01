@@ -360,7 +360,12 @@ def _matchup_brief(storage, league, season, week, slug) -> dict:
         lines.extend(record)
         lines.append("")
 
-    reason, cb_lines = research.notable_callback(m, resolved)
+    # Judged on every season these two managers have played, not just this
+    # one: a rematch inside one season is rare, a meeting since 2019 is not.
+    from leaguepage.league_history import matchup_history
+    all_time = matchup_history(storage, league.league_id, a["roster_id"], b["roster_id"],
+                               week - 1)
+    reason, cb_lines = research.notable_callback({**m, "h2h": all_time}, resolved)
     if reason:
         lines.append("THESE TWO, LAST TIME")
         lines.extend(cb_lines)
