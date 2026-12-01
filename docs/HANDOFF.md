@@ -19,12 +19,13 @@ files are untouched.
 **State of the data.** Disco's seven finished Sleeper seasons, 2019-2025,
 are in `data/league.sqlite3` (pulled with `scripts/sync.py --history-only`,
 about 300 requests, once). The Surfeit has no season before 2026. The
-CURRENT season is still as it was: weeks 1-2 final, week 3 partial, and
-`current_week` = 3, while Sleeper is in week 12. **The current-season
-backfill was held on purpose** until week 2 is published, because it moves
-the Desk's current week to 12 and refreshes the live data pages. The next
-ordinary sync (Desk button or `scripts/sync.py`) does it by itself: it
-fetches every week not yet final, so weeks 3-11 arrive in one run. A copy
+current season was backfilled on 2026-12-01 at Jonathan's word (one
+ordinary `scripts/sync.py`): both leagues now hold weeks 1-12, all
+complete, `current_week` = 12, `weeks_final_through` = 10 (weeks 11-12 are
+refetched next sync for stat corrections). Derived records match Sleeper's
+own counters exactly through week 11 in both leagues; the counters had
+not yet taken week 12 when synced, the lag `derived_records` documents.
+Weekly top scores are 124-199 throughout, so no partial week. A copy
 of the database from before the history pull is at
 `data/league.sqlite3.pre-history.bak` (gitignored; delete when happy).
 

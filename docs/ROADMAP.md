@@ -29,7 +29,6 @@ ranked by what it unlocks for the reader against what it costs:
 
 | Item | Why | Cost |
 | --- | --- | --- |
-| Current-season backfill: one ordinary sync once week 2 is published | The database stops at week 2; Sleeper is in week 12. Held so the Desk's week did not move under week 2. | trivial, Jonathan |
 | Confirm the aliases hop, sealed, emco, fingers in `editorial/managers.json` | The schedule pins each to one Sleeper account and the 2021 results all agree, but only a confirmed alias may resolve a name to a team page. | trivial, Jonathan |
 | A notability rule for history, then let interest and angles read all seasons | With seven seasons nearly every pair has met, so "has history" separates nothing. A playoff meeting, a lopsided series, a recent rematch. | small |
 | Public surfaces: all-time record and rivalry line on team and matchup pages | The data and the verified finishes exist; what to show publicly is his call. Names through the existing privacy audit. | medium, Jonathan first |
