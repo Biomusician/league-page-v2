@@ -128,7 +128,7 @@ def resolve(sleeper_ids: list[str], sleeper_meta: dict, roster_index: tuple, ove
     # one GSIS id claimed by two Sleeper ids is a conflict for both
     claims: dict = defaultdict(list)
     for sid, m in out.items():
-        if m.gsis_id and m.state == RESOLVED:
+        if m.gsis_id and m.state in (RESOLVED, OVERRIDDEN):
             claims[m.gsis_id].append(sid)
     for gsis, sids in claims.items():
         if len(sids) > 1:

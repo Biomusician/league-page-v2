@@ -53,7 +53,7 @@ class TeamWeek:
     total: Decimal
     categories: dict                 # category -> Decimal (vacancies in baseline_adjustment)
     forfeit: bool
-    provisional_reasons: list = field(default_factory=list)
+    provisional_reasons: list = field(default_factory=list)   # [(PROVISIONAL|INCOMPLETE, text)]
 
     def starter_points(self, sleeper_id: str) -> Decimal:
         return self.scores[sleeper_id].total
@@ -84,26 +84,30 @@ def compute_team(roster_id: int, players: dict, ruleset: Ruleset, profile: str, 
                  slot_eligibility: dict, vacancy_rules: dict) -> TeamWeek:
     scores = {sid: scoring.score_line(pw.line, ruleset, profile)
               for sid, pw in players.items() if pw.line is not None}
-    lineup = lu.optimal_lineup(slots, team_candidates(players, scores), slot_eligibility)
+    lineup = lu.optimal_lineup(slots, team_candidates(players, scores), slot_eligibility,
+                               vacancy_points={s: r.points for s, r in vacancy_rules.items()})
     vacancies = [(i, vacancy_rules[slots[i]]) for i in lineup.vacancies]
     cats = {c: ZERO for c in CATEGORIES}
-    reasons = []
     for sid in lineup.starters:
         if sid is None:
             continue
-        s = scores[sid]
-        for c in s.contributions:
+        for c in scores[sid].contributions:
             cats[c.category] += c.points
-        if s.status != scoring.COMPLETE:
-            reasons.append(f"{players[sid].name}: {', '.join(sorted(k for k, v in players[sid].line.status.items() if v != st.OK))} not yet available")
     for _, rule in vacancies:
         cats["baseline_adjustment"] += rule.points
-    for sid, pw in players.items():
-        if pw.participation.state in el.UNSETTLED_STATES:
-            reasons.append(f"{pw.name}: {pw.participation.state.lower()} ({pw.participation.reason})")
+    # (severity, text). PROVISIONAL: a score may still move (late charting) --
+    # bench players count too, since a late stat can change the lineup.
+    # INCOMPLETE: something needed is missing or broken.
+    reasons = []
+    for sid, pw in sorted(players.items()):
         s = scores.get(sid)
-        if s is not None and s.status == scoring.INVALID:
-            reasons.append(f"{pw.name}: invalid stat line ({'; '.join(s.problems)})")
+        if pw.participation.state in el.UNSETTLED_STATES:
+            reasons.append((INCOMPLETE, f"{pw.name}: {pw.participation.state.lower()} ({pw.participation.reason})"))
+        elif s is not None and s.status == scoring.INVALID:
+            reasons.append((INCOMPLETE, f"{pw.name}: invalid stat line ({'; '.join(s.problems)})"))
+        elif s is not None and s.status == scoring.INCOMPLETE and el.eligible(pw.participation):
+            missing = ", ".join(sorted(k for k, v in pw.line.status.items() if v != st.OK))
+            reasons.append((PROVISIONAL, f"{pw.name}: {missing} not yet available"))
     total = lineup.points + sum((r.points for _, r in vacancies), ZERO)
     assert sum(cats.values()) == total, "category subtotals must reconcile to the team total"
     return TeamWeek(roster_id, players, scores, lineup, vacancies, total, cats,

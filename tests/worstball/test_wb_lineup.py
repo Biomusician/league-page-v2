@@ -13,8 +13,9 @@ D = Decimal
 SLOTS = ("QB", "RB", "RB", "WR", "WR", "TE", "FLEX", "K", "DST")
 
 
-def brute_force(slots, cands):
+def brute_force(slots, cands, vac=None):
     """Every injective assignment of candidates-or-vacancy to slots; lexicographic best."""
+    vac = vac or {}
     best = None
     options = [None] + list(range(len(cands)))
     pool = sorted(cands, key=lambda c: c.player_id)
@@ -27,8 +28,9 @@ def brute_force(slots, cands):
         if not ok:
             continue
         filled = len(used)
-        pts = sum((pool[i].points for i in used), D(0))
-        seq = tuple("￿" if i is None else pool[i].player_id for i in combo)
+        pts = sum((pool[i].points for i in used), D(0)) + sum(
+            (D(vac.get(s, 0)) for s, i in zip(slots, combo) if i is None), D(0))
+        seq = tuple((1, "") if i is None else (0, pool[i].player_id) for i in combo)
         key = (filled, pts)
         if best is None or key > best[0] or (key == best[0] and seq < best[1]):
             best = (key, seq)
@@ -49,7 +51,7 @@ def test_matches_brute_force_on_small_rosters(seed):
     got = optimal_lineup(slots, cands)
     (filled, pts), seq = brute_force(slots, cands)
     assert (got.filled, got.points) == (filled, pts)
-    assert tuple("￿" if p is None else p for p in got.starters) == seq
+    assert tuple((1, "") if p is None else (0, p) for p in got.starters) == seq
 
 
 @pytest.mark.parametrize("seed", range(15))
@@ -61,7 +63,7 @@ def test_class_pruning_stays_exact_with_crowded_positions_and_ties(seed):
     got = optimal_lineup(slots, cands)
     (filled, pts), seq = brute_force(slots, cands)
     assert (got.filled, got.points) == (filled, pts)
-    assert tuple("￿" if p is None else p for p in got.starters) == seq
+    assert tuple((1, "") if p is None else (0, p) for p in got.starters) == seq
 
 
 def test_full_format_with_bench_picks_best_flex_and_mandatory_negatives():
@@ -125,3 +127,47 @@ def test_realistic_roster_size_is_fast():
     cands = random_roster(rng, 25)
     lu = optimal_lineup(SLOTS, cands)
     assert lu.filled <= 9
+
+
+
+def test_vacancy_goes_to_the_cheapest_empty_slot():
+    # critic 3's repro: one RB for RB, RB, FLEX; RB vacancy -7, FLEX vacancy -14
+    slots = ("QB", "RB", "RB", "WR", "WR", "TE", "FLEX", "K", "DST")
+    cands = [Candidate("q1", ("QB",), D(3)), Candidate("r1", ("RB",), D(4)), Candidate("w1", ("WR",), D(2)),
+             Candidate("w2", ("WR",), D(1)), Candidate("t1", ("TE",), D(0)), Candidate("k1", ("K",), D(5)),
+             Candidate("d1", ("DEF",), D(6))]
+    vac = {"QB": D("-30"), "RB": D("-7"), "WR": D("-14"), "TE": D("-10"), "FLEX": D("-14"), "K": D("-9"),
+           "DST": D("-20")}
+    lu = optimal_lineup(slots, cands, vacancy_points=vac)
+    assert lu.starters[6] == "r1" and lu.starters[1] is None and lu.starters[2] is None
+    assert lu.points + sum(vac[slots[i]] for i in lu.vacancies) == D("7")
+
+
+@pytest.mark.parametrize("seed", range(25))
+def test_matches_brute_force_with_slot_specific_vacancy_costs(seed):
+    rng = random.Random(500 + seed)
+    slots = rng.choice([("RB", "RB", "FLEX"), ("QB", "WR", "FLEX", "TE"), ("RB", "WR", "TE", "FLEX", "K")])
+    cands = random_roster(rng, rng.randint(0, 5))
+    vac = {s: D(rng.randint(-20, -1)) for s in set(slots)}
+    got = optimal_lineup(slots, cands, vacancy_points=vac)
+    (filled, pts), seq = brute_force(slots, cands, vac)
+    assert got.filled == filled
+    assert tuple((1, "") if p is None else (0, p) for p in got.starters) == seq
+
+
+def test_ids_that_sort_after_any_marker_are_still_players():
+    high = [chr(0xFFFF), chr(0x1F600)]
+    lu = optimal_lineup(("RB", "FLEX"), [Candidate(high[0], ("RB",), D(1)), Candidate(high[1], ("RB",), D(0))])
+    assert set(lu.starters) == set(high) and lu.filled == 2
+
+
+def test_standard_format_stays_fast():
+    import time
+    rng = random.Random(3)
+    worst = 0.0
+    for _ in range(20):
+        cands = random_roster(rng, 20)
+        t0 = time.perf_counter()
+        optimal_lineup(SLOTS, cands)
+        worst = max(worst, time.perf_counter() - t0)
+    assert worst < 2.0

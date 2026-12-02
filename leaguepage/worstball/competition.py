@@ -36,6 +36,14 @@ def fingerprint(obj) -> str:
     return hashlib.sha256(_canon(obj).encode("utf-8")).hexdigest()
 
 
+# Presentation-only config keys: editing them must not lock a competition out.
+COSMETIC_CONFIG_KEYS = ("name", "disclaimer", "report", "notes")
+
+
+def config_fingerprint(config: dict) -> str:
+    return fingerprint({k: v for k, v in config.items() if k not in COSMETIC_CONFIG_KEYS})
+
+
 # --- competitions ------------------------------------------------------------
 
 def ensure_competition(con, config: dict, ruleset: Ruleset, *, now: str | None = None) -> None:
@@ -45,7 +53,7 @@ def ensure_competition(con, config: dict, ruleset: Ruleset, *, now: str | None =
     if row is None:
         with db.transaction(con):
             con.execute("INSERT INTO competitions VALUES (?,?,?,?,?,?,?,?)",
-                        (cid, config["label"], _canon(config), fingerprint(config), ruleset.key,
+                        (cid, config["label"], _canon(config), config_fingerprint(config), ruleset.key,
                          ruleset.fingerprint, config["profile"], now or _now()))
         return
     if row["ruleset_fingerprint"] != ruleset.fingerprint or row["profile"] != config["profile"]:
@@ -53,7 +61,7 @@ def ensure_competition(con, config: dict, ruleset: Ruleset, *, now: str | None =
             f"{cid} was created with {row['ruleset_key']} ({row['ruleset_fingerprint'][:12]}) / {row['profile']}; "
             f"refusing to score it with {ruleset.key} ({ruleset.fingerprint[:12]}) / {config['profile']}. "
             "Rulesets are immutable within a season: create a new competition or a new version.")
-    if row["config_fingerprint"] != fingerprint(config):
+    if row["config_fingerprint"] != config_fingerprint(config):
         raise CompetitionError(f"{cid}: league config changed since the competition was created")
 
 
@@ -91,12 +99,11 @@ def load_locks(con, competition_id: str, week: int) -> dict[int, dict]:
 
 # --- score runs --------------------------------------------------------------
 
-def week_snapshot(result: wk.WeekResult, status: str, names: dict) -> dict:
+def week_snapshot(result: wk.WeekResult, status: str, names: dict | None = None) -> dict:
     """Every number and state that defines the week's outcome, as plain data."""
     teams = {}
     for rid, t in sorted(result.teams.items()):
         teams[str(rid)] = {
-            "name": names.get(rid, f"Roster {rid}"),
             "total": str(t.total),
             "lineup": [[slot, sid, str(t.scores[sid].total) if sid else None]
                        for slot, sid in zip(t.lineup.slots, t.lineup.starters)],
@@ -111,7 +118,10 @@ def week_snapshot(result: wk.WeekResult, status: str, names: dict) -> dict:
     return {"status": status, "teams": teams,
             "results": {str(k): {kk: str(vv) if isinstance(vv, Decimal) else vv for kk, vv in v.items()}
                         for k, v in sorted(result.results.items())},
-            "vacancy_rules": {s: str(r.points) for s, r in sorted(result.vacancy_rules.items())}}
+            # only rules a vacancy actually used: an unrostered player's correction
+            # that moves an unused pool minimum changes nothing
+            "vacancy_rules": {s: str(r.points) for s, r in sorted(result.vacancy_rules.items())
+                              if any(t.lineup.slots[i] == s for t in result.teams.values() for i, _ in t.vacancies)}}
 
 
 def current_run(con, competition_id: str, week: int):
@@ -122,19 +132,40 @@ def current_run(con, competition_id: str, week: int):
 def record_week(con, competition_id: str, result: wk.WeekResult, *, status: str, reasons: list[str],
                 source_revisions: dict, names: dict, now: str | None = None) -> tuple[int, bool]:
     """Persist the week. Returns (run_id, created). Identical content -> (existing run, False)."""
-    snap = week_snapshot(result, status, names)
+    snap = week_snapshot(result, status)
     fp = fingerprint(snap)
-    prev = current_run(con, competition_id, result.week)
-    if prev is not None and prev["content_fingerprint"] == fp:
-        return prev["run_id"], False
-    stored_status = status
-    if prev is not None and prev["status"] in (wk.FINAL, wk.CORRECTED) and status == wk.FINAL:
-        stored_status = wk.CORRECTED
-    if prev is not None and prev["status"] in (wk.FINAL, wk.CORRECTED) and status != wk.FINAL:
-        # A final week that loses source coverage is not silently downgraded.
-        raise CompetitionError(f"week {result.week} is {prev['status']}; new data is only {status}. "
-                               "Resolve the coverage gap before rescoring a finished week.")
-    with db.transaction(con):
+    con.execute("BEGIN IMMEDIATE")      # read the current run under the write lock
+    try:
+        prev = current_run(con, competition_id, result.week)
+        if prev is not None and prev["content_fingerprint"] == fp:
+            con.execute("ROLLBACK")
+            return prev["run_id"], False
+        stored_status = status
+        if prev is not None and prev["status"] in (wk.FINAL, wk.CORRECTED) and status == wk.FINAL:
+            stored_status = wk.CORRECTED
+        if prev is not None and prev["status"] in (wk.FINAL, wk.CORRECTED) and status != wk.FINAL:
+            # A final week that loses source coverage is not silently downgraded.
+            raise CompetitionError(f"week {result.week} is {prev['status']}; new data is only {status}. "
+                                   "Resolve the coverage gap before rescoring a finished week.")
+        run_id = _insert_run(con, competition_id, result, fp, stored_status, prev, reasons, source_revisions,
+                             names, now)
+        if prev is not None:
+            details = diff_runs(con, prev["run_id"], run_id)
+            if prev["status"] in (wk.FINAL, wk.CORRECTED) and not (details["players"] or details["lineups"]
+                                                                   or details["teams"]):
+                raise CompetitionError("internal: a FINAL week changed fingerprint with no itemized change")
+            if details["players"] or details["lineups"] or details["teams"]:
+                con.execute("INSERT INTO corrections VALUES (?,?,?)", (run_id, prev["run_id"], _canon(details)))
+        con.execute("INSERT OR REPLACE INTO week_current VALUES (?,?,?)", (competition_id, result.week, run_id))
+    except BaseException:
+        con.execute("ROLLBACK")
+        raise
+    con.execute("COMMIT")
+    return run_id, True
+
+
+def _insert_run(con, competition_id, result, fp, stored_status, prev, reasons, source_revisions, names, now) -> int:
+    if True:   # body kept at its original indentation
         cur = con.execute(
             "INSERT INTO score_runs (competition_id, week, content_fingerprint, status, status_reasons_json, "
             "source_revisions_json, vacancy_rules_json, supersedes_run_id, created_at) VALUES (?,?,?,?,?,?,?,?,?)",
@@ -172,11 +203,7 @@ def record_week(con, competition_id: str, result: wk.WeekResult, *, status: str,
                 run_id, rid, names.get(rid, f"Roster {rid}"), r["opponent"], str(r["points"]),
                 None if r["opponent_points"] is None else str(r["opponent_points"]), r["result"],
                 int(t.forfeit), _canon({k: str(v) for k, v in t.categories.items()})))
-        if prev is not None:
-            details = diff_runs(con, prev["run_id"], run_id)
-            con.execute("INSERT INTO corrections VALUES (?,?,?)", (run_id, prev["run_id"], _canon(details)))
-        con.execute("INSERT OR REPLACE INTO week_current VALUES (?,?,?)", (competition_id, result.week, run_id))
-    return run_id, True
+    return run_id
 
 
 def diff_runs(con, old_id: int, new_id: int) -> dict:
@@ -239,20 +266,31 @@ def run_rows(con, run_id: int) -> dict:
     }
 
 
-def season_results(con, competition_id: str, through_week: int | None = None) -> list[sd.GameResult]:
+COUNTED_STATUSES = (wk.FINAL, wk.CORRECTED, wk.PROVISIONAL)
+
+
+def season_results(con, competition_id: str, through_week: int | None = None,
+                   regular_weeks: list[int] | None = None) -> list[sd.GameResult]:
+    """Regular-season results from each week's CURRENT run. Weeks in progress,
+    incomplete or scheduled do not count; nor do weeks outside the configured
+    regular season (playoff weeks are a bracket, not a record)."""
     rows = con.execute(
-        "SELECT r.week, t.* FROM week_current c JOIN score_runs r ON r.run_id=c.run_id "
+        "SELECT r.week, r.status, t.* FROM week_current c JOIN score_runs r ON r.run_id=c.run_id "
         "JOIN team_results t ON t.run_id=c.run_id WHERE c.competition_id=? ORDER BY r.week, t.roster_id",
         (competition_id,)).fetchall()
     out = []
     for r in rows:
         if through_week is not None and r["week"] > through_week:
             continue
+        if regular_weeks is not None and r["week"] not in regular_weeks:
+            continue
+        if r["status"] not in COUNTED_STATUSES:
+            continue
         out.append(sd.GameResult(r["week"], str(r["roster_id"]),
                                  None if r["opponent_roster_id"] is None else str(r["opponent_roster_id"]),
                                  Decimal(r["points"]),
                                  None if r["opponent_points"] is None else Decimal(r["opponent_points"]),
-                                 forced_result=r["result"]))  # the stored result is authoritative (forfeits)
+                                 forced_result=r["result"], forfeit=bool(r["forfeit"])))  # the stored result is authoritative (forfeits)
     return out
 
 

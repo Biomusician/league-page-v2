@@ -77,11 +77,16 @@ def test_dynamic_vacancy_is_strictly_worse_than_the_worst_real_starter():
     assert "a" in rule.explanation or "-12.5" in rule.explanation
 
 
-def test_pool_excludes_low_usage_players():
+def test_vacancy_floor_is_below_every_player_who_played_even_outside_the_pool():
     rows = [_scored("QB", f"q{i}", "5", usage_targets=40 - i) for i in range(32)]
-    rows.append(_scored("QB", "gadget", "-40", usage_targets=1))   # 33rd by usage: outside the pool
+    rows.append(_scored("QB", "gadget", "-40", usage_targets=1))   # outside the usage pool, but he played
     mins = vc.starter_pool_minimums(rows)
-    assert mins["QB"][0] == D("5")
+    assert mins["QB"][0] == D("-40")
+
+
+def test_a_fumble_alone_is_not_a_scoring_opportunity():
+    assert part(ln=line(dict(fumbles=1, fumbles_lost=1)), idx=index({("G", "P"): (0, 0, 9)})).state \
+        == el.ACTIVE_NO_OPPORTUNITY
 
 
 @pytest.mark.parametrize("policy, expected", [

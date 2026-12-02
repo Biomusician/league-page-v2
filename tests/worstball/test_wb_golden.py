@@ -146,3 +146,14 @@ def test_run_lock_blocks_overlapping_jobs(tmp_path):
                 pass
     with db.run_lock(lock):
         pass
+
+
+def test_blocker_severity_is_structured_not_parsed_from_names():
+    from leaguepage.worstball import stats as st
+    a = g.team_a()
+    # a bench WR literally named "Invalid Unknown" whose drops are still being charted
+    a["1099"] = g.PlayerWeek("1099", "Invalid Unknown", ("WR",), "AAA",
+                             st.make_line(st.PLAYER, "00-1099", dict(targets=3, receptions=1, rec_yards=4),
+                                          status={"drops": st.NOT_YET_AVAILABLE}), g.PLAYED)
+    w = wk.compute_week(5, {1: a, 2: g.team_b()}, [(1, 2)], RS, "CHARTED", g.SLOTS, g.ELIG, VACANCY, POOL)
+    assert w.teams[1].provisional_reasons == [(wk.PROVISIONAL, "Invalid Unknown: drops not yet available")]

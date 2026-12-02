@@ -154,13 +154,16 @@ def revision(source: src.Source, season: int | None, cache_dir: Path = src.CACHE
         raise FetchError(f"{path} is not in the cache; run scripts/sync_worstball.py")
     manifest = manifest if manifest is not None else load_manifest(cache_dir / "manifest.json")
     entry = manifest.get(f"{source.tag}/{path.name}")
+    if entry is None:
+        # A file with no manifest record has no provenance to check it against.
+        raise FetchError(f"{path.name} is not in the manifest; run scripts/sync_worstball.py")
     sha = sha256_file(path)
-    if entry and entry.get("sha256") != sha:
+    if entry.get("sha256") != sha:
         raise FetchError(f"{path.name} changed on disk since it was fetched; re-run the sync")
     return {
         "file": f"{source.tag}/{path.name}", "sha256": sha,
-        "updated_at": (entry or {}).get("updated_at", "unknown"),
-        "fetched_at": (entry or {}).get("fetched_at", "unknown"),
+        "updated_at": entry.get("updated_at", "unknown"),
+        "fetched_at": entry.get("fetched_at", "unknown"),
         "license": source.license,
     }
 

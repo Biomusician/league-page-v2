@@ -28,7 +28,7 @@ csv.field_size_limit(1 << 30)
 
 SCRIMMAGE = {"pass", "run", "qb_kneel", "qb_spike"}
 SPECIAL = {"kickoff", "punt", "field_goal", "extra_point"}
-DERIVE_VERSION = "2"   # bump when the derivation logic changes
+DERIVE_VERSION = "3"   # bump when the derivation logic changes
 
 
 def open_csv(path: Path):
@@ -52,6 +52,27 @@ def _int(v: str) -> int:
     return int(float(v)) if v not in ("", "NA") else 0
 
 
+def flag(v: str) -> bool:
+    """pbp 0/1 flags. Anything else is a schema change, not a False."""
+    if v == "1":
+        return True
+    if v in ("0", "", "NA"):
+        return False
+    raise ValueError(f"unexpected pbp flag value {v!r}")
+
+
+def ftn_flag(v: str) -> bool:
+    if v == "TRUE":
+        return True
+    if v == "FALSE":
+        return False
+    raise ValueError(f"unexpected FTN flag value {v!r}")
+
+
+def _pid(v: str) -> str:
+    return "" if v in ("", "NA") else v
+
+
 def derive_pbp(path: Path, required: tuple = ()) -> dict:
     kneels: dict = defaultdict(lambda: [0, 0])
     return_tds: dict = defaultdict(int)
@@ -59,30 +80,48 @@ def derive_pbp(path: Path, required: tuple = ()) -> dict:
     scoring: dict = defaultdict(lambda: defaultdict(lambda: defaultdict(int)))  # game -> team -> cat -> pts
     td_counts: dict = defaultdict(lambda: defaultdict(lambda: defaultdict(int)))  # game -> team -> cat -> n
     kickers: dict = defaultdict(set)
+    touches: dict = defaultdict(lambda: [0, 0, 0])   # game|player -> [carries, targets, pass attempts]
     games: dict = {}
     last_td_cat: dict = {}
+    seen: set = set()
     for p in iter_rows(path, required):
         gid = p["game_id"]
+        if (gid, p["play_id"]) in seen:
+            raise ValueError(f"{Path(path).name}: duplicate play {gid} {p['play_id']}")
+        seen.add((gid, p["play_id"]))
+        f = {k: flag(p[k]) for k in ("qb_kneel", "rush_attempt", "return_touchdown", "fumble", "pass_attempt",
+                                     "complete_pass", "two_point_attempt", "sack", "touchdown", "safety",
+                                     "defensive_two_point_conv")}
         if gid not in games:
             games[gid] = {"season_type": p["season_type"], "week": _int(p["week"]),
                           "home": p["home_team"], "away": p["away_team"], "plays": 0}
         games[gid]["plays"] += 1
         pt, pos, de = p["play_type"], p["posteam"], p["defteam"]
 
-        if p["qb_kneel"] == "1" and p["rush_attempt"] == "1" and p["rusher_player_id"]:
+        if pt != "no_play" and not f["two_point_attempt"]:
+            # the same counts stats_player reports, for the consistency gate in normalize
+            if f["rush_attempt"] and _pid(p["rusher_player_id"]):
+                touches[f"{gid}|{p['rusher_player_id']}"][0] += 1
+            if f["pass_attempt"] and not f["sack"]:
+                if _pid(p["receiver_player_id"]):
+                    touches[f"{gid}|{p['receiver_player_id']}"][1] += 1
+                if _pid(p.get("passer_player_id", "")):
+                    touches[f"{gid}|{p['passer_player_id']}"][2] += 1
+
+        if f["qb_kneel"] and f["rush_attempt"] and _pid(p["rusher_player_id"]):
             k = kneels[f"{gid}|{p['rusher_player_id']}"]
             k[0] += 1
             k[1] += _int(p["yards_gained"])
 
-        if p["return_touchdown"] == "1" and p["fumble"] != "1":
+        if f["return_touchdown"] and not f["fumble"]:
             returners = {p["punt_returner_player_id"], p["kickoff_returner_player_id"],
                          p["lateral_punt_returner_player_id"], p["lateral_kickoff_returner_player_id"]} - {"", "NA"}
             if p["td_player_id"] in returners:
                 return_tds[f"{gid}|{p['td_player_id']}"] += 1
 
-        if (pt == "pass" and p["receiver_player_id"] not in ("", "NA") and p["pass_attempt"] == "1"
-                and p["two_point_attempt"] != "1" and p["sack"] != "1"):
-            targets[gid].append([p["play_id"], p["receiver_player_id"], p["complete_pass"] == "1"])
+        if (pt == "pass" and _pid(p["receiver_player_id"]) and f["pass_attempt"]
+                and not f["two_point_attempt"] and not f["sack"]):
+            targets[gid].append([p["play_id"], p["receiver_player_id"], f["complete_pass"]])
 
         if pt in SPECIAL | {"kickoff"}:
             kid = p.get("kicker_player_id") or ""
@@ -91,7 +130,7 @@ def derive_pbp(path: Path, required: tuple = ()) -> dict:
 
         # scoring plays, keyed by the team that scored
         team_cat = scoring[gid]
-        if p["touchdown"] == "1" and p["td_team"]:
+        if f["touchdown"] and p["td_team"]:
             s = p["td_team"]
             if pt in SCRIMMAGE:
                 cat = "off_td" if s == pos else "def_td"
@@ -108,10 +147,10 @@ def derive_pbp(path: Path, required: tuple = ()) -> dict:
             team_cat[pos]["conv_after_" + last_td_cat.get((gid, pos), "unknown")] += 1
         if p["two_point_conv_result"] == "success":
             team_cat[pos]["conv_after_" + last_td_cat.get((gid, pos), "unknown")] += 2
-        if p["defensive_two_point_conv"] == "1":
+        if f["defensive_two_point_conv"]:
             team_cat[de]["def_conv"] += 2
             td_counts[gid][de]["def_conv"] += 1
-        if p["safety"] == "1":
+        if f["safety"]:
             # A penalty safety is a no_play row; it is still against the offense.
             if pt in SCRIMMAGE or pt == "no_play":
                 team_cat[de]["safety_vs_offense"] += 2
@@ -126,6 +165,7 @@ def derive_pbp(path: Path, required: tuple = ()) -> dict:
         "scoring": {g: {t: dict(c) for t, c in teams.items()} for g, teams in scoring.items()},
         "td_counts": {g: {t: dict(c) for t, c in teams.items()} for g, teams in td_counts.items()},
         "kickers": {g: sorted(k) for g, k in kickers.items()},
+        "touches": dict(touches),
     }
 
 
@@ -139,7 +179,7 @@ def derive_ftn(path: Path, required: tuple = ()) -> dict:
         if _int(r.get("n_defense_box", "0")) > 0:
             g["box_nonzero"] += 1
         # play_id -> [is_drop, is_catchable]
-        g["plays"][r["nflverse_play_id"]] = [r["is_drop"] == "TRUE", r.get("is_catchable_ball") == "TRUE"]
+        g["plays"][r["nflverse_play_id"]] = [ftn_flag(r["is_drop"]), ftn_flag(r["is_catchable_ball"])]
         g["date_pulled"] = max(g["date_pulled"], r.get("date_pulled", ""))
     return {"derive_version": DERIVE_VERSION, "games": games}
 

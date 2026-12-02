@@ -39,6 +39,9 @@ SOURCES = {
          "rushing_2pt_conversions", "receptions", "targets", "receiving_yards", "receiving_tds",
          "receiving_2pt_conversions", "fumbles_total", "fumbles_lost_total", "fg_made", "fg_att",
          "fg_missed", "fg_blocked", "fg_missed_list", "pat_made", "pat_att", "pat_missed", "pat_blocked",
+         "fg_missed_0_19", "fg_missed_20_29", "fg_missed_30_39", "fg_missed_40_49", "fg_missed_50_59",
+         "fg_missed_60_", "fg_made_0_19", "fg_made_20_29", "fg_made_30_39", "fg_made_40_49", "fg_made_50_59",
+         "fg_made_60_",
          "fantasy_points", "fantasy_points_ppr"),
     ),
     "stats_team": Source(
@@ -54,11 +57,13 @@ SOURCES = {
          "return_touchdown", "punt_returner_player_id", "kickoff_returner_player_id",
          "lateral_punt_returner_player_id", "lateral_kickoff_returner_player_id", "fumble",
          "field_goal_result", "extra_point_result", "two_point_conv_result", "defensive_two_point_conv",
-         "safety", "receiver_player_id", "pass_attempt", "complete_pass", "two_point_attempt"),
+         "safety", "receiver_player_id", "pass_attempt", "complete_pass", "two_point_attempt", "passer_player_id",
+         "sack", "qb_kneel", "kicker_player_id"),
     ),
     "ftn_charting": Source(
         "ftn_charting", "ftn_charting", "ftn_charting_{season}.csv", True, FTN_ATTRIBUTION,
-        ("nflverse_game_id", "nflverse_play_id", "season", "week", "is_drop", "date_pulled"),
+        ("nflverse_game_id", "nflverse_play_id", "season", "week", "is_drop", "is_catchable_ball",
+         "n_defense_box", "date_pulled"),
     ),
     "snap_counts": Source(
         "snap_counts", "snap_counts", "snap_counts_{season}.csv.gz", True, NFLVERSE_ATTRIBUTION,

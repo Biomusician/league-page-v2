@@ -40,6 +40,15 @@ def signed(x: Decimal) -> str:
     return f"+{x:.2f}" if x > 0 else f"{x:.2f}"
 
 
+def team_slugs(teams: dict) -> dict:
+    """roster_id -> file slug, unique even when two names slug alike."""
+    base = {rid: slug(t["name"]) for rid, t in teams.items()}
+    counts: dict = {}
+    for b in base.values():
+        counts[b] = counts.get(b, 0) + 1
+    return {rid: (b if counts[b] == 1 else f"{b}-{rid}") for rid, b in base.items()}
+
+
 def slug(name: str) -> str:
     s = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
     return s or "team"
@@ -159,14 +168,14 @@ def week_view(con, config: dict, week: int, ref: dict | None = None) -> dict:
     if correction:
         prev = con.execute("SELECT status FROM score_runs WHERE run_id=?", (correction["previous_run_id"],)).fetchone()
         view["previous_status"] = prev["status"] if prev else None
-    results = comp.season_results(con, cid, through_week=week)
+    results = comp.season_results(con, cid, through_week=week, regular_weeks=config.get("regular_season_weeks"))
     names = {str(t["roster_id"]): t["name"] for t in teams.values()}
     rec = sdg.compute_standings(results, median_game=config.get("median_game", False))
     view["standings"] = [{"team": names.get(k, k), **_record(rec[k])} for k in sdg.seed_order(rec)]
     view["week_statuses"] = comp.week_statuses(con, cid)
     starters = [s for t in teams.values() for s in t["starters"] if not s["vacant"]]
     view["awards"] = aw.weekly_awards(starters, list(teams.values()))
-    view["hall_of_shame"] = aw.hall_of_shame(history(con, cid))
+    view["hall_of_shame"] = aw.hall_of_shame(history(con, cid, week))
     for t in teams.values():
         check_reconciliation(t)
     return view
@@ -183,12 +192,14 @@ def _record(r: sdg.Record) -> dict:
             "streak": r.streak}
 
 
-def history(con, cid: str) -> list[dict]:
+def history(con, cid: str, through_week: int) -> list[dict]:
+    """Starter-weeks of this competition up to and including `through_week`:
+    a week's report must never mention a later week."""
     rows = con.execute(
         "SELECT r.week, p.name, t.team_name, l.points FROM week_current c JOIN score_runs r ON r.run_id=c.run_id "
         "JOIN lineups l ON l.run_id=c.run_id JOIN player_scores p ON p.run_id=l.run_id AND p.roster_id=l.roster_id "
         "AND p.sleeper_id=l.sleeper_id JOIN team_results t ON t.run_id=c.run_id AND t.roster_id=l.roster_id "
-        "WHERE c.competition_id=?", (cid,)).fetchall()
+        "WHERE c.competition_id=? AND r.week<=?", (cid, through_week)).fetchall()
     return [{"week": r["week"], "name": r["name"], "team_name": r["team_name"], "total": Decimal(r["points"])}
             for r in rows]
 
@@ -227,59 +238,132 @@ def _matchups(v: dict) -> list[tuple]:
     return out
 
 
+def _final(v: dict) -> bool:
+    return v["status"] in ("FINAL", "CORRECTED")
+
+
+def _star(v: dict) -> str:
+    return "" if _final(v) else "*"
+
+
+def _wlt(s: dict) -> str:
+    return f"{s['wins']}-{s['losses']}" + (f"-{s['ties']}" if s["ties"] else "")
+
+
+def _result_line(v: dict, t: dict, o: dict, drag: bool) -> str:
+    star = _star(v)
+    if t["result"] == "T":
+        return f"{t['name']} {d2(t['points'])}{star} tied {o['name']} {d2(o['points'])}{star}"
+    w, l = (t, o) if t["result"] == "W" else (o, t)
+    line = (f"{w['name']} {d2(w['points'])}{star} def. {l['name']} {d2(l['points'])}{star}, "
+            f"by {d2(abs(w['points'] - l['points']))}")
+    if l["forfeit"]:
+        line += " (forfeit: unfilled slot)"
+    elif drag:
+        worst = min((s for s in l["starters"] if not s["vacant"]), key=lambda s: (s["points"], s["name"]),
+                    default=None)
+        if worst is not None:
+            line += f" (drag: {worst['name']} {d2(worst['points'])})"
+    return line
+
+
+def _starters(v: dict) -> list[dict]:
+    return [s for t in v["teams"].values() for s in t["starters"] if not s["vacant"]]
+
+
+def mirror_line(v: dict) -> str | None:
+    """The starter whose conventional half-PPR score most exceeds his Worst Ball score."""
+    rows = [s for s in _starters(v) if s.get("half_ppr") is not None]
+    if not rows:
+        return None
+    s = max(rows, key=lambda s: (s["half_ppr"] - s["points"], s["name"]))
+    return (f"MIRROR: {s['name']} ({s['team_name']}) scored {d2(s['half_ppr'])} in normal half-PPR "
+            f"and {d2(s['points'])} here.")
+
+
 def chat_sections(v: dict, extended: bool = False) -> list[list[str]]:
     """Sections of whole lines. Splitting happens only between sections (or,
-    for an oversized section, between lines)."""
-    star = "" if v["status"] in ("FINAL", "CORRECTED") else "*"
+    for an oversized section, between lines). The short version is meant to
+    be one group-chat message; the extended one keeps everything."""
+    return extended_sections(v) if extended else short_sections(v)
+
+
+def short_sections(v: dict) -> list[list[str]]:
+    label = " (SHADOW: not an official result)" if v["label"] == "SHADOW" else ""
+    head = [f"WORST BALL WEEK {v['week']}: {STATUS_WORDS.get(v['status'], v['status'])}{label}"]
+    if not _final(v):
+        head.append("* provisional: " + "; ".join(v["status_reasons"][:2])[:200])
+    secs = [head, [_result_line(v, t, o, drag=True) for t, o in _matchups(v)]]
+    m = mirror_line(v)
+    if m:
+        secs.append([m])
+    picks, used = [], set()
+    for a in v["awards"]:
+        if a["award"] in ("MOST VALUABLE LIABILITY", "ACCIDENTAL COMPETENCE", "THE BUTTERFINGER AWARD",
+                          "WIDE LEFT", "THE BRICK WALL") and a["winner"] not in used and len(picks) < 3:
+            picks.append(f"{a['award']}: {a['winner']}, {a['detail']}")
+            used.add(a["winner"])
+    if picks:
+        secs.append(picks)
+    st_rows = v["standings"]
+    if st_rows:
+        top = [f"{i}. {s['team']} {_wlt(s)}" for i, s in enumerate(st_rows[:3], 1)]
+        last = st_rows[-1]
+        secs.append([("STANDINGS" + _star(v) + ": ") + ", ".join(top)
+                     + f" ... {len(st_rows)}. {last['team']} {_wlt(last)}"])
+    if v["correction"] and v["correction"]["result_flips"]:
+        secs.append(["CORRECTION: " + "; ".join(f"{t['team']} {t['old_result']} -> {t['new_result']}"
+                                                for t in v["correction"]["result_flips"])])
+    return secs
+
+
+def extended_sections(v: dict) -> list[list[str]]:
+    star = _star(v)
     secs = []
     head = [_status_line(v)]
-    if v["status"] not in ("FINAL", "CORRECTED"):
+    if not _final(v):
         head.append("* Provisional: " + "; ".join(v["status_reasons"][:3])[:300])
     secs.append(head)
-    res = ["RESULTS"]
-    for t, o in _matchups(v):
-        if t["result"] == "T":
-            res.append(f"{t['name']} {d2(t['points'])}{star} tied {o['name']} {d2(o['points'])}{star}")
-        else:
-            w, l = (t, o) if t["result"] == "W" else (o, t)
-            why = " (forfeit: unfilled slot)" if l["forfeit"] else ""
-            res.append(f"{w['name']} {d2(w['points'])}{star} def. {l['name']} {d2(l['points'])}{star}, "
-                       f"by {d2(abs(w['points'] - l['points']))}{why}")
-    secs.append(res)
+    secs.append(["RESULTS"] + [_result_line(v, t, o, drag=True) for t, o in _matchups(v)])
     ordered = sorted(v["teams"].values(), key=lambda t: (-t["points"], t["name"]))
-    secs.append(["HIGH / LOW", f"High: {ordered[0]['name']} {d2(ordered[0]['points'])}",
-                 f"Low: {ordered[-1]['name']} {d2(ordered[-1]['points'])}"])
-    stand = ["STANDINGS"]
-    for i, s in enumerate(v["standings"] if extended else v["standings"][:12], 1):
-        tie = f"-{s['ties']}" if s["ties"] else ""
-        stand.append(f"{i}. {s['team']} {s['wins']}-{s['losses']}{tie}, PF {d2(s['pf'])}")
+    secs.append(["HIGH / LOW", f"High: {ordered[0]['name']} {d2(ordered[0]['points'])}{star}",
+                 f"Low: {ordered[-1]['name']} {d2(ordered[-1]['points'])}{star}"])
+    stand = [f"STANDINGS{star}"]
+    for i, s in enumerate(v["standings"], 1):
+        stand.append(f"{i}. {s['team']} {_wlt(s)}, PF {d2(s['pf'])}, all-play {s['all_play']}")
     secs.append(stand)
-    starters = [s for t in v["teams"].values() for s in t["starters"] if not s["vacant"]]
-    n = 5 if extended else 3
-    best = sorted(starters, key=lambda s: (-s["points"], s["name"]))[:n]
+    starters = _starters(v)
+    best = sorted(starters, key=lambda s: (-s["points"], s["name"]))[:5]
     secs.append(["BEST PERFORMANCES"] + [f"{s['name']} ({s['nfl_team']}, {s['team_name']}) {d2(s['points'])}: "
                                          f"{s['stat_line']}" for s in best])
-    worst = sorted(starters, key=lambda s: (s["points"], s["name"]))[:n]
-    lines = ["BIGGEST COMPETENCE PENALTIES"]
+
+    def penalty(s):
+        return sum((c["points"] for c in s["contributions"]
+                    if c["category"] in ("competence_penalty", "touchdown_penalty")), ZERO)
+    worst = sorted(starters, key=lambda s: (penalty(s), s["name"]))[:5]
+    lines = ["BIGGEST COMPETENCE PENALTIES (touchdowns plus productive football)"]
     for s in worst:
         td = sum((c["points"] for c in s["contributions"] if c["category"] == "touchdown_penalty"), ZERO)
-        comp_pen = sum((c["points"] for c in s["contributions"] if c["category"] == "competence_penalty"), ZERO)
-        lines.append(f"{s['name']} ({s['team_name']}) {d2(s['points'])}: TDs {d2(td)}, production {d2(comp_pen)}")
+        lines.append(f"{s['name']} ({s['team_name']}) {d2(penalty(s))}: touchdowns {d2(td)}, "
+                     f"production {d2(penalty(s) - td)}; scored {d2(s['points'])}")
     secs.append(lines)
+    m = mirror_line(v)
+    if m:
+        secs.append([m])
     if v["awards"]:
-        secs.append(["AWARDS"] + [f"{a['award']}: {a['winner']}, {a['detail']}" for a in v["awards"]])
+        secs.append([f"AWARDS{' (provisional)' if not _final(v) else ''}"]
+                    + [f"{a['award']}: {a['winner']}, {a['detail']}" for a in v["awards"]])
     if v["correction"] and (v["correction"]["teams"] or v["correction"]["players"]):
         corr = ["CORRECTIONS"]
         for t in v["correction"]["teams"]:
             flip = f", result {t['old_result']} -> {t['new_result']}" if t["old_result"] != t["new_result"] else ""
             corr.append(f"{t['team']}: {t['old_points']} -> {t['new_points']}{flip}")
         secs.append(corr)
-    if extended:
-        secs.append(["HALL OF SHAME (season, single starter-week)"] +
-                     [f"Wk {h['week']} {h['name']} ({h['team_name']}) {d2(h['total'])}" for h in v["hall_of_shame"]])
-        secs.append(["SCORING: " + f"{v['ruleset']} / {v['profile']}; vacancy policy {v['vacancy_policy'].get('policy')} "
-                     f"({v['vacancy_policy'].get('status', '')}); data nflverse CC-BY 4.0, charting FTN Data via "
-                     f"nflverse CC-BY-SA 4.0"])
+    secs.append(["HALL OF SHAME (this season through this week, single starter-week)"] +
+                 [f"Wk {h['week']} {h['name']} ({h['team_name']}) {d2(h['total'])}" for h in v["hall_of_shame"]])
+    secs.append(["SCORING: " + f"{v['ruleset']} / {v['profile']}; vacancy policy {v['vacancy_policy'].get('policy')} "
+                 f"({v['vacancy_policy'].get('status', '')}); data nflverse CC-BY 4.0, charting FTN Data via "
+                 f"nflverse CC-BY-SA 4.0"])
     if v["disclaimer"]:
         secs.append([v["disclaimer"]])
     return secs
@@ -321,8 +405,32 @@ def split_messages(sections: list[list[str]], max_chars: int) -> list[str]:
     return messages
 
 
+PREFIX_ROOM = 12   # "[i/n]" header added after packing must fit inside the limit
+
+
 def render_chat(v: dict, max_chars: int, extended: bool = False) -> list[str]:
-    return split_messages(chat_sections(v, extended), max_chars)
+    return split_messages(chat_sections(v, extended), max_chars - PREFIX_ROOM)
+
+
+def md_escape(text: str) -> str:
+    for ch in ("\\", "*", "_", "`", "#", "[", "]", "<", ">"):
+        text = text.replace(ch, "\\" + ch)
+    return text
+
+
+def to_markdown(lines: list[str]) -> str:
+    """Plain report lines as Markdown that renders as written: headings stay
+    headings, every other line keeps its own line, and * or _ in names or
+    provisional markers are escaped rather than turned into italics."""
+    out = []
+    for line in lines:
+        if line.startswith("#"):
+            out.append(line)
+        elif not line.strip():
+            out.append("")
+        else:
+            out.append(md_escape(line).replace("  ", "&nbsp;&nbsp;") + "  ")
+    return "\n".join(out) + "\n"
 
 
 def render_team(v: dict, t: dict, md: bool = False) -> str:
@@ -338,6 +446,8 @@ def render_team(v: dict, t: dict, md: bool = False) -> str:
         out.append(f"Opponent: {opp['name']} ({d2(opp['points'])}) | Result: {result}"
                    + (" by forfeit (unfilled slot)" if t["forfeit"] else ""))
     out.append(f"Team score: {d2(t['points'])}{star}")
+    if v.get("disclaimer"):
+        out.append(v["disclaimer"])
     out.append("")
     out.append(h("Starting lineup"))
     for s in t["starters"]:
@@ -357,7 +467,8 @@ def render_team(v: dict, t: dict, md: bool = False) -> str:
     out.append(h("Bench"))
     for b in t["bench"]:
         if b["participation"] == el.PLAYED and b["total"] is not None:
-            out.append(f"  {b['name']} ({b['position']}, {b['nfl_team']}) {d2(b['total'])}: {b['stat_line']}")
+            waiting = f" (awaiting: {', '.join(b['missing'])}; may still change the lineup)" if b["missing"] else ""
+            out.append(f"  {b['name']} ({b['position']}, {b['nfl_team']}) {d2(b['total'])}: {b['stat_line']}{waiting}")
     for b in t["bench"]:
         if b["participation"] != el.PLAYED:
             label = "awaiting statistics" if b["participation"] in el.UNSETTLED_STATES else "ineligible"
@@ -375,6 +486,8 @@ def render_team(v: dict, t: dict, md: bool = False) -> str:
         else:
             out.append(f"  {label}: {signed(t['categories'][c])}")
     out.append(f"  Final total: {d2(t['points'])}")
+    if md:
+        return to_markdown(out)
     return "\n".join(out) + "\n"
 
 
@@ -409,19 +522,22 @@ def write_week(view: dict, out_dir: Path | None = None, max_chars: int = 1000) -
     short = render_chat(view, max_chars)
     extended = render_chat(view, max_chars, extended=True)
     sep = "\n\n----- next message -----\n\n"
+    status = f"Week {view['week']} | {STATUS_WORDS.get(view['status'], view['status'])} | {view['label']}"
+    ext_secs = chat_sections(view, True)
     files = {
         "league_chat.txt": sep.join(f"[{i}/{len(short)}]\n{m}" for i, m in enumerate(short, 1)) + "\n",
-        "league_chat.md": "\n\n---\n\n".join(extended) + "\n",
-        "standings.txt": "\n".join(next(s for s in chat_sections(view, True) if s[0] == "STANDINGS")) + "\n",
-        "awards.txt": "\n".join([f"{a['award']}: {a['winner']} -- {a['detail']}" for a in view["awards"]]
-                                or ["No award qualified this week."]) + "\n",
+        "league_chat.md": "\n---\n\n".join(to_markdown(m.split("\n")) for m in extended),
+        "standings.txt": status + "\n" + "\n".join(next(x for x in ext_secs if x[0].startswith("STANDINGS"))) + "\n",
+        "awards.txt": status + "\n" + "\n".join([f"{a['award']}: {a['winner']} -- {a['detail']}"
+                                                  for a in view["awards"]] or ["No award qualified this week."]) + "\n",
         "score_breakdown.json": json.dumps(_jsonable(view), indent=1, sort_keys=True) + "\n",
     }
     if view["correction"]:
         files["corrections.txt"] = render_corrections(view)
-    for t in view["teams"].values():
-        files[f"team_{slug(t['name'])}.txt"] = render_team(view, t)
-        files[f"team_{slug(t['name'])}.md"] = render_team(view, t, md=True)
+    slugs = team_slugs(view["teams"])
+    for rid, t in view["teams"].items():
+        files[f"team_{slugs[rid]}.txt"] = render_team(view, t)
+        files[f"team_{slugs[rid]}.md"] = render_team(view, t, md=True)
     for name, text in files.items():
         tmp = out / (name + ".tmp")
         tmp.write_text(text, encoding="utf-8")

@@ -12,7 +12,7 @@ States (one per rostered player per week):
 
   PLAYED                 took snaps and had at least one scoring opportunity
                          (non-kneel pass attempt or sack, non-kneel carry,
-                         target, FG/XP attempt, return TD, fumble)
+                         target, FG/XP attempt)
   ACTIVE_NO_OPPORTUNITY  took snaps but had no scoring opportunity -- a QB
                          who only knelt, a kicker with no attempts
   ACTIVE_DNP             on the active roster but took no snaps
@@ -50,9 +50,12 @@ ELIGIBLE_STATES = frozenset({PLAYED})
 # States that mean "we do not know yet": the week cannot be FINAL with any.
 UNSETTLED_STATES = frozenset({PENDING, UNKNOWN})
 
+# Scrimmage or kicking opportunities only. A fumble or a return TD on its own
+# (a muffed punt by a returner with no snaps on offense) does not make a player
+# a starter (critic 2: 125 lines were eligible only through a fumble, +2.90 avg).
 OPPORTUNITY_STATS = ("pass_attempts", "sacks_taken", "rush_attempts", "targets", "fg_made", "fg_missed_0_29",
                      "fg_missed_30_39", "fg_missed_40_49", "fg_missed_50_59", "fg_missed_60_plus",
-                     "fg_blocked", "xp_made", "xp_missed", "xp_blocked", "return_tds", "fumbles")
+                     "fg_blocked", "xp_made", "xp_missed", "xp_blocked")
 
 
 @dataclass(frozen=True)
@@ -68,9 +71,15 @@ class ParticipationIndex:
     snaps: dict            # (game_id, gsis) -> (offense, defense, st)
     roster_status: dict    # (week, gsis) -> (status, team)
     snap_games: set        # game_ids that have any snap rows
+    revisions: dict = None  # source key -> provenance (sha256, updated_at)
 
 
 def load_participation(season: int, cache_dir=src.CACHE_DIR) -> ParticipationIndex:
+    from leaguepage.nfl_stats import fetch
+    manifest = fetch.load_manifest(cache_dir / "manifest.json")
+    # same provenance check as the stat files: a file edited behind the manifest stops the run
+    revisions = {key: fetch.revision(src.SOURCES[key], s, cache_dir, manifest)
+                 for key, s in (("players", None), ("snap_counts", season), ("weekly_rosters", season))}
     pfr_to_gsis: dict = {}
     conflicts: set = set()
     for r in derive.iter_rows(src.local_path(src.SOURCES["players"], None, cache_dir), ("gsis_id", "pfr_id")):
@@ -99,7 +108,7 @@ def load_participation(season: int, cache_dir=src.CACHE_DIR) -> ParticipationInd
         gsis = (r["gsis_id"] or "").strip()
         if gsis and gsis != "NA":
             status[(int(r["week"]), gsis)] = (r["status"], r["team"])
-    return ParticipationIndex(season, snaps, status, games)
+    return ParticipationIndex(season, snaps, status, games, revisions)
 
 
 def had_opportunity(line: st.StatLine | None) -> bool:

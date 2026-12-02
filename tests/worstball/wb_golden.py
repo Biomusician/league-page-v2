@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from leaguepage.worstball import eligibility as el
 from leaguepage.worstball import stats as st
-from leaguepage.worstball.weekly import PlayerWeek
+from leaguepage.worstball.weekly import PlayerWeek  # noqa: F401  (re-exported for tests)
 
 PLAYED = el.Participation(el.PLAYED, "fixture", 50)
 INACTIVE = el.Participation(el.INACTIVE, "gameday inactive")

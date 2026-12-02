@@ -50,13 +50,16 @@ def usage(line: st.StatLine, position: str) -> int:
 
 def starter_pool_minimums(scored: list[tuple], positions: tuple = ("QB", "RB", "WR", "TE", "K", "DEF")) -> dict:
     """scored: [(position, StatLine, total Decimal, played: bool)] for every NFL
-    player-game and DST-game of the week. Returns position -> (min score, who)."""
+    player-game and DST-game of the week. Returns position -> (min score, who).
+
+    The minimum is over EVERY player who played at the position, not only the
+    usage pool: otherwise a forced start by a non-pool player (Taysom Hill as
+    a TE scored -40.34 in 2022 week 5 against a pool-based vacancy of -32.25)
+    could score below an empty slot (critic 2). The pool still defines "real
+    starters" for calibration."""
     out = {}
     for pos in positions:
         rows = [(line, total) for p, line, total, played in scored if p == pos and played and total is not None]
-        if pos in POOL_SIZES:
-            rows.sort(key=lambda r: (-usage(r[0], pos), r[0].entity_id))
-            rows = rows[:POOL_SIZES[pos]]
         if rows:
             line, total = min(rows, key=lambda r: (r[1], r[0].entity_id))
             out[pos] = (total, f"{line.name} ({line.team}) {total}")
@@ -81,5 +84,6 @@ def vacancy_rule(slot: str, slot_positions: tuple, policy: dict, pool_minimums: 
         worst, who = min(known, key=lambda k: k[0])
         pts = worst - margin
         return VacancyRule(slot, pts, kind == "D",
-                           f"worst {slot}-eligible starter this week: {who}; vacancy = that minus {margin}")
+                           f"empty {slot}: scored as the worst real NFL starter at {'/'.join(slot_positions)} "
+                           f"this week ({who}, among the league-wide usage pool) minus {margin}")
     raise ValueError(f"unknown vacancy policy {kind!r}")

@@ -73,7 +73,7 @@ def test_written_files_and_correction_report(tmp_path):
     assert "Golden Liabilities: 80.22 -> 81.02, L -> W" in corr
     chat = (out / "league_chat.txt").read_text(encoding="utf-8")
     assert "Golden Liabilities 81.02 def. Opposition 80.70, by 0.32" in chat
-    assert "CORRECTIONS" in chat and "FINAL (CORRECTED)" in chat
+    assert "CORRECTION: Golden Liabilities L -> W" in chat and "FINAL (CORRECTED)" in chat
     data = json.loads((out / "score_breakdown.json").read_text(encoding="utf-8"))
     assert data["teams"]["1"]["points"] == "81.02"
 
@@ -146,3 +146,13 @@ def test_league_source_is_read_only_and_never_returns_points(tmp_path):
         con.execute("INSERT INTO team_names VALUES ('lg', 3, 'x', 'y')")
     with pytest.raises(AssertionError):
         league_source.assert_no_points({"x": [{"points": 1}]})
+
+
+def test_a_weeks_report_never_mentions_a_later_week(tmp_path):
+    con = scored(tmp_path)
+    later = wk.compute_week(6, {1: g.team_a(), 2: g.team_b()}, [(1, 2)], RS, "CHARTED", g.SLOTS, g.ELIG,
+                            CONFIG["vacancy"], POOL)
+    comp.record_week(con, "golden", later, status=wk.FINAL, reasons=[], source_revisions={}, names=NAMES)
+    v5 = reports.week_view(con, CONFIG, 5)
+    assert {h["week"] for h in v5["hall_of_shame"]} == {5}
+    assert all(s["wins"] + s["losses"] + s["ties"] == 1 for s in v5["standings"])

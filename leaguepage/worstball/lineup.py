@@ -9,8 +9,10 @@ optimum of the lexicographic objective, not a greedy approximation; the tests
 check it against brute-force enumeration.
 
 Scores may be negative. Because filled slots dominate points, an eligible
-negative scorer is always started over an empty slot -- the vacancy rule,
-not the optimizer, decides what an unfillable slot costs.
+negative scorer is always started over an empty slot. When some slot must
+stay empty, the cost of each possible empty slot (`vacancy_points`, from the
+league's vacancy rule) is part of the points objective, so the optimizer
+leaves empty the slot whose vacancy costs least -- not just the last one.
 """
 from __future__ import annotations
 
@@ -19,8 +21,9 @@ from decimal import Decimal
 from functools import lru_cache
 
 VACANT = None
-# Sorts after any real player id, so a vacancy never wins a tiebreak.
-_VACANT_KEY = "￿"
+# Sequence keys: a real player (0, id) always sorts before a vacancy (1, ""),
+# whatever characters the id contains.
+_VACANT_KEY = (1, "")
 
 DEFAULT_SLOT_ELIGIBILITY = {
     "QB": ("QB",), "RB": ("RB",), "WR": ("WR",), "TE": ("TE",),
@@ -53,7 +56,7 @@ class Lineup:
 
 
 def optimal_lineup(slots: list[str] | tuple, candidates: list[Candidate],
-                   slot_eligibility: dict | None = None) -> Lineup:
+                   slot_eligibility: dict | None = None, vacancy_points: dict | None = None) -> Lineup:
     eligibility = {k: tuple(v) for k, v in (slot_eligibility or DEFAULT_SLOT_ELIGIBILITY).items()}
     slots = tuple(slots)
     for s in slots:
@@ -84,26 +87,29 @@ def optimal_lineup(slots: list[str] | tuple, candidates: list[Candidate],
         for s in slots
     ]
 
+    vacancy_cost = [Decimal((vacancy_points or {}).get(s, 0)) for s in slots]
+
     @lru_cache(maxsize=None)
     def best(slot_index: int, used: int) -> tuple:
         """(filled, points, id_sequence) for slots[slot_index:], given used players."""
         if slot_index == len(slots):
             return (0, Decimal(0), ())
-        # Leaving the slot empty is always an option.
+        # Leaving the slot empty is always an option, at that slot's vacancy cost.
         f, p, seq = best(slot_index + 1, used)
-        result = (f, p, (_VACANT_KEY,) + seq)
+        result = (f, p + vacancy_cost[slot_index], (_VACANT_KEY,) + seq)
         for i in fits[slot_index]:
             bit = 1 << i
             if used & bit:
                 continue
             f2, p2, seq2 = best(slot_index + 1, used | bit)
-            option = (f2 + 1, p2 + pool[i].points, (pool[i].player_id,) + seq2)
+            option = (f2 + 1, p2 + pool[i].points, ((0, pool[i].player_id),) + seq2)
             if _better(option, result):
                 result = option
         return result
 
-    filled, points, seq = best(0, 0)
-    starters = tuple(None if pid == _VACANT_KEY else pid for pid in seq)
+    filled, _with_vacancies, seq = best(0, 0)
+    starters = tuple(None if key == _VACANT_KEY else key[1] for key in seq)
+    points = sum((seen[p].points for p in starters if p is not None), Decimal(0))
     return Lineup(slots=slots, starters=starters, points=points, filled=filled)
 
 

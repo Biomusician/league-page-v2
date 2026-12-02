@@ -209,11 +209,17 @@ def test_dst_team_mapping():
 # --- normalize -----------------------------------------------------------
 
 def season_data(stats_rows=None, team_rows=None, scoring_map=None, ftn=None, targets=None, home_score="17",
-                away_score="10"):
+                away_score="10", touches=None):
     sched = {"G": {"game_id": "G", "season": "2026", "game_type": "REG", "week": "1", "home_team": "HOM",
                    "away_team": "AWY", "home_score": home_score, "away_score": away_score}}
+    if touches is None:
+        # by default pbp agrees with the stats rows (as it does on real 2026 data)
+        touches = {f"{g}|{pid}": [int(r["carries"] or 0), int(r["targets"] or 0), int(r["attempts"] or 0)]
+                   for (g, pid), r in (stats_rows or {}).items() if (r.get("carries") or "0").isdigit()}
+    if scoring_map is None:
+        scoring_map = {"G": {"HOM": {"off_td": 14, "fg": 3}, "AWY": {"off_td": 7, "fg": 3}}}
     pbp = {"kneels": {"G|QB1": [2, -3]}, "return_tds": {}, "targets": {"G": targets or []},
-           "scoring": scoring_map or {}, "td_counts": {}, "kickers": {}}
+           "scoring": scoring_map, "td_counts": {}, "kickers": {}, "touches": touches}
     revs = {k: {"sha256": k * 8, "updated_at": "2026-12-02T00:00:00Z"} for k in
             ("stats_player", "stats_team", "pbp", "schedules", "ftn_charting")}
     return normalize.SeasonData(2026, stats_rows or {}, team_rows or {}, pbp, ftn, sched, revs)
@@ -226,7 +232,8 @@ def sp_row(**over):
                             "pat_made", "pat_missed", "pat_blocked", "carries", "rushing_yards",
                             "passing_2pt_conversions", "rushing_2pt_conversions", "receiving_2pt_conversions",
                             "fg_missed", "fg_missed_0_19", "fg_missed_20_29", "fg_missed_30_39",
-                            "fg_missed_40_49", "fg_missed_50_59", "fg_missed_60_")}
+                            "fg_missed_40_49", "fg_missed_50_59", "fg_missed_60_", "fg_made_0_19",
+                            "fg_made_20_29", "fg_made_30_39", "fg_made_40_49", "fg_made_50_59", "fg_made_60_")}
     row.update(team="HOM", player_display_name="Test Player", position="QB")
     row.update(over)
     return row
@@ -290,3 +297,85 @@ def test_dst_without_team_stats_is_not_yet_available():
     line = normalize.dst_line(sd, "G", "HOM")
     assert line.status["points_allowed"] == st.NOT_YET_AVAILABLE
     assert scoring.score_line(line, RS, "CORE").status == scoring.INCOMPLETE
+
+
+
+# --- critic 4: injected faults must never become plausible scores ---------
+
+def test_pbp_disagreeing_with_the_stats_row_invalidates_pbp_derived_stats():
+    stats = {("G", "QB1"): sp_row(carries="7", rushing_yards="12")}
+    sd = season_data(stats, ftn={"games": {}}, touches={"G|QB1": [8, 0, 0]})   # truncated/duplicated pbp
+    line = normalize.player_line(sd, "G", "QB1")
+    assert line.status["rush_attempts"] == st.INVALID
+    assert scoring.score_line(line, RS, "CORE").status == scoring.INVALID
+
+
+def test_missing_stats_row_for_a_player_with_plays_is_not_a_zero_line():
+    sd = season_data({}, ftn={"games": {}}, touches={"G|QB9": [2, 0, 34]})
+    line = normalize.player_line(sd, "G", "QB9")
+    assert line.status["pass_attempts"] == st.INVALID
+    assert scoring.score_line(line, RS, "CORE").status == scoring.INVALID
+
+
+def test_corrupt_value_is_invalid_under_the_stat_name():
+    sd = season_data({("G", "QB1"): sp_row(sacks_suffered="2.5")}, ftn={"games": {}})
+    line = normalize.player_line(sd, "G", "QB1")
+    assert line.status["sacks_taken"] == st.INVALID
+    assert scoring.score_line(line, RS, "CORE").status == scoring.INVALID
+
+
+def test_scoring_that_does_not_reproduce_the_scoreboard_invalidates_return_and_dst_tds():
+    bad = {"G": {"HOM": {"off_td": 6}, "AWY": {"off_td": 7, "fg": 3}}}      # a HOM TD play went missing
+    sd = season_data({("G", "PR1"): sp_row()}, scoring_map=bad, ftn={"games": {}})
+    assert normalize.player_line(sd, "G", "PR1").status["return_tds"] == st.INVALID
+
+
+def test_one_blank_score_means_the_game_is_not_complete():
+    sd = season_data(away_score="")
+    assert normalize.completed_games(sd, 1) == []
+
+
+@pytest.mark.parametrize("bad", ["1.0", "true", "Y"])
+def test_unexpected_pbp_flag_encoding_raises(tmp_path, bad):
+    path = tmp_path / "pbp.csv.gz"
+    write_pbp(path, [dict(posteam="HOM", defteam="AWY", play_type="qb_kneel", qb_kneel=bad, rush_attempt="1",
+                          rusher_player_id="QB1", yards_gained="-1")])
+    with pytest.raises(ValueError):
+        derive.derive_pbp(path)
+
+
+def test_duplicate_play_raises(tmp_path):
+    path = tmp_path / "pbp.csv.gz"
+    write_pbp(path, [dict(posteam="HOM", defteam="AWY", play_type="run"), dict(posteam="HOM", defteam="AWY")])
+    with open(path, "rb"):
+        pass
+    import gzip as gz
+    rows = gz.open(path, "rt", encoding="utf-8").read().splitlines()
+    rows[2] = rows[2].replace(",2,", ",1,", 1)          # second play reuses play_id 1
+    with gz.open(path, "wt", encoding="utf-8", newline="") as fh:
+        fh.write("\n".join(rows) + "\n")
+    with pytest.raises(ValueError):
+        derive.derive_pbp(path)
+
+
+def test_unexpected_ftn_flag_raises(tmp_path):
+    path = tmp_path / "ftn.csv"
+    path.write_text("nflverse_game_id,nflverse_play_id,is_drop,is_catchable_ball,n_defense_box,date_pulled\n"
+                    "G,1,true,false,6,x\n", encoding="utf-8")
+    with pytest.raises(ValueError):
+        derive.derive_ftn(path)
+
+
+def test_file_without_a_manifest_entry_has_no_provenance(tmp_path):
+    (tmp_path / "schedules").mkdir()
+    (tmp_path / "schedules" / "games.csv.gz").write_bytes(b"x")
+    (tmp_path / "manifest.json").write_text("{}", encoding="utf-8")
+    with pytest.raises(fetch.FetchError):
+        fetch.revision(src.SOURCES["schedules"], None, tmp_path)
+
+
+def test_override_cannot_double_claim_a_resolved_player():
+    roster_index = ({"10": {"00-A": {"2026"}}}, {}, {})
+    res = identity.resolve(["10", "11"], {"10": {"gsis_id": "00-A"}}, roster_index,
+                           {"11": {"sleeper_id": "11", "gsis_id": "00-A", "reason": "typo"}})
+    assert res["10"].state == res["11"].state == identity.CONFLICT

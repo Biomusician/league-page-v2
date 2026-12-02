@@ -42,7 +42,9 @@ def weekly_awards(starters: list[dict], teams: list[dict]) -> list[dict]:
          lambda p: f"{p['total']:.2f} points, the week's highest starter score")
     drops = [p for p in players if _q(p, "drop") >= 1 and _q(p, "target_no_catch") + _q(p, "reception") >=
              FLOORS["butterfinger_targets"]]
-    best(drops, lambda p: (-_q(p, "drop"), -_pts(p, "drop")), "THE BUTTERFINGER AWARD",
+    # ties on drops go to the higher drop rate (fewer targets), then name
+    best(drops, lambda p: (-_q(p, "drop"), _q(p, "target_no_catch") + _q(p, "reception")),
+         "THE BUTTERFINGER AWARD",
          lambda p: f"{_q(p, 'drop')} charted drops on {_q(p, 'target_no_catch') + _q(p, 'reception')} targets")
     rush = [p for p in players if _q(p, "rush_attempt") >= FLOORS["brick_wall_carries"]
             and _pts(p, "rush_attempt", "rush_yard") > 0]

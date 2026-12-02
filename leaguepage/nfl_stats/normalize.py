@@ -178,8 +178,24 @@ def load_season(season: int, *, charted: bool = True, cache_dir: Path = src.CACH
 
 
 def completed_games(sd: SeasonData, week: int, game_type: str = "REG") -> list[str]:
+    """A game is complete only when BOTH scores are published."""
     return sorted(g for g, r in sd.schedule.items()
-                  if r["game_type"] == game_type and int(r["week"]) == week and r["home_score"] not in ("", "NA"))
+                  if r["game_type"] == game_type and int(r["week"]) == week
+                  and r["home_score"] not in ("", "NA") and r["away_score"] not in ("", "NA"))
+
+
+def game_scoring_ok(sd: SeasonData, game_id: str) -> bool:
+    """Classified pbp scoring reproduces both teams' final scores."""
+    sched = sd.schedule.get(game_id)
+    if sched is None:
+        return False
+    scored = sd.pbp["scoring"].get(game_id, {})
+    for side in ("home", "away"):
+        final = parse_count(sched[f"{side}_score"]) if sched[f"{side}_score"] not in ("", "NA") else None
+        team_pts = scored.get(sched[f"{side}_team"], {})
+        if final is None or sum(team_pts.values()) != final or "conv_after_unknown" in team_pts:
+            return False
+    return True
 
 
 def scheduled_games(sd: SeasonData, week: int, game_type: str = "REG") -> list[str]:
@@ -211,11 +227,13 @@ def player_line(sd: SeasonData, game_id: str, gsis: str, *, team: str = "", name
         name = name or row["player_display_name"]
         position = position or row["position"]
 
+        bad_fields: set = set()
+
         def g(field):
             try:
                 return parse_count(row[field])
             except ValueError:
-                status[field] = st.INVALID
+                bad_fields.add(field)
                 return None
 
         simple = {
@@ -229,15 +247,24 @@ def player_line(sd: SeasonData, game_id: str, gsis: str, *, team: str = "", name
         }
         for stat, field in simple.items():
             values[stat] = g(field)
+            if field in bad_fields:
+                status[stat] = st.INVALID
         kneel_n, kneel_y = sd.pbp["kneels"].get(f"{game_id}|{gsis}", (0, 0))
         carries, ryds = g("carries"), g("rushing_yards")
         values["rush_attempts"] = None if carries is None else carries - kneel_n
         values["rush_yards"] = None if ryds is None else ryds - kneel_y
+        for stat, field in (("rush_attempts", "carries"), ("rush_yards", "rushing_yards")):
+            if field in bad_fields:
+                status[stat] = st.INVALID
         parts = [g(f) for f in ("passing_2pt_conversions", "rushing_2pt_conversions", "receiving_2pt_conversions")]
         values["two_pt_conversions"] = None if None in parts else sum(parts)
+        if bad_fields & {"passing_2pt_conversions", "rushing_2pt_conversions", "receiving_2pt_conversions"}:
+            status["two_pt_conversions"] = st.INVALID
         for stat, fields in FG_BUCKETS.items():
             vals = [g(f) for f in fields]
             values[stat] = None if None in vals else sum(vals)
+            if bad_fields & set(fields):
+                status[stat] = st.INVALID
         missed = g("fg_missed")
         bucketed = [values[s] for s in FG_BUCKETS]
         if missed is not None and None not in bucketed and missed != sum(bucketed):
@@ -247,6 +274,22 @@ def player_line(sd: SeasonData, game_id: str, gsis: str, *, team: str = "", name
             status["rush_attempts"] = st.INVALID
     else:
         values = {s: 0 for s in st.PLAYER_STATS}
+    # Consistency gate: play-by-play must count the same carries, targets and
+    # pass attempts as the weekly row (it does for every 2026 player-game). A
+    # disagreement means one file is truncated or changed, so the stats that
+    # depend on pbp -- kneels, return TDs, drops -- cannot be trusted; and a
+    # player with plays but no stats row is a missing row, not a zero line.
+    touch = sd.pbp.get("touches", {}).get(f"{game_id}|{gsis}", (0, 0, 0))
+    expect = (0, 0, 0) if row is None else tuple(
+        (parse_count(row[f]) or 0) if f not in bad_fields else -1 for f in ("carries", "targets", "attempts"))
+    pbp_mismatch = tuple(touch) != expect
+    if row is None and pbp_mismatch:
+        status.update({s: st.INVALID for s in st.PLAYER_STATS})
+    elif pbp_mismatch:
+        for s in ("rush_attempts", "rush_yards", "drops", "return_tds"):
+            status[s] = st.INVALID
+    if not game_scoring_ok(sd, game_id):
+        status["return_tds"] = st.INVALID
     values["return_tds"] = sd.pbp["return_tds"].get(f"{game_id}|{gsis}", 0)
 
     # drops: charted only, and only when the whole game is charted
@@ -254,6 +297,8 @@ def player_line(sd: SeasonData, game_id: str, gsis: str, *, team: str = "", name
     own = [t for t in targets if t[1] == gsis]
     if sd.ftn is None:
         status["drops"] = st.NOT_APPLICABLE
+        values["drops"] = None
+    elif status.get("drops") == st.INVALID:
         values["drops"] = None
     elif not own:
         values["drops"] = 0          # no targets, nothing to drop
@@ -279,11 +324,11 @@ def player_line(sd: SeasonData, game_id: str, gsis: str, *, team: str = "", name
         # for the Normal Fantasy Mirror, which counts kneels and needs made-FG distances
         "kneels": list(sd.pbp["kneels"].get(f"{game_id}|{gsis}", (0, 0))),
         "fg_made_buckets": None if row is None else {
-            "fg_made_0_39": sum(parse_count(row.get(f, "0")) or 0 for f in ("fg_made_0_19", "fg_made_20_29",
-                                                                             "fg_made_30_39")),
-            "fg_made_40_49": parse_count(row.get("fg_made_40_49", "0")) or 0,
-            "fg_made_50_59": parse_count(row.get("fg_made_50_59", "0")) or 0,
-            "fg_made_60_plus": parse_count(row.get("fg_made_60_", "0")) or 0},
+            "fg_made_0_39": sum(parse_count(row[f]) or 0 for f in ("fg_made_0_19", "fg_made_20_29",
+                                                                   "fg_made_30_39")),
+            "fg_made_40_49": parse_count(row["fg_made_40_49"]) or 0,
+            "fg_made_50_59": parse_count(row["fg_made_50_59"]) or 0,
+            "fg_made_60_plus": parse_count(row["fg_made_60_"]) or 0},
     }
     return st.StatLine(season=sd.season, week=int(sched["week"]), season_type=_season_type(sched["game_type"]),
                        game_id=game_id, entity_type=st.PLAYER, entity_id=gsis, team=team, opponent=opponent,
@@ -304,23 +349,33 @@ def dst_line(sd: SeasonData, game_id: str, team: str) -> st.StatLine:
                 values[s] = None
                 status[s] = st.NOT_YET_AVAILABLE
     else:
-        def g(row, field):
+        corrupt: set = set()
+
+        def g(row, field, stat=None):
             try:
                 return parse_count(row[field])
             except ValueError:
+                corrupt.add(stat or field)
                 return None
-        py, sy, ry = g(theirs, "passing_yards"), g(theirs, "sack_yards_lost"), g(theirs, "rushing_yards")
+        py, sy, ry = (g(theirs, f, "net_yards_allowed") for f in ("passing_yards", "sack_yards_lost",
+                                                                   "rushing_yards"))
         values["net_yards_allowed"] = None if None in (py, sy, ry) else py - abs(sy) + ry
-        values["def_sacks"] = g(theirs, "sacks_suffered")
-        values["def_interceptions"] = g(mine, "def_interceptions")
-        values["def_fumble_recoveries"] = g(mine, "fumble_recovery_opp")
-        values["def_safeties"] = g(mine, "def_safeties")
-        blocks = [g(mine, f) for f in ("def_fg_blocks", "def_pat_blocks", "def_punt_blocks")]
+        values["def_sacks"] = g(theirs, "sacks_suffered", "def_sacks")
+        values["def_interceptions"] = g(mine, "def_interceptions", "def_interceptions")
+        values["def_fumble_recoveries"] = g(mine, "fumble_recovery_opp", "def_fumble_recoveries")
+        values["def_safeties"] = g(mine, "def_safeties", "def_safeties")
+        blocks = [g(mine, f, "def_blocked_kicks") for f in ("def_fg_blocks", "def_pat_blocks", "def_punt_blocks")]
         values["def_blocked_kicks"] = None if None in blocks else sum(blocks)
-        values["def_conversion_returns"] = g(mine, "def_2pt_made")
+        values["def_conversion_returns"] = g(mine, "def_2pt_made", "def_conversion_returns")
+        for stat in corrupt:
+            status[stat] = st.INVALID
         counts = sd.pbp["td_counts"].get(game_id, {}).get(team, {})
         values["def_tds"] = counts.get("def_td", 0)
         values["st_tds"] = counts.get("st_td", 0)
+        if not game_scoring_ok(sd, game_id):
+            # TD counts come from the same classified plays; if those do not
+            # reproduce the scoreboard, neither these nor points allowed stand
+            status["def_tds"] = status["st_tds"] = st.INVALID
         scored = sd.pbp["scoring"].get(game_id, {}).get(opp, {})
         final = parse_count(sched["home_score"] if sched["home_team"] == opp else sched["away_score"])
         total = sum(scored.values())

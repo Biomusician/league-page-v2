@@ -77,8 +77,12 @@ def reconstruct_lock(con_league, league_id: str, week: int, lock_at: datetime, l
         raise LookupError(f"no Sleeper record for week {week}")
     out = {}
     lock_ms = int(lock_at.timestamp() * 1000)
-    txs = [t for t in ls.transactions(con_league, league_id) if t["leg"] == week
-           and (t["status_updated"] or 0) > lock_ms]
+    all_tx = [t for t in ls.transactions(con_league, league_id) if t["leg"] == week]
+    undated = [t["transaction_id"] for t in all_tx if not t["status_updated"]]
+    if undated:
+        raise LookupError(f"week {week}: transactions {undated} have no processing time; cannot place "
+                          "them before or after the lock")
+    txs = [t for t in all_tx if t["status_updated"] > lock_ms]
     for rid, info in rosters.items():
         fetched = datetime.fromisoformat(info["fetched_at"].replace("Z", "+00:00"))
         if fetched.tzinfo is None:
@@ -88,13 +92,15 @@ def reconstruct_lock(con_league, league_id: str, week: int, lock_at: datetime, l
                               "played; it is not that week's roster")
         players = set(info["players"])
         reversed_tx = []
-        for t in sorted(txs, key=lambda t: t["status_updated"], reverse=True):
+        # Undo newest first. Waiver batches share a millisecond, so ties fall
+        # back to the transaction id (Sleeper ids increase with creation).
+        for t in sorted(txs, key=_tx_order, reverse=True):
             for pid, r in t["adds"].items():
-                if r == rid:
+                if _rid(r) == rid:
                     players.discard(pid)
                     reversed_tx.append(f"undo add {pid} ({t['type']})")
             for pid, r in t["drops"].items():
-                if r == rid:
+                if _rid(r) == rid:
                     players.add(pid)
                     reversed_tx.append(f"undo drop {pid} ({t['type']})")
         out[rid] = {
@@ -104,6 +110,18 @@ def reconstruct_lock(con_league, league_id: str, week: int, lock_at: datetime, l
                          "positions": "Sleeper fantasy_positions as of the last player sync (not historical)"},
         }
     return out
+
+
+def _tx_order(t: dict) -> tuple:
+    tid = str(t.get("transaction_id") or "")
+    return (t["status_updated"] or 0, int(tid) if tid.isdigit() else 0, tid)
+
+
+def _rid(r) -> int | None:
+    try:
+        return int(r)
+    except (TypeError, ValueError):
+        return None
 
 
 def positions_for(pid: str, sleeper_meta: dict) -> list[str]:
@@ -171,7 +189,8 @@ def build_player_weeks(sd: nz.SeasonData, week: int, locked: dict, sleeper_meta:
                                            kickers_in_game=el.kicker_ids(sd.pbp, gid) if gid else None)
             if not team:
                 part = el.Participation(el.NOT_ON_NFL_ROSTER, "no NFL team")
-            if not el.eligible(part) and line is not None and not line.source.get("stats_row"):
+            if (not el.eligible(part) and line is not None and not line.source.get("stats_row")
+                    and all(v == st.OK for v in line.status.values() if v != st.NOT_APPLICABLE)):
                 line = None      # no evidence of a game line; do not show a manufactured zero
             players[pid] = wk.PlayerWeek(pid, name, positions, team or "", line, part)
         out[rid] = players
@@ -210,12 +229,12 @@ def week_status(sd: nz.SeasonData, week: int, result: wk.WeekResult, *, settleme
             reasons.append(f"{g}: source rows missing")
     provisional = False
     for t in result.teams.values():
-        for r in t.provisional_reasons:
-            if "unknown" in r or "invalid" in r or "pending" in r:
+        for severity, text in t.provisional_reasons:
+            if severity == wk.INCOMPLETE:
                 incomplete = True
             else:
                 provisional = True
-            reasons.append(f"{r}")
+            reasons.append(text)
     _, last = week_window(sd, week)
     settle_at = last + timedelta(hours=settlement_hours)
     if as_of < settle_at:
@@ -238,9 +257,13 @@ def week_status(sd: nz.SeasonData, week: int, result: wk.WeekResult, *, settleme
 
 def run_week(config: dict, week: int, *, wb_db_path: Path = db.DB_PATH, league_db_path: Path | None = None,
              as_of: datetime | None = None, season_data: nz.SeasonData | None = None,
-             participation: el.ParticipationIndex | None = None, persist: bool = True) -> WeekRun:
+             participation: el.ParticipationIndex | None = None, persist: bool = True,
+             ruleset: rules.Ruleset | None = None) -> WeekRun:
+    """persist=False computes without touching any database (the scoring lab)."""
     as_of = as_of or datetime.now(timezone.utc)
-    ruleset = rules.load_ruleset(config["ruleset"])
+    if ruleset is not None and persist:
+        raise ValueError("an override ruleset is for read-only experiments; it can never be persisted")
+    ruleset = ruleset or rules.load_ruleset(config["ruleset"])
     profile = config["profile"]
     sd = season_data or nz.load_season(config["season"], charted=profile != "CORE")
     pidx = participation or el.load_participation(config["season"])
@@ -248,10 +271,10 @@ def run_week(config: dict, week: int, *, wb_db_path: Path = db.DB_PATH, league_d
     sl = config["sleeper"]
     league_id = ls.find_league(con_l, sl.get("total_rosters"), sl["season"], sl.get("league_id", ""))
     first, last = week_window(sd, week)
-    con = db.connect(wb_db_path)
-    comp.ensure_competition(con, config, ruleset)
-    locks = comp.load_locks(con, config["competition_id"], week)
-    lock_ok = True
+    con = db.connect(wb_db_path) if persist or Path(wb_db_path).exists() else None
+    if persist:
+        comp.ensure_competition(con, config, ruleset)
+    locks = comp.load_locks(con, config["competition_id"], week) if con is not None else {}
     method = "STORED"
     all_meta = ls.sleeper_players(con_l)
     if not locks:
@@ -267,7 +290,6 @@ def run_week(config: dict, week: int, *, wb_db_path: Path = db.DB_PATH, league_d
             else:
                 locks = {rid: {"players": lk["players"], "method": method} for rid, lk in rebuilt.items()}
         except LookupError as e:
-            lock_ok = False
             return WeekRun(config, week, wk.INCOMPLETE, [str(e)], None, None, False, {}, "NONE")
     else:
         method = next(iter(locks.values()))["method"]
@@ -285,10 +307,14 @@ def run_week(config: dict, week: int, *, wb_db_path: Path = db.DB_PATH, league_d
     elig = {k: tuple(v) for k, v in config["slot_eligibility"].items()}
     result = wk.compute_week(week, rosters, pairs, ruleset, profile, slots, elig, config["vacancy"], pool)
     status, reasons = week_status(sd, week, result, settlement_hours=config.get("settlement_hours", 72),
-                                  as_of=as_of, lock_ok=lock_ok)
+                                  as_of=as_of, lock_ok=bool(locks) and set(locks) == set(rosters))
     run_id, created = None, False
     if persist:
         revisions = {k: {"sha256": v["sha256"], "updated_at": v["updated_at"]} for k, v in sd.revisions.items()}
+        for k, v in (pidx.revisions or {}).items():
+            revisions[k] = {"sha256": v["sha256"], "updated_at": v["updated_at"]}
+        revisions["roster_locks"] = {str(rid): {"version": lk.get("version"), "fingerprint": lk.get("fingerprint"),
+                                                "method": lk.get("method")} for rid, lk in sorted(locks.items())}
         run_id, created = comp.record_week(con, config["competition_id"], result, status=status, reasons=reasons,
                                            source_revisions=revisions, names=names)
     return WeekRun(config, week, status, reasons, result, run_id, created, names, method)

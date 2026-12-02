@@ -21,6 +21,7 @@ class GameResult:
     opponent_points: Decimal | None
     kind: str = "regular"     # regular | playoff
     forced_result: str | None = None   # set when a lineup-validity rule (forfeit) decided it
+    forfeit: bool = False              # a forfeited lineup loses every comparison (all-play, median)
 
 
 @dataclass
@@ -65,6 +66,14 @@ def outcome(a: Decimal, b: Decimal) -> str:
     return "W" if a > b else "L" if a < b else "T"
 
 
+def _versus(a: GameResult, b: GameResult) -> str:
+    if a.forfeit:
+        return "L"
+    if b.forfeit:
+        return "W"
+    return outcome(a.points, b.points)
+
+
 def week_median(scores: list[Decimal]) -> Decimal:
     s = sorted(scores)
     n = len(s)
@@ -104,12 +113,12 @@ def compute_standings(results: list[GameResult], *, median_game: bool = False,
             for other in rows:
                 if other.team == r.team:
                     continue
-                o = outcome(r.points, other.points)
+                o = _versus(r, other)
                 rec.all_play_wins += o == "W"
                 rec.all_play_losses += o == "L"
                 rec.all_play_ties += o == "T"
             if med is not None:
-                o = outcome(r.points, med)
+                o = "L" if r.forfeit else outcome(r.points, med)
                 rec.median_wins += o == "W"
                 rec.median_losses += o == "L"
                 rec.median_ties += o == "T"
@@ -124,7 +133,12 @@ def compute_standings(results: list[GameResult], *, median_game: bool = False,
 def seed_order(records: dict[str, Record]) -> list[str]:
     """Win pct, then points for, then all-play wins, then team key (stable, documented)."""
     return sorted(records, key=lambda t: (-records[t].win_pct, -records[t].points_for,
-                                          -records[t].all_play_wins, t))
+                                          -records[t].all_play_wins, _team_key(t)))
+
+
+def _team_key(t: str) -> tuple:
+    # roster ids compare as numbers ("2" before "10"); names as text
+    return (0, int(t), "") if str(t).isdigit() else (1, 0, str(t))
 
 
 @dataclass(frozen=True)

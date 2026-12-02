@@ -154,6 +154,9 @@ def validate(line: StatLine) -> list[str]:
     for stat, status in line.status.items():
         if status not in STATUSES:
             problems.append(f"{stat}: unknown status {status!r}")
+        elif status == INVALID:
+            # a corrupt source value is not "late": the line cannot be scored
+            problems.append(f"{stat}: source value failed validation")
 
     def v(stat):
         value, status = stat_value(line, stat)
