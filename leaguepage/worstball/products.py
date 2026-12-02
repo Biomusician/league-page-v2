@@ -15,11 +15,13 @@ provisional week stars every number and names what is pending.
 """
 from __future__ import annotations
 
+import re
 from datetime import datetime
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
 from leaguepage.worstball import lineup as lu
+from leaguepage.worstball.weekly import FORFEIT_COST
 
 ZERO = Decimal(0)
 EASTERN = ZoneInfo("America/New_York")
@@ -166,6 +168,10 @@ def competence_tax(v: dict, config: dict) -> dict:
         out["biggest_team_td_tax"] = {"team": t["short"], "td_tax": t["components"]["td_tax"]}
     slots = tuple(config.get("lineup") or ())
     elig = {k: tuple(x) for k, x in (config.get("slot_eligibility") or {}).items()}
+    objective = config.get("lineup_objective", lu.FILLED_FIRST)
+    stored = (v.get("source_revisions") or {}).get("vacancy_rules") or {}
+    costs = {s: (FORFEIT_COST if forfeit and objective == lu.POINTS_FIRST else Decimal(p))
+             for s, (p, forfeit) in stored.items()}
     for m in v["matchups"]:
         if m["tie"]:
             continue
@@ -175,9 +181,10 @@ def competence_tax(v: dict, config: dict) -> dict:
             row = {"team": loser["short"], "opponent": winner["short"], "player": s["name"], "td_tax": td(s),
                    "fixed_lineup_total": fixed, "fixed_lineup_reverses": fixed > winner["points"]}
             if slots and elig:
-                row["reoptimized_total"] = _reoptimize(loser, s["sleeper_id"], -td(s), slots, elig,
-                                                       config.get("lineup_objective", lu.FILLED_FIRST))
-                row["reoptimized_reverses"] = row["reoptimized_total"] > winner["points"]
+                row["reoptimized_total"] = _reoptimize(loser, s["sleeper_id"], -td(s), slots, elig, objective,
+                                                       costs)
+                row["reoptimized_reverses"] = (row["reoptimized_total"] is not None
+                                               and row["reoptimized_total"] > winner["points"])
             if row["fixed_lineup_reverses"] or row.get("reoptimized_reverses"):
                 out["reversals"].append(row)
     flips = [r for r in out["reversals"] if r["fixed_lineup_reverses"]]
@@ -191,15 +198,28 @@ def competence_tax(v: dict, config: dict) -> dict:
 
 
 def _reoptimize(team: dict, sleeper_id: str, delta: Decimal, slots, elig,
-                objective: str = lu.FILLED_FIRST) -> Decimal:
+                objective: str = lu.FILLED_FIRST, costs: dict | None = None) -> Decimal | None:
+    """Counterfactual (B): re-run the lineup with one player's score changed.
+    Runs stored since tranche 2 keep every slot's vacancy cost (`costs`);
+    older runs keep only the empty slots', so this is trusted only when, with
+    no change, it reproduces the stored total exactly; otherwise it returns
+    None and only the fixed-lineup counterfactual (A) is shown."""
     pool = [s for s in team["starters"] if not s["vacant"]] + \
            [b for b in team["bench"] if b["participation"] == "PLAYED" and b["total"] is not None]
-    cands = [lu.Candidate(p["sleeper_id"], (p["position"],),
-                          (p.get("points", p.get("total")) or ZERO) + (delta if p["sleeper_id"] == sleeper_id else ZERO))
-             for p in pool]
-    vac = {x["slot"]: x["points"] for x in team["vacancies"]}
-    result = lu.optimal_lineup(slots, cands, elig, vacancy_points=vac or None, objective=objective)
-    return result.points + sum((vac.get(slots[i], ZERO) for i in result.vacancies), ZERO)
+    vac = dict(costs or {}) or {x["slot"]: x["points"] for x in team["vacancies"]}
+    charged = {x["slot"]: x["points"] for x in team["vacancies"]}
+
+    def total(d: Decimal) -> Decimal:
+        cands = [lu.Candidate(p["sleeper_id"], tuple(p.get("positions") or (p["position"],)),
+                              (p.get("points", p.get("total")) or ZERO) + (d if p["sleeper_id"] == sleeper_id else ZERO))
+                 for p in pool]
+        result = lu.optimal_lineup(slots, cands, elig, vacancy_points=vac or None, objective=objective)
+        return result.points + sum((charged.get(slots[i], vac.get(slots[i], ZERO)) for i in result.vacancies),
+                                   ZERO)
+
+    if total(ZERO) != team["points"]:
+        return None
+    return total(delta)
 
 
 def superlatives(v: dict) -> list[str]:
@@ -210,6 +230,13 @@ def superlatives(v: dict) -> list[str]:
         top = max(starters, key=lambda s: (s["points"], s["name"]))
         lines.append(f"Top starter: {top['name']} ({top['team_short']}) {signed(top['points'])}{star}")
         used.add(top["name"])
+    ct = v["competence_tax"]
+    if ct["reversals"]:
+        r = ct["reversals"][0]
+        how = "with the lineup as played" if r["fixed_lineup_reverses"] else "after re-optimizing the lineup"
+        lines.append(f"TD tax decided it: without {r['player']}'s {signed(r['td_tax'])} in TD penalties, "
+                     f"{r['team']} would have beaten {r['opponent']} {how} (a scoring counterfactual)")
+    if starters:
         mirror = [s for s in starters if s.get("half_ppr") is not None]
         if mirror:
             worst = min(mirror, key=lambda s: (s["points"] - s["half_ppr"], s["name"]))
@@ -217,13 +244,7 @@ def superlatives(v: dict) -> list[str]:
                 lines.append(f"Costliest starter: {worst['name']} ({worst['team_short']}) {signed(worst['points'])}"
                              f"{star} ({worst['half_ppr']:.2f} in half-PPR)")
                 used.add(worst["name"])
-    ct = v["competence_tax"]
-    if ct["reversals"]:
-        r = ct["reversals"][0]
-        how = "with the lineup as played" if r["fixed_lineup_reverses"] else "after re-optimizing the lineup"
-        lines.append(f"TD tax decided it: without {r['player']}'s {signed(r['td_tax'])} in TD penalties, "
-                     f"{r['team']} would have beaten {r['opponent']} {how} (a scoring counterfactual)")
-    elif ct["biggest_player_td_tax"]:
+    if not ct["reversals"] and ct["biggest_player_td_tax"]:
         b = ct["biggest_player_td_tax"]
         lines.append(f"Biggest TD tax: {b['name']} ({b['team']}) {signed(b['td_tax'])}{star}")
     for a in v.get("awards", []):
@@ -238,8 +259,18 @@ def superlatives(v: dict) -> list[str]:
     vac = [(t, x) for t in v["teams"].values() for x in t["vacancies"]]
     if vac and len(lines) < 5:
         t, x = min(vac, key=lambda tx: (tx[1]["points"], tx[0]["name"]))
-        lines.append(f"Vacancy: {t['short']} {x['slot']} empty, {signed(x['points'])}{star}")
+        lines.append(f"Vacancy: {t['short']} {x['slot']} empty, {signed(x['points'])}")
+    if star:
+        lines = [star_numbers(x) for x in lines]
     return lines[:5]
+
+
+_NUMBER = re.compile(r"(?<![\w.*])([+-]?\d+\.\d\d)(?![\d*])")
+
+
+def star_numbers(text: str) -> str:
+    """Star every 2-decimal number not already starred (provisional weeks)."""
+    return _NUMBER.sub(r"\1*", text)
 
 
 def correction_block(v: dict) -> dict | None:
@@ -250,7 +281,9 @@ def correction_block(v: dict) -> dict | None:
     for p in c["players"]:
         changes = ", ".join(f"{k.replace('_', ' ')} {a} -> {b}" for k, (a, b) in p["stat_changes"].items())
         if p["old_total"] != p["new_total"] or changes:
-            causes.append(f"{p['name']} ({p['old_total']} -> {p['new_total']}{'; ' + changes if changes else ''})")
+            old = signed(Decimal(p["old_total"])) if p["old_total"] is not None else "n/a"
+            new = signed(Decimal(p["new_total"])) if p["new_total"] is not None else "n/a"
+            causes.append(f"{p['name']} ({old} -> {new}{'; ' + changes if changes else ''})")
     return {"flips": c["result_flips"], "teams": c["teams"], "causes": causes,
             "previous_status": v.get("previous_status")}
 
@@ -268,7 +301,12 @@ def scoreboard(v: dict, max_chars: int = 1000) -> str:
         text = _scoreboard(v, k, hits)
         if len(text) <= max_chars:
             return text
-    return text
+    raise OverBudget(f"the scoreboard needs {len(text)} characters even with nothing optional left "
+                     f"(limit {max_chars}); set short_names in the league config")
+
+
+class OverBudget(ValueError):
+    pass
 
 
 def _scoreboard(v: dict, n_superlatives: int, hits: bool = True) -> str:
@@ -280,8 +318,9 @@ def _scoreboard(v: dict, n_superlatives: int, hits: bool = True) -> str:
     lines = [head + label, "Higher Worst Ball score wins. Negative scores are normal."]
     cb = v["correction_block"]
     if cb and cb["flips"]:
+        short_of = {t["name"]: t["short"] for t in v["teams"].values()}
         lines.append("CORRECTED (replaces the earlier post). RESULT CHANGED: " + "; ".join(
-            f"{t['team']} {t['old_result']} -> {t['new_result']}" for t in cb["flips"]) +
+            f"{short_of.get(t['team'], t['team'])} {t['old_result']} -> {t['new_result']}" for t in cb["flips"]) +
             (f". Cause: {cb['causes'][0]}" if cb["causes"] else ""))
     lines.append("")
     for m in v["matchups"]:

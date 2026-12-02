@@ -95,7 +95,10 @@ def fast_score(rec: Rec, c: dict[str, float]) -> float:
 
 
 def verify_fast_path(recs: list[Rec], ruleset: rules.Ruleset) -> int:
-    """The linear path must equal the engine exactly (to the cent) on every line."""
+    """The float fast path must equal exact Decimal arithmetic on every line.
+    This checks the arithmetic, not the engine: it relies on the engine being
+    linear (each contribution is quantity x coefficient, which scoring.py and
+    its tests guarantee) and on the records' quantities coming from the engine."""
     c = {r.id: r.coefficient for r in ruleset.rules}
     bad = 0
     for r in recs:
@@ -330,8 +333,10 @@ def simulate_season(recs: list[Rec], season: int, score, *, n_teams: int = 12, l
             mins = played_minimums(players, score)
             rules_v = {s: vc.vacancy_rule(s, ELIG[s], vacancy_policy, mins) for s in set(LINEUP)}
             costs = {s: r.points for s, r in rules_v.items()}
-            free = sorted((k for k, r in players.items() if r.played and k not in drafted),
-                          key=lambda k: (-prior_ppg.get(k[0], _mean(to_date[k]) if to_date[k] else -1e9), k))
+            # every undrafted player with a line this week, ranked by prior-season board value, else
+            # season-to-date mean: whether he gets an opportunity this week is NOT known to the picker
+            free = sorted((k for k in players if k not in drafted),
+                          key=lambda k: (-prior_ppg.get(k, _mean(to_date[k]) if to_date[k] else -1e9), k))
             week_totals = []
             for roster in teams:
                 cands = []
@@ -346,8 +351,9 @@ def simulate_season(recs: list[Rec], season: int, score, *, n_teams: int = 12, l
                         pick = next((k for k in free if k[1] in ELIG[LINEUP[i]]), None)
                         if pick is not None:
                             free.remove(pick)
-                            cands.append(lu.Candidate(f"{pick[0]}|{pick[1]}", (pick[1],),
-                                                      Decimal(str(round(score(players[pick]), 2)))))
+                            if players[pick].played:       # a pick who did not play leaves the slot empty
+                                cands.append(lu.Candidate(f"{pick[0]}|{pick[1]}", (pick[1],),
+                                                          Decimal(str(round(score(players[pick]), 2)))))
                     lineup = lu.optimal_lineup(LINEUP, cands, ELIG, vacancy_points=costs, objective=objective)
                 total = float(lineup.points) + sum(float(rules_v[LINEUP[i]].points) for i in lineup.vacancies)
                 vacancies += len(lineup.vacancies)

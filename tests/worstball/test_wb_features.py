@@ -35,6 +35,10 @@ def test_employment_premium_counts_only_weeks_above_the_backup_and_absences_cost
     assert ep["star"]["ep"] == pytest.approx(2 * (10.0 - 6.0))     # median of {10, 2} = 6
     assert ep["steady"]["ep"] == pytest.approx(2 * (2.0 - 1.0))    # weeks 2-3: median of {2, 0} = 1
     assert ep["star"]["exposure"] > 0 and ep["steady"]["exposure"] == 0
+    # a player who stops appearing keeps missing scheduled weeks
+    recs2 = recs + [defense(5)] + [rec("steady", 5, "RB", 2.0), rec("filler", 5, "RB", 0.0)]
+    gone = {x["pid"]: x for x in features.employment_premium(recs2, SCORE, 2026, min_pool_games=1)}["star"]
+    assert gone["scheduled"] == 5 and gone["games"] == 2
 
 
 def test_liability_wire_skips_rostered_players_and_keeps_availability_separate():

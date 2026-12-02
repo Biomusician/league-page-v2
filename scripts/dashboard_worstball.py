@@ -48,10 +48,13 @@ def e(x) -> str:
     return html.escape(str(x))
 
 
+STAR = ""   # "*" on a provisional week: every number on the page is starred
+
+
 def num(x: Decimal | float | None) -> str:
     if x is None:
         return "n/a"
-    s = rp.signed(Decimal(str(x)))
+    s = rp.signed(Decimal(str(round(float(x), 2)) if isinstance(x, float) else str(x))) + STAR
     cls = "neg" if s.startswith("-") else ("pos" if s.startswith("+") else "")
     return f'<span class="{cls}">{e(s)}</span>'
 
@@ -77,14 +80,19 @@ def main() -> int:
         return 1
     week = a.week or weeks[-1]
     v = pr.enrich(rp.week_view(con, cfg, week), cfg)
-    board = pr.scoreboard(v, cfg.get("report", {}).get("max_message_chars", 1000))
+    global STAR
+    STAR = v["star"]
+    try:
+        board = pr.scoreboard(v, cfg.get("report", {}).get("max_message_chars", 1000))
+    except pr.OverBudget as exc:
+        board = f"!! NOT READY TO POST: {exc}\n\n" + pr._scoreboard(v, 0, False)
     cards = {t["roster_id"]: pr.scorecard(v, t) for t in v["teams"].values()}
     star = v["star"]
     S = []
     S.append(("scoreboard", f"Weekly Scoreboard: week {week} ({e(v['status_block']['word'])})",
               table(["Winner", "", "Loser", "", "Margin", "Biggest hit on the loser"],
-                    [[e(m["winner"]["short"]), num(m["winner"]["points"]) + star, e(m["loser"]["short"]),
-                      num(m["loser"]["points"]) + star, e(pr.unsigned(m["margin"])) + star,
+                    [[e(m["winner"]["short"]), num(m["winner"]["points"]), e(m["loser"]["short"]),
+                      num(m["loser"]["points"]), e(pr.unsigned(m["margin"])) + star,
                       (e(m["biggest_hit"][1]) + " " + num(m["biggest_hit"][0])) if m["biggest_hit"] else ""]
                      for m in v["matchups"]], numeric=(1, 3, 4))
               + "<p>Higher Worst Ball score wins. Negative scores are normal.</p>"))
@@ -134,11 +142,8 @@ def main() -> int:
                   + "<p>2025 and 2026 are not clean holdouts; V1-V8 are proposed, not pre-registered. "
                     "Nothing here adopts a ruleset.</p>"))
     texts = {"scoreboard-text": board, "cards-text": "\n\n".join(cards.values())}
-    out_dir = WB_DATA_DIR / "reports" / cid / f"week-{week:02d}"
-    for f in ("team_" + s + ".txt" for s in rp.team_slugs(v["teams"]).values()):
-        if (out_dir / f).exists():
-            texts.setdefault("audit-text", "")
-            texts["audit-text"] += (out_dir / f).read_text(encoding="utf-8") + "\n"
+    # rendered from this view, never read back from files that may hold an older run
+    texts["audit-text"] = "\n".join(rp.render_team(v, t) for t in v["teams"].values())
     rc = "".join(f'<h3>{e(k.replace("-text", "").title())}</h3><textarea id="{k}" readonly>{e(t)}</textarea>'
                  f'<button onclick="cp(\'{k}\')">Copy</button>' for k, t in texts.items())
     S.append(("reports", "Report Center (copy, then paste where you choose; nothing is posted)", rc))

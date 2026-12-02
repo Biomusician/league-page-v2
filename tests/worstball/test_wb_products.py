@@ -128,3 +128,43 @@ def test_audit_lists_every_revision_of_the_week(tmp_path):
     assert audit.count("  run ") == 2
     board = pr.scoreboard(v)
     assert "RESULT CHANGED" in board and "Cause:" in board
+
+
+def test_provisional_score_string_including_its_star_is_identical_in_all_three(tmp_path):
+    v = enriched(scored(tmp_path, status=wk.PROVISIONAL, reasons=["drops pending"]))
+    board = pr.scoreboard(v)
+    for t in v["teams"].values():
+        s = pr.signed(t["points"]) + "*"
+        assert f"{t['short']} {s}" in board
+        assert pr.scorecard(v, t).startswith(f"{t['short'].upper()} {s}")
+        assert f"Team score: {s}" in reports.render_team(v, t)
+
+
+def test_the_scoreboard_refuses_to_exceed_its_budget(tmp_path):
+    import pytest
+    v = enriched(scored(tmp_path))
+    with pytest.raises(pr.OverBudget):
+        pr.scoreboard(v, 50)
+
+
+def test_star_numbers_marks_every_unstarred_figure_once():
+    assert pr.star_numbers("PIT -21.80* (28.00 in half-PPR), +5.00 from 2 kicks") == \
+        "PIT -21.80* (28.00* in half-PPR), +5.00* from 2 kicks"
+
+
+def test_reoptimized_counterfactual_is_withheld_when_it_cannot_reproduce_the_stored_lineup():
+    team = {"points": D("-9.17"), "vacancies": [],
+            "starters": [{"vacant": False, "sleeper_id": "a", "position": "RB", "positions": ("RB",),
+                          "points": D("-20.00"), "slot": "RB"}],
+            "bench": []}
+    # with no vacancy cost known for RB, an empty slot looks free, so the stored total is not reproduced
+    assert pr._reoptimize(team, "a", D("5"), ("RB",), {"RB": ("RB",)}, "points_first") is None
+
+
+def test_reoptimized_counterfactual_uses_stored_vacancy_costs_when_present():
+    team = {"points": D("-20.00"), "vacancies": [],
+            "starters": [{"vacant": False, "sleeper_id": "a", "position": "RB", "positions": ("RB",),
+                          "points": D("-20.00"), "slot": "RB"}],
+            "bench": []}
+    got = pr._reoptimize(team, "a", D("5"), ("RB",), {"RB": ("RB",)}, "points_first", {"RB": D("-31.00")})
+    assert got == D("-15.00")

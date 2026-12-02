@@ -154,6 +154,7 @@ def week_view(con, config: dict, week: int, ref: dict | None = None) -> dict:
                                    fg_made_buckets=src.get("fg_made_buckets"))
         players[(p["roster_id"], p["sleeper_id"])] = {
             "sleeper_id": p["sleeper_id"], "name": p["name"], "position": position, "nfl_team": p["nfl_team"],
+            "positions": tuple(p["positions"].split(",")) if p["positions"] else (),
             "opponent": line.get("opponent", ""),
             "participation": p["participation"], "reason": p["participation_reason"],
             "total": None if p["total"] is None else Decimal(p["total"]), "score_status": p["score_status"],
@@ -282,17 +283,17 @@ def _wlt(s: dict) -> str:
 def _result_line(v: dict, t: dict, o: dict, drag: bool) -> str:
     star = _star(v)
     if t["result"] == "T":
-        return f"{t['name']} {d2(t['points'])}{star} tied {o['name']} {d2(o['points'])}{star}"
+        return f"{t['name']} {signed(t['points'])}{star} tied {o['name']} {signed(o['points'])}{star}"
     w, l = (t, o) if t["result"] == "W" else (o, t)
-    line = (f"{w['name']} {d2(w['points'])}{star} def. {l['name']} {d2(l['points'])}{star}, "
-            f"by {d2(abs(w['points'] - l['points']))}")
+    line = (f"{w['name']} {signed(w['points'])}{star} beat {l['name']} {signed(l['points'])}{star}, "
+            f"by {d2(abs(w['points'] - l['points']))}{star}")
     if l["forfeit"]:
         line += " (forfeit: unfilled slot)"
     elif drag:
         worst = min((s for s in l["starters"] if not s["vacant"]), key=lambda s: (s["points"], s["name"]),
                     default=None)
         if worst is not None:
-            line += f" (drag: {worst['name']} {d2(worst['points'])})"
+            line += f" (drag: {worst['name']} {signed(worst['points'])}{star})"
     return line
 
 
@@ -465,27 +466,28 @@ def to_markdown(lines: list[str]) -> str:
 def render_team(v: dict, t: dict, md: bool = False) -> str:
     check_reconciliation(t)
     h = (lambda s: f"## {s}") if md else (lambda s: s.upper())
-    star = "" if v["status"] in ("FINAL", "CORRECTED") else " (provisional)"
+    star = "" if v["status"] in ("FINAL", "CORRECTED") else "*"
     opp = v["teams"].get(t["opponent"]) if t["opponent"] is not None else None
     result = {"W": "WIN", "L": "LOSS", "T": "TIE", None: "no matchup"}[t["result"]]
     out = [f"# {t['name']}" if md else t["name"].upper(),
            f"Week {v['week']} | Score status: {STATUS_WORDS.get(v['status'], v['status'])} | {v['label']}"
            f" | {v['ruleset']} / {v['profile']}"]
     if opp:
-        out.append(f"Opponent: {opp['name']} ({signed(opp['points'])}) | Result: {result}"
+        out.append(f"Opponent: {opp['name']} ({signed(opp['points'])}{star}) | Result: {result}"
                    + (" by forfeit (unfilled slot)" if t["forfeit"] else ""))
     out.append(f"Team score: {signed(t['points'])}{star}")
-    out.append("Higher Worst Ball score wins. Negative scores are normal.")
+    out.append("Higher Worst Ball score wins. Negative scores are normal."
+               + (" * = provisional: may still change." if star else ""))
     if v.get("disclaimer"):
         out.append(v["disclaimer"])
     out.append("")
     out.append(h("Starting lineup"))
     for s in t["starters"]:
         if s["vacant"]:
-            out.append(f"{s['slot']:<5} VACANT  {d2(s['points'])}  ({s['note']})")
+            out.append(f"{s['slot']:<5} VACANT  {signed(s['points'])}{star}  ({s['note']})")
             continue
         out.append(f"{s['slot']:<5} {s['name']} ({s['nfl_team']}{' vs ' + s['opponent'] if s['opponent'] else ''})"
-                   f"  {d2(s['points'])}")
+                   f"  {signed(s['points'])}{star}")
         out.append(f"      {s['stat_line']}")
         for c in s["contributions"]:
             if c["quantity"]:
@@ -515,13 +517,13 @@ def render_team(v: dict, t: dict, md: bool = False) -> str:
             out.append(f"  {label}: {signed(t['categories'][c])} (vacancies {signed(vac)})")
         else:
             out.append(f"  {label}: {signed(t['categories'][c])}")
-    out.append(f"  Final total: {signed(t['points'])}")
+    out.append(f"  Final total: {signed(t['points'])}{star}")
     c = pr.components(t)
     out.append("")
     out.append(h("Components"))
     out.append(f"  Volume {signed(c['volume'])} | Mistakes {signed(c['mistakes'])} | Competence tax "
                f"{signed(c['competence_tax'])} | TD tax {signed(c['td_tax'])} | DST baseline "
-               f"{signed(c['dst_baseline'])} | Vacancy {signed(c['vacancy'])} | Final {signed(c['final'])}")
+               f"{signed(c['dst_baseline'])} | Vacancy {signed(c['vacancy'])} | Final {signed(c['final'])}{star}")
     out.append("  Volume = volume credit + inefficient volume. DST baseline excludes vacancy costs, shown apart.")
     revs = v.get("revisions", {}).get(t["roster_id"], [])
     if revs:
@@ -568,7 +570,11 @@ def write_week(view: dict, out_dir: Path | None = None, max_chars: int = 1000, c
     out.mkdir(parents=True, exist_ok=True)
     ev = pr.enrich(view, config or {})
     extended = render_chat(view, max_chars, extended=True)
-    board = pr.scoreboard(ev, max_chars)
+    try:
+        board = pr.scoreboard(ev, max_chars)
+    except pr.OverBudget as e:
+        # never silently over the limit: say so at the top of the copy file
+        board = f"!! NOT READY TO POST: {e}\n\n" + pr._scoreboard(ev, 0, False)
     cards = [pr.scorecard(ev, t) for t in sorted(ev["teams"].values(), key=lambda t: t["name"])]
     sep = "\n\n----- next message -----\n\n"
     status = f"Week {view['week']} | {STATUS_WORDS.get(view['status'], view['status'])} | {view['label']}"

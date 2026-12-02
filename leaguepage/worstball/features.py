@@ -98,10 +98,11 @@ def employment_premium(recs, score, season: int, min_pool_games: int = 3) -> lis
         if sum((r.week, pid) in pool_ids for r in rows) < min_pool_games:
             continue
         team = statistics.mode(r.team for r in rows)
-        first, last = min(r.week for r in rows), max(r.week for r in rows)
-        # scheduled weeks: his team's games between his first and last appearance (an approximation:
-        # nflverse gives no roster status here, so pre-signing and post-release weeks are excluded)
-        sched = sorted(w for w in team_weeks[team] if first <= w <= last)
+        first = min(r.week for r in rows)
+        # scheduled weeks: every game his (most frequent) team played from his first appearance on.
+        # The population carries no roster status, so a player released or traded mid-season counts
+        # as missing the rest; that overstates absence for the released, never availability.
+        sched = sorted(w for w in team_weeks[team] if w >= first)
         played = {r.week: r for r in rows if r.played}
         ep = sum(max(0.0, score(r) - backup.get((w, pos), 0.0)) for w, r in played.items())
         exposure = sum(backup.get((w, pos), 0.0) - vacancy.get((w, pos), 0.0) for w in sched if w not in played)

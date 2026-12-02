@@ -362,6 +362,7 @@ def run_week(config: dict, week: int, *, wb_db_path: Path = db.DB_PATH, league_d
         revisions = {k: {"sha256": v["sha256"], "updated_at": v["updated_at"]} for k, v in sd.revisions.items()}
         for k, v in (pidx.revisions or {}).items():
             revisions[k] = {"sha256": v["sha256"], "updated_at": v["updated_at"]}
+        revisions["vacancy_rules"] = {s: [str(r.points), r.forfeit] for s, r in sorted(result.vacancy_rules.items())}
         revisions["identity"] = {sid: (m.gsis_id if idn.usable(m) else None) for sid, m in sorted(mappings.items())}
         if evidence and sd.season == config["season"]:
             from leaguepage.nfl_stats import evidence as ev
