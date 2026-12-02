@@ -184,7 +184,7 @@ def record_batch(con, rows: list[dict], *, season: int, week: int, ruleset, kick
               r["expected_per_week"], r["low80"], r["high80"], json.dumps(r["evidence"], sort_keys=True))
              for r in keep])
         from leaguepage.worstball import rules as rules_mod
-        meta = {"ruleset_body": rules_mod.to_dict(ruleset), "code": code_version(), "inputs_sha256": inputs_sha,
+        meta = {"ruleset_body": ruleset.canonical or json.dumps(rules_mod.to_dict(ruleset), sort_keys=True), "code": code_version(), "inputs_sha256": inputs_sha,
                 "params": params or {}, "source_updated_at": source_times or {},
                 "created_at_source": "local clock (self-attested; a pushed commit of batch_sha256 before kickoff "
                                      "would be the only third-party timestamp)"}

@@ -49,6 +49,11 @@ def config_fingerprint(config: dict) -> str:
 def ensure_competition(con, config: dict, ruleset: Ruleset, *, now: str | None = None) -> None:
     """Register once. A season's ruleset and profile can never change underneath it."""
     cid = config["competition_id"]
+    from leaguepage.worstball import rules as rules_mod
+    with db.transaction(con):
+        # keep the body itself, so a later edit to the file can never change what a stored run meant
+        con.execute("INSERT OR IGNORE INTO ruleset_bodies VALUES (?,?,?)",
+                    (ruleset.fingerprint, ruleset.key, ruleset.canonical or _canon(rules_mod.to_dict(ruleset))))
     row = con.execute("SELECT * FROM competitions WHERE competition_id=?", (cid,)).fetchone()
     if row is None:
         with db.transaction(con):

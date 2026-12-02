@@ -67,6 +67,15 @@ CREATE TABLE IF NOT EXISTS lock_proofs (      -- insert-only certification attem
     decided_by TEXT NOT NULL,
     created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS ruleset_bodies (    -- the exact ruleset every competition was registered with
+    fingerprint TEXT PRIMARY KEY,
+    ruleset_key TEXT NOT NULL,
+    body_json TEXT NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS ruleset_bodies_no_update BEFORE UPDATE ON ruleset_bodies
+    BEGIN SELECT RAISE(ABORT, 'ruleset bodies are insert-only'); END;
+CREATE TRIGGER IF NOT EXISTS ruleset_bodies_no_delete BEFORE DELETE ON ruleset_bodies
+    BEGIN SELECT RAISE(ABORT, 'ruleset bodies are insert-only'); END;
 CREATE TABLE IF NOT EXISTS forecast_batches (  -- insert-only prospective forecasts (forecast.py)
     batch_id INTEGER PRIMARY KEY AUTOINCREMENT,
     season INTEGER NOT NULL,

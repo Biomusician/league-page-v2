@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
@@ -72,6 +72,9 @@ class Ruleset:
     precision: int
     rules: tuple
     fingerprint: str
+    # the exact canonical JSON the fingerprint hashes (notes included), so a
+    # stored copy reproduces the fingerprint; not part of equality
+    canonical: str = field(default="", compare=False, repr=False)
 
     @property
     def key(self) -> str:
@@ -147,6 +150,7 @@ def ruleset_from_dict(data: dict) -> Ruleset:
         precision=precision,
         rules=tuple(rules),
         fingerprint=hashlib.sha256(_canonical(data).encode("utf-8")).hexdigest(),
+        canonical=_canonical(data),
     )
 
 

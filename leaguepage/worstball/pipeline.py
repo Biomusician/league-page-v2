@@ -404,6 +404,13 @@ def run_week(config: dict, week: int, *, wb_db_path: Path = db.DB_PATH, league_d
         for k, v in (pidx.revisions or {}).items():
             revisions[k] = {"sha256": v["sha256"], "updated_at": v["updated_at"]}
         revisions["vacancy_rules"] = {s: [str(r.points), r.forfeit] for s, r in sorted(result.vacancy_rules.items())}
+        # what a later recompute must not read live (tranche-3 red team): the code that scored,
+        # the moment the status was decided, the pairings used and the ruleset by fingerprint
+        from leaguepage.worstball import forecast as fc
+        revisions["code"] = fc.code_version()
+        revisions["as_of"] = as_of.isoformat(timespec="seconds")
+        revisions["pairings"] = [list(p) for p in pairs]
+        revisions["ruleset_fingerprint"] = ruleset.fingerprint
         revisions["identity"] = {sid: (m.gsis_id if idn.usable(m) else None) for sid, m in sorted(mappings.items())}
         if evidence and sd.season == config["season"]:
             from leaguepage.nfl_stats import evidence as ev
