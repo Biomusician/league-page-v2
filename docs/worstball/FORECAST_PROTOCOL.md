@@ -14,6 +14,14 @@ Commissioner decision this tranche's brief overrides only for research.
 | 1 | wb-baseline-1 | Balanced v0.4 | 2026-12-02 06:22 | 543 |
 | 2 | wb-baseline-1 | Volume v0.4 | 2026-12-02 06:22 | 543 |
 | 3 | wb-baseline-1 | v0.2 | 2026-12-02 06:22 | 543 |
+| 4 | wb-forecast-0.1 | Balanced v0.4 | 2026-12-02 06:57 | 419; batch sha256 944d3704d5814591de3b9f3896dfb94b9710b7e1a8d3dd080745cabf68c0919a |
+| 5 | wb-forecast-0.1 | Volume v0.4 | 2026-12-02 06:57 | 419; batch sha256 159b9344d8ae1154069d50d2be70a374cc6ffedcd6d93f9b60cc2d8a1d75f865 |
+| 6 | wb-forecast-0.1 | v0.2 | 2026-12-02 06:57 | 419; batch sha256 6c9bab8b1aef7e358433bf419068daf0c1987018203ad9a3ed91e2c8e574f1e2 |
+
+Batches 4-6 were made from a clean tree at a96cc62 (recorded in their meta
+rows). wb-forecast-0.1 covers fewer players by design (usage-pool players in
+their last 3 games plus every K and DST); evaluation compares the methods on
+the players both cover.
 
 Batches 1-3 were recorded before the store kept a meta row (code version,
 ruleset body, input fingerprint): their inputs are the week-1-12 records of
