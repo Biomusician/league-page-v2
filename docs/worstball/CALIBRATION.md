@@ -156,3 +156,119 @@ See GAME_DESIGN.md for why C is recommended despite its larger penalties.
 - DST and kicker values use the same coefficients for every team; no weather
   or opponent adjustment.
 - 2026 is partial (weeks 1–12).
+
+
+## Tranche 2: v0.4 candidates (2026-12-01)
+
+Full tables: `data/worstball/backtests/ruleset-compare-2026-12-01/report.md`
+(`scripts/compare_worstball_rulesets.py`). Specialist reports A (opportunity
+credit), B (balance, DST, K, TDs), C (roster caps), E (vacancy) are
+summarized here; their scripts were read-only and their key numbers were
+reproduced independently by the in-repo comparison.
+
+**Disclosures.** 2022-24 are the tuning seasons. 2025 was already used to
+evaluate v0.3 and 2026 weeks 1-12 have been looked at, so neither is a clean
+holdout; only B's 2023 and 2024 rolling-origin folds are independent. The
+volume criteria V1-V8 were drafted after the data was seen: they are
+PROPOSED, not pre-registered, and should be frozen or amended by the
+Commissioner before anything is adopted. A's D2 offense had two coefficients
+(carry 1.20, attempt credit +0.08) adjusted after seeing pooled 2022-25
+results.
+
+**Simulator fix.** `calibration.simulate_season` and `empty_roster_exploit`
+now charge vacancies as production does (policy C over everyone who
+played, passed to the optimizer). Before, they used the milder usage-pool
+minimum and could leave the wrong slot empty; tranche-1 numbers above that
+depend on simulated vacancies (spread, QB weight, K+DST weight, the
+empty-roster table) predate the fix. With the fix, v0.2 now fails `spread`
+in 2022-24 and 2025.
+
+**What a per-opportunity credit is.** Targets = receptions + targets without
+a catch, and attempts = completions + incompletions, so a credit per target
+is exactly the same credit on both receiving rules. "Credit or no credit"
+only moves each position's break-even efficiency and its slopes; v0.4 states
+the credit as its own rule (`target`, `pass_attempt`, category
+`opportunity_credit`) so category reports stay honest.
+
+**The low-usage problem, measured.** Under v0.3 a WR breaks even at 5.5
+yards per target and a TE at 4.3 (the median real workload is 7.5 and 7.0),
+so an every-week WR or TE with below-median efficiency scored less per
+scheduled week than a part-timer (-0.98 vs -0.09, -1.01 vs -0.15). Balanced
+v0.4 puts the break-even at the median (WR 7.57, TE 6.77 on 2022-24) and the
+same regulars now beat part-timers (+0.67, +0.50 per scheduled week).
+
+| Ruleset | Acceptance | 2022-24 orig / revised / V | 2025 | 2026 |
+|---|---|---|---|---|
+| v0.2 (shadow) | 24/24 | 4/7, 1/3, 2/8 | 3/7, 1/3, 2/8 | 5/7, 1/3, 2/8 |
+| v0.3 | 24/24 | 5/7, 1/3, 2/8 | 5/7, 1/3, 2/8 | 5/7, 1/3, 1/8 |
+| opportunity seed | 24/24 | 3/7, 2/3, 0/8 | 2/7, 2/3, 0/8 | 5/7, 2/3, 0/8 |
+| **BALANCED v0.4** | 24/24 | **5/7, 1/3, 7/8** | **5/7, 2/3, 6/8** | **5/7, 1/3, 6/8** |
+| VOLUME v0.4 | 24/24 | 4/7, 2/3, 6/8 | 4/7, 2/3, 5/8 | 5/7, 2/3, 6/8 |
+| DISASTER v0.4 | 24/24 | 4/7, 2/3, 4/8 | 4/7, 2/3, 3/8 | 4/7, 2/3, 4/8 |
+
+The seed as written fails: its +0.20 attempt credit makes 92% of efficient
+QB lines gain from extra volume, only 76-79% of elite QB weeks stay
+negative, and it fails QB weight and (2025) VOR parity.
+
+**Bands revisited (none loosened).** Specialist B showed three of the seven
+mostly measure vacancies: empty slots explain about 57% of simulated Worst
+Ball team-week variance (2% in half-PPR). The revised bands are reported
+beside the original seven, never instead of them: `spread_streaming`
+(team-week SD on sims whose empty slots are filled without hindsight),
+`volume_strict` (>= 80%; 60% is chance) and `predictable_skill` (skill
+positions only; K/DST are noise in both games). `negatives` is shift-
+dependent (a DST baseline moves it 0% -> 58% with no result changing): treat
+it as presentation. Under the stricter spread measure v0.3 FAILS (0.67-0.68x
+half-PPR); its earlier pass came from vacancies. Balanced v0.4 is
+borderline: 0.70 / 0.75 / 0.68. Every candidate fails `negatives` and
+`predictable`; no change here re-grades an earlier failure as a pass.
+
+**DST.** A per-game baseline cannot change value over replacement or any
+head-to-head result (it cancels against the replacement DST and the vacancy
+floor; measured, 0 matchups reversed). Points allowed is the dial (61% of DST
+value). v0.3's slopes were the rolling-origin pick in every fold (DST value
+0.99-1.08x half-PPR on test seasons). Def/ST TD -5 gives TDs 20% of DST
+variance (half-PPR 22%).
+
+**Kickers.** Under v0.3 every kick type had negative expected value, so made
+kicks explained 67% of kicker variance: the slot rewarded a kicker on a bad
+offense, not a bad kicker. Balanced v0.4's values (made FG -1.20, XP -0.60,
+misses 4.50 / 3.75 / 3.00 / 2.25 / 0.75, XP miss 3.75, blocked 0.75) were the
+rolling-origin pick in every fold: misses carry 54-56% of kicker variance,
+kicker value 0.95-0.98x half-PPR.
+
+**Touchdowns.** Pass TD is the QB-balance dial (each -1 adds about 0.06 to
+QB's value ratio; QB weight starts failing at -5/-6): -4. Rush/rec/return
+-5 was the declared rule's pick in every fold. Every grid cell flips 14-23%
+of matchups when TD penalties are removed, near half-PPR's own 17-19%: TDs
+decide no more Worst Ball games than normal ones.
+
+**Structural.** QB value is 1.44-1.90x half-PPR in every variant (inside the
+0.5-2x parity band, outside a 0.67-1.5x target). It comes from the attempt,
+sack and interception terms, not touchdowns. Opportunity credits halve the
+share of negative QB starts at a consistent cost in weekly predictability.
+
+**Recommendation: BALANCED v0.4** (`config/worstball/candidates/balanced_v0.4_candidate.json`,
+fingerprint af6bfc52a576...). It is the only candidate at 5/7 original bands
+in every period with QB weight passing everywhere, and it satisfies 6-7 of 8
+volume criteria where v0.2 and v0.3 manage 1-2. Volume v0.4 widens team
+spread (passes the streaming spread band) but fails the original spread band
+in two periods and drops a volume criterion; Disaster v0.4 fails QB weight in
+every period. Not adopted: approval is the Commissioner's.
+
+**Roster caps (Specialist C).** Bench 7 with at most 2 QB, 2 K and 2 DST:
+under v0.2/v0.3 the caps cost a value-maximizing drafter nothing; under the
+seed they remove the one hoarding edge found (a third QB, +1.42 +/- 0.87 a
+week). Bench 8 opens QB hoarding (+2.2 to +2.9). Low-usage "gadget" benches
+lose 10-13 points a week under every ruleset; handcuffs and same-game pairs
+gain nothing measurable.
+
+**Vacancy and monotonicity (Specialist E).** The filled-first optimizer is
+not monotone even under policy C (exhaustive search, 603,568 fixtures;
+minimal counterexample in tests/worstball/test_wb_monotonic.py; real case:
+shadow week 9, Gary, 6.65 points). Simulated, 1.26% of team-weeks and 0.13%
+of games are affected. The fix is the `points_first` lineup objective
+(monotone by construction), now required for official configs. Keep policy
+C per slot: it is the only rule with no real start below its vacancy; B and
+max(C, B) put 3.8% of real starts below the vacancy and change 9.3% of
+simulated games.

@@ -3,23 +3,66 @@
 Everything runs locally. Nothing posts, publishes, deploys or pushes. No LLM
 API keys. The Commissioner's Desk is not needed.
 
-## Weekly (the one command)
+## Weekly: nothing to type (tranche 2)
 
 ```
-.venv/Scripts/python.exe scripts/sync.py
-.venv/Scripts/python.exe scripts/worstball_week.py --league shadow_surfeit_2026 --week 12
+.venv/Scripts/python.exe scripts/worstball_auto.py --all-active --job score
+.venv/Scripts/python.exe scripts/worstball_auto.py --all-active --job lock
+.venv/Scripts/python.exe scripts/worstball_auto.py --all-active --job all --dry-run
+.venv/Scripts/python.exe scripts/worstball_auto.py --all-active --job all --now 2026-12-03T23:00:00Z
 ```
 
-`scripts/sync.py` refreshes League Page's Sleeper data (rosters, matchups,
-transactions). `worstball_week.py` then runs SYNC (changed nflverse files) →
-VALIDATE (week status and its reasons) → SCORE (new run only if anything
-changed) → REPORT (files under `data/worstball/reports/<competition>/week-NN/`).
-It writes `data/worstball/last_run.json`. Exit codes: 0 done, 1 a step failed
-(the message names the step), 2 bad arguments, 3 another Worst Ball job holds
-the lock. Use `--no-sync` to work from the cache.
+There is no week argument. `worstball_auto.py` reads the nflverse schedule
+and works out each week's lock (the first kickoff: Wednesday in 2026 weeks 1
+and 12, Christmas Eve in week 16), which weeks have started, and which are
+settled. The **score** job syncs nflverse (skip with `--no-network`),
+rescores every started week (an unchanged week is a no-op, so a stat
+correction anywhere in the season is caught), locks the official result of
+every week whose 72-hour settlement window has passed, writes reports for
+new runs, and lists corrections that arrived after an official lock (the
+official result never moves without a Commissioner ruling). The **lock** job
+matters only for an official league (`lock_policy: "snapshot"`): between 4 h
+and 2 min before the deadline it captures rosters and transactions from
+Sleeper (read-only, that league only); from 20 min after it, it takes a
+post-lock capture and certifies the lock. No pre-lock capture means **LOCK
+MISSED**: exit 4, a line in `data/worstball/state/ALERT.txt`, scoring
+INCOMPLETE until the Commissioner resolves it. A late run never captures to
+stand in for a missed one.
 
-Copy `league_chat.txt` into the group chat by hand, one `[i/n]` message at a
-time. Provisional weeks are marked with `*` and a reason line.
+`--dry-run` prints the plan and writes nothing; `--now` pretends it is
+another time (and implies a dry run). One competition failing never stops
+another. Invalid official configs are skipped with their problems listed.
+Logs append to `logs/worstball/<job>.log`; per-competition state to
+`data/worstball/state/<competition>.json` (derived; the DB is the
+authority). Exit codes: 0 ok, 1 a step failed, 2 bad arguments, 3 another
+Worst Ball job is running, 4 a lock was missed.
+
+`scripts/sync.py` (League Page's own Sleeper sync) is never called by
+Worst Ball's automation. The shadow league still reads League Page's Sleeper
+copy, so run `scripts/sync.py` yourself as before when you want fresh shadow
+rosters.
+
+The three report products land in `data/worstball/reports/<competition>/week-NN/`:
+`league_chat.txt` (A, one message within 1,000 characters), `scorecards.txt`
+(B, one message per team), `team_<slug>.txt/.md` (C, the full audit with
+components and every revision). Copy them by hand; nothing is posted.
+`scripts/dashboard_worstball.py --league X` writes a static page with all of
+them and copy buttons to `data/worstball/dashboard/<competition>/index.html`.
+
+The tranche-1 command still works for one week by hand:
+`scripts/worstball_week.py --league shadow_surfeit_2026 --week 12`.
+
+## Starting an official league
+
+```
+.venv/Scripts/python.exe scripts/init_worstball_competition.py --config config/worstball/official_sample.json --check
+```
+
+`--check` lists every missing essential; `--init` registers a valid config
+(insert-only). The sample is deliberately not ready: it needs the real
+Sleeper league id and the Commissioner's ruleset approval pinned to the
+ruleset's fingerprint. Set Sleeper's own position limits to match
+`roster.max_per_position`; certification reports any roster over a cap.
 
 ## Individual commands
 
@@ -57,35 +100,31 @@ time. Provisional weeks are marked with `*` and a reason line.
 
 ## Proposed Task Scheduler workflow (NOT installed)
 
-Run Tuesday 10:00 and Thursday 10:00 local (after Monday night's charting
-usually lands), catching up if the PC was off; one instance at a time;
-2-hour limit; retry hourly up to 3 times. A wrapper keeps the two steps and
-the log together:
-
-`C:\Users\Jonathan\League-Page\.logs\worstball_weekly.cmd` (proposed):
-
-```
-@echo off
-cd /d "C:\Users\Jonathan\League-Page"
-".venv\Scripts\python.exe" scripts\sync.py >> logs\worstball_weekly.log 2>&1
-if errorlevel 1 exit /b 1
-".venv\Scripts\python.exe" scripts\worstball_week.py --league shadow_surfeit_2026 --week %1 >> logs\worstball_weekly.log 2>&1
-exit /b %errorlevel%
-```
-
-The week number changes weekly; an official league would add a
-`--current-week` mode that derives it from the schedule (roadmap). To
-install, Jonathan would run (not done):
+Retires the tranche-1 proposal (a `.cmd` in scratch `.logs/`, a week number
+edited by hand, and a hard stop on any `scripts/sync.py` failure). Checked
+(Specialist H): the Python path exists, the repo path has no spaces, the
+machine is on Eastern time, `logs/` is gitignored. Use
+`Register-ScheduledTask` (it can set wake, battery and single-instance
+policies; `schtasks` cannot). To install, Jonathan runs in PowerShell (not
+done):
 
 ```
-schtasks /Create /TN "LeaguePage\WorstBallWeekly" /SC WEEKLY /D TUE,THU /ST 10:00 /TR "\"C:\Users\Jonathan\League-Page\.logs\worstball_weekly.cmd\" 13" /RL LIMITED /F
+$py='C:\Users\Jonathan\League-Page\.venv\Scripts\python.exe'; $repo='C:\Users\Jonathan\League-Page'
+$s1=New-ScheduledTaskSettingsSet -StartWhenAvailable -WakeToRun -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 10)
+$a1=New-ScheduledTaskAction -Execute $py -Argument 'scripts\worstball_auto.py --all-active --job lock' -WorkingDirectory $repo
+$t1=New-ScheduledTaskTrigger -Once -At '2027-08-01 00:00' -RepetitionInterval (New-TimeSpan -Minutes 15)
+Register-ScheduledTask -TaskPath '\LeaguePage\' -TaskName 'WorstBall-Lock' -Action $a1 -Trigger $t1 -Settings $s1
+$s2=New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 45) -RestartCount 3 -RestartInterval (New-TimeSpan -Hours 1)
+$a2=New-ScheduledTaskAction -Execute $py -Argument 'scripts\worstball_auto.py --all-active --job score' -WorkingDirectory $repo
+Register-ScheduledTask -TaskPath '\LeaguePage\' -TaskName 'WorstBall-Score' -Action $a2 -Trigger @((New-ScheduledTaskTrigger -Daily -At 07:00),(New-ScheduledTaskTrigger -Daily -At 21:00)) -Settings $s2
 ```
 
-Then in Task Scheduler: Settings → "Run task as soon as possible after a
-scheduled start is missed", "If the task fails, restart every 1 hour, up to
-3 times", "Stop the task if it runs longer than 2 hours", "Do not start a
-new instance". Check `data/worstball/last_run.json` and
-`logs/worstball_weekly.log` after each run.
+- The lock task runs every 15 minutes and is a no-op outside a lock window;
+  "wake the computer" matters only for an official league.
+- Missed runs: scoring self-heals (idempotent, rescans every week); a lock
+  job that starts late cannot manufacture a pre-lock capture (exit 4).
+- About 9 GitHub requests per score run, well under the anonymous limit.
+- Check `logs/worstball/*.log` and `data/worstball/state/ALERT.txt`.
 
 ## What lives where
 
@@ -93,7 +132,9 @@ new instance". Check `data/worstball/last_run.json` and
   lineups, results, corrections. Insert-only history. Gitignored.
 - `data/worstball/cache/nflverse/` — release files + `manifest.json`;
   `cache/derived/` — per-file derivations keyed by sha256.
-- `data/worstball/reports/` and `backtests/` — generated, gitignored.
+- `data/worstball/reports/`, `backtests/`, `dashboard/`, `state/`,
+  `evidence/` (per-week source slices a run can be recomputed from) —
+  generated, gitignored.
 - `config/worstball/` — git-tracked rulesets, candidates, league configs,
   references, feasibility matrix.
 

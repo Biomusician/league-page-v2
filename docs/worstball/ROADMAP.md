@@ -56,3 +56,45 @@ COMPETENCE TAX, FUMBLE DIVIDEND, HALL OF SHAME) are built (`awards.py`).
    line in the chat report.
 5. Playoff runner over stored results (bracket logic exists and is tested).
 6. A local `/worstball/` preview page from `reports.week_view`.
+
+
+## Tranche 2 additions (2026-12-01)
+
+Seventeen new ideas from Specialist G (none needs new data). **Built this
+tranche** (marked B), the rest are candidates:
+
+| # | Idea | Built |
+|---|---|---|
+| 1 | Competence Tax Receipt: season tax per team, itemized by starter, TD tax apart (Dave -1,115) | B (`features.py`, plus weekly TD-tax counterfactuals in the scoreboard) |
+| 2 | Employment Premium: value only in weeks a player beat a typical bench option; exposure when he is out | B |
+| 3 | Unemployment Line v2: reserve/inactive/off-roster/bye/active-no-snaps labels plus ROLE REDUCTION (two straight active games under 0.70x baseline snaps AND opportunity share; 15-19% false positives vs 36-41% for a one-week rule). "Benched" is never asserted | not built: needs per-game snap and team-opportunity share joined to the population records |
+| 4 | Liability Wire: unrostered players, value and availability in separate columns (Daniel Jones +126, but CUT in week 12) | B |
+| 5 | Record Book v2: keyed by ruleset fingerprint, NFL-wide and shadow books separate, never merged | B (NFL-wide book; the shadow book is the existing Hall of Shame) |
+| 6 | Sabotage Stars: half-PPR stars Worst Ball punishes, rank to rank (Gibbs PPR #1 -> WB #52) | B (Mirror categories) |
+| 7 | Option Value: share of a player's games above backup level | |
+| 8 | Snap-Light Bandits: under 35% of snaps yet above the starter mean | |
+| 9 | Thin-Roster Exposure: weeks a slot had no eligible cover | |
+| 10 | Mistake Dependency: share of positive points from mistakes | |
+| 11 | The One That Got Away: best unrostered season | |
+| 12 | Brick Wall Season: season net-volume leaders | |
+| 13 | Replacement Ladder: "the median RB scored X this week" context line | |
+| 14 | Positive Streak tracker | |
+| 15 | History draft sheet: prior-season Employment Premium rank, labelled history | |
+| 16 | Ruleset what-if: shadow games that flip under another ruleset | B (`scripts/compare_shadow_worstball.py`) |
+| 17 | TD Heartbreak count: losses where one losing starter's TD penalties exceeded the margin | B (the scoreboard's TD-tax counterfactual line) |
+
+**Next tranche, recommended order**
+
+1. Commissioner decisions (HANDOFF.md), then freeze the volume criteria and
+   run one live dry run of the lock job across a Thursday (the first real
+   acceptance test of snapshot certification).
+2. Revision archive (Specialist H): keep every source revision a stored run
+   references, `manifest_history.jsonl`, attestation release; store the
+   ruleset body, code/derive versions and the identity crosswalk with each
+   run. Today a run is reproducible from its evidence bundle, but recomputing
+   from the full source after nflverse replaces a file is not possible.
+3. Vacancy inputs from COMPLETE lines only, and a fallback no milder than
+   the season's policy-C minimum (Specialist E).
+4. Playoff timing: 72 h after Monday night lands after Thursday's lock;
+   decide whether playoff pairings may be set from DATA_COMPLETE results.
+5. Unemployment Line v2.

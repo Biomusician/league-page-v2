@@ -127,6 +127,34 @@ Recon D: INA matched zero participation on all 2,242 2026 rows. Teams on bye
 have no roster rows. Week 12 snap counts, Monday night included, were present
 the next morning (one observation).
 
+## Tranche 2: completion times, evidence bundles, Sleeper captures
+
+No new data source was added. Three new uses of existing ones:
+
+- **When a game ended.** The settlement clock starts at the latest
+  play-by-play `time_of_day` of the week's last game (the END GAME row has a
+  blank time, so the maximum is taken). Present for 285/285 games in 2025
+  and 179/179 in 2026 through week 12. Games end 2.6-5.3 h after kickoff
+  (2026 CLE-TB had a 2 h 14 m weather delay), so a kickoff-based proxy
+  would settle weeks early.
+- **Evidence bundles.** Each new score run slices the week's rows of every
+  source it read (stats, team stats, play-by-play, charting, snaps, weekly
+  rosters, schedule, player ids) into
+  `data/worstball/evidence/<season>/week-NN/<bundle id>/` (about 2.2 MB a
+  week, content-addressed, gitignored). `pipeline.recompute_run` rescores a
+  stored run from its bundle after nflverse has replaced the full file;
+  a fault-injection test proves the old score is recomputed exactly and a
+  tampered bundle is refused. Runs stored before bundles existed are
+  reproducible from their stored stat lines but not recomputable from source.
+- **Sleeper captures (official leagues only).** Rosters, every transaction
+  leg and Sleeper's server time, read-only, for the Worst Ball league only,
+  stored insert-only with owner, co-owner and creator ids removed before
+  storage (`snapshots.py`). Transactions are placed by `status_updated`
+  (real millisecond precision; waiver batches share one millisecond), never
+  by `leg`, which is the week a transaction was created, not processed.
+  Sleeper's matchup `players` array is not a point-in-time roster (it matched
+  no single moment in 11 of 24 weeks checked) and is used only as an audit.
+
 ## Remaining data limitations
 
 - No official box-score cross-check for yards allowed.
@@ -135,3 +163,9 @@ the next morning (one observation).
   captured relative to kickoff is not documented.
 - Sleeper fantasy positions come from today's player record, not a
   historical one (position changes are rare; reconstructed weeks say so).
+- A full source revision that nflverse replaces is gone from the cache: the
+  revision archive designed by Specialist H (ROADMAP) is not built.
+- Sleeper behaviour behind snapshot certification (status_updated never
+  changes, /rosters reflects a processed transaction promptly) is inferred
+  from stored data, not documented by Sleeper; the proof's checks P2 and P5
+  detect a violation at run time.

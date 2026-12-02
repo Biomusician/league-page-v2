@@ -47,9 +47,44 @@ QB +4 and the scoring DST −2 and −6.
 `score_line` returns the total and one `Contribution` per rule:
 rule id, statistic, label, quantity, coefficient, points, category, source
 evidence (field or derivation plus the line's fingerprint), and completeness
-status. Categories: inefficient volume, mistake bonuses, competence
-penalties, touchdown penalties, baseline and adjustments (the DST baseline
-and, at team level, vacancy adjustments).
+status. Categories: volume credit (`opportunity_credit`, tranche 2),
+inefficient volume, mistake bonuses, competence penalties, touchdown
+penalties, baseline and adjustments (the DST baseline and, at team level,
+vacancy adjustments). Reports group them as Volume (credit + inefficient
+volume), Mistakes, Competence tax, TD tax, DST baseline and Vacancy.
+
+## Balanced v0.4 candidate (tranche 2, EXPERIMENTAL, recommended, not adopted)
+
+`config/worstball/candidates/balanced_v0.4_candidate.json`. Each position
+breaks even at the median efficiency of real workloads (about 4.1 yards per
+carry, 7.5 yards per WR target, 7.0 per TE target, 7.0 yards per attempt),
+with the opportunity paid explicitly.
+
+| Group | Rule | v0.4 | v0.3 | v0.2 |
+|---|---|---|---|---|
+| Passing | Attempt (volume credit) | +0.08 | - | - |
+| | Incompletion / completion | +0.65 / -0.11 | +0.65 / -0.11 | +0.75 / -0.15 |
+| | Passing yard | -0.03 | -0.02 | -0.02 |
+| | INT / sack | +3.00 / +0.75 | +3.00 / +0.75 | +4.00 / +1.00 |
+| | Passing TD | -4.00 | -3.38 | -6.00 |
+| Rushing | Carry (volume credit) / yard | +1.20 / -0.25 | +0.98 / -0.20 | +0.85 / -0.20 |
+| | Rushing TD | -5.00 | -5.25 | -7.00 |
+| Receiving | Target (volume credit) | +0.60 | - | - |
+| | Target without catch / reception / yard | +1.25 / -0.25 / -0.10 | +1.44 / -0.25 / -0.07 | +1.25 / -0.25 / -0.07 |
+| | Drop / receiving TD | +2.00 / -5.00 | +2.00 / -5.25 | +2.00 / -7.00 |
+| Misc | Fumble / lost / 2-pt / return TD | +2 / +2 / -1.50 / -5.00 | +2 / +2 / -1.50 / -5.25 | +2 / +2 / -2 / -7 |
+| Kicking | Missed FG 0-29 / 30-39 / 40-49 / 50-59 / 60+ | 4.50 / 3.75 / 3.00 / 2.25 / 0.75 | 3.60 / 3.00 / 2.40 / 1.80 / 0.60 | 6 / 5 / 4 / 3 / 1 |
+| | Missed XP / blocked FG or XP | 3.75 / 0.75 | 3.00 / 0.60 | 5 / 1 |
+| | Made FG / made XP | -1.20 / -0.60 | -1.80 / -0.60 | -3 / -1 |
+| DST | Point / yard allowed | +0.27 / +0.01 | +0.27 / +0.01 | +0.45 / +0.02 |
+| | Baseline (presentation only) | -4.20 | -4.20 | -7.00 |
+| | Sack / INT / fumble rec | -0.45 / -1.20 / -1.20 | same | -0.75 / -2 / -2 |
+| | Safety / blocked kick | -1.80 / -1.80 | same | -3 / -3 |
+| | Def or ST TD / conversion return | -5.00 / -1.20 | -2.70 / -1.20 | -6 / -2 |
+
+Volume v0.4 multiplies the opportunity and efficiency rules by 1.25;
+Disaster v0.4 multiplies mistakes by 1.5 and the opportunity and
+efficiency rules by 0.8. Evidence and the comparison are in CALIBRATION.md.
 
 ## Exact arithmetic and rounding
 

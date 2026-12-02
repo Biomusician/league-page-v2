@@ -108,7 +108,22 @@ the held-out 2025 season; see CALIBRATION.md for the recommendation.
 
 ## Presentation
 
-Players' negative scores are the joke; teams' negative scores confuse. A
-per-team starting stake (about +30) would make most team-weeks positive
-without changing any result or rank (critic 8). It is a presentation
-decision for the Commissioner, not built.
+Players' negative scores are the joke; teams' negative scores confuse. The
+tranche-2 decision is **no starting stake in official scores** (official
+config validation refuses one). Instead every product states "Higher Worst
+Ball score wins. Negative scores are normal.", prints every score signed
+(+12.20, -7.00, 0.00), and ranks each team within the week (all-play rank)
+so a negative score still reads as a place in the table.
+
+## Tranche 2 recommended format
+
+12 teams, redraft; automatic optimal lineups (QB, RB, RB, WR, WR, TE, FLEX,
+K, DST) under the **points_first** objective; bench 7; at most 2 QB, 2 K and
+2 DST (Specialist C: costs a sensible drafter nothing, removes the only
+hoarding edge found; bench 8 reopens QB hoarding); FAAB and trades; no
+superflex; no median game; six-team playoffs over weeks 15-17 without
+reseeding; ruleset BALANCED v0.4 with the CHARTED profile; vacancy policy C;
+certified snapshot locks; 72-hour settlement after the last game actually
+ends, then the official result is locked and only an audited Commissioner
+ruling can move it. `config/worstball/official_sample.json` encodes exactly
+this (and is refused until the league id and ruleset approval are real).
