@@ -258,7 +258,8 @@ def week_status(sd: nz.SeasonData, week: int, result: wk.WeekResult, *, settleme
 def run_week(config: dict, week: int, *, wb_db_path: Path = db.DB_PATH, league_db_path: Path | None = None,
              as_of: datetime | None = None, season_data: nz.SeasonData | None = None,
              participation: el.ParticipationIndex | None = None, persist: bool = True,
-             ruleset: rules.Ruleset | None = None) -> WeekRun:
+             ruleset: rules.Ruleset | None = None, identity_map: dict | None = None,
+             evidence: bool = True) -> WeekRun:
     """persist=False computes without touching any database (the scoring lab)."""
     as_of = as_of or datetime.now(timezone.utc)
     if ruleset is not None and persist:
@@ -298,7 +299,12 @@ def run_week(config: dict, week: int, *, wb_db_path: Path = db.DB_PATH, league_d
     index = idn.roster_file_index([src.local_path(src.SOURCES["weekly_rosters"], y)
                                    for y in range(max(2022, config["season"] - 4), config["season"] + 1)
                                    if src.local_path(src.SOURCES["weekly_rosters"], y).exists()])
-    mappings = idn.resolve(sleeper_ids, all_meta, index, idn.load_overrides())
+    if identity_map is not None:
+        # recomputing a stored run: use the crosswalk that run used, not today's
+        mappings = {sid: idn.Mapping(sid, g, idn.RESOLVED, {}, ["stored with the run"]) if g else
+                    idn.Mapping(sid, None, idn.UNRESOLVED) for sid, g in identity_map.items()}
+    else:
+        mappings = idn.resolve(sleeper_ids, all_meta, index, idn.load_overrides())
     rosters = build_player_weeks(sd, week, locks, all_meta, mappings, pidx)
     pairs = ls.pairings(con_l, league_id, week)
     names = ls.public_team_names(con_l, sl["league_slug"], sorted(rosters))
@@ -313,8 +319,52 @@ def run_week(config: dict, week: int, *, wb_db_path: Path = db.DB_PATH, league_d
         revisions = {k: {"sha256": v["sha256"], "updated_at": v["updated_at"]} for k, v in sd.revisions.items()}
         for k, v in (pidx.revisions or {}).items():
             revisions[k] = {"sha256": v["sha256"], "updated_at": v["updated_at"]}
+        revisions["identity"] = {sid: (m.gsis_id if idn.usable(m) else None) for sid, m in sorted(mappings.items())}
+        if evidence and sd.season == config["season"]:
+            from leaguepage.nfl_stats import evidence as ev
+            bundle = ev.build_bundle(sd.season, week, charted=profile != "CORE")
+            revisions["evidence_bundle"] = bundle["bundle_id"]
         revisions["roster_locks"] = {str(rid): {"version": lk.get("version"), "fingerprint": lk.get("fingerprint"),
                                                 "method": lk.get("method")} for rid, lk in sorted(locks.items())}
         run_id, created = comp.record_week(con, config["competition_id"], result, status=status, reasons=reasons,
                                            source_revisions=revisions, names=names)
     return WeekRun(config, week, status, reasons, result, run_id, created, names, method)
+
+
+def recompute_run(config: dict, run_id: int, *, wb_db_path: Path = db.DB_PATH,
+                  league_db_path: Path | None = None) -> dict:
+    """Recompute a stored run from its own evidence bundle, identity crosswalk and
+    locks -- not from the live cache -- and compare every team and player total.
+
+    This is independent recomputation: the scores are produced again by the
+    engine from source rows. Reading the stored contributions back would only
+    REPRODUCE them."""
+    from leaguepage.nfl_stats import evidence as ev
+    con = db.connect(wb_db_path)
+    run = con.execute("SELECT * FROM score_runs WHERE run_id=?", (run_id,)).fetchone()
+    if run is None or run["competition_id"] != config["competition_id"]:
+        raise LookupError(f"run {run_id} is not a run of {config['competition_id']}")
+    revs = json.loads(run["source_revisions_json"])
+    if "evidence_bundle" not in revs:
+        raise LookupError(f"run {run_id} predates evidence bundles; it can be reproduced, not recomputed")
+    bundle = ev.bundle_cache_dir(config["season"], run["week"], revs["evidence_bundle"])
+    sd = nz.load_season(config["season"], charted=config["profile"] != "CORE", cache_dir=bundle)
+    pidx = el.load_participation(config["season"], cache_dir=bundle)
+    again = run_week(config, run["week"], wb_db_path=wb_db_path, league_db_path=league_db_path,
+                     season_data=sd, participation=pidx, persist=False, identity_map=revs.get("identity", {}),
+                     evidence=False)
+    stored_teams = {r["roster_id"]: r["points"] for r in
+                    con.execute("SELECT roster_id, points FROM team_results WHERE run_id=?", (run_id,))}
+    stored_players = {(r["roster_id"], r["sleeper_id"]): r["total"] for r in
+                      con.execute("SELECT roster_id, sleeper_id, total FROM player_scores WHERE run_id=?", (run_id,))}
+    team_diffs = [(rid, pts, str(again.result.teams[rid].total)) for rid, pts in stored_teams.items()
+                  if str(again.result.teams[rid].total) != pts]
+    player_diffs = []
+    for (rid, sid), total in stored_players.items():
+        sc = again.result.teams[rid].scores.get(sid)
+        new = None if sc is None or sc.total is None else str(sc.total)
+        if new != total:
+            player_diffs.append((rid, sid, total, new))
+    return {"run_id": run_id, "week": run["week"], "bundle": revs["evidence_bundle"], "teams": len(stored_teams),
+            "players": len(stored_players), "team_diffs": team_diffs, "player_diffs": player_diffs,
+            "identical": not team_diffs and not player_diffs}

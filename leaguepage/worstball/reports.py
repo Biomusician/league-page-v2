@@ -132,7 +132,9 @@ def week_view(con, config: dict, week: int, ref: dict | None = None) -> dict:
                                  "opponent": t["opponent_roster_id"], "result": t["result"],
                                  "opponent_points": None if t["opponent_points"] is None
                                  else Decimal(t["opponent_points"]), "forfeit": bool(t["forfeit"]),
-                                 "categories": {k: Decimal(v) for k, v in json.loads(t["categories_json"]).items()},
+                                 # runs stored before a category existed simply have 0 in it
+                                 "categories": {**{c: ZERO for c in CATEGORIES},
+                                                **{k: Decimal(v) for k, v in json.loads(t["categories_json"]).items()}},
                                  "starters": [], "bench": [], "vacancies": []}
     players = {}
     for p in rows["players"]:

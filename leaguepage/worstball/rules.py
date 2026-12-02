@@ -22,7 +22,10 @@ from leaguepage.worstball import stats as st
 
 RULES_DIR = Path(__file__).resolve().parents[2] / "config" / "worstball"
 
+# opportunity_credit: credit for every opportunity, made or missed (a pass
+# attempt, a target) -- tranche-2 rulesets only; v0.2/v0.3 never use it.
 CATEGORIES = (
+    "opportunity_credit",
     "inefficient_volume",
     "mistake_bonus",
     "competence_penalty",
@@ -30,6 +33,7 @@ CATEGORIES = (
     "baseline_adjustment",
 )
 CATEGORY_LABELS = {
+    "opportunity_credit": "Volume credit",
     "inefficient_volume": "Inefficient volume",
     "mistake_bonus": "Mistake bonuses",
     "competence_penalty": "Competence penalties",
