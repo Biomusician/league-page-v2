@@ -75,7 +75,8 @@ def main() -> int:
             if run.run_id is not None:
                 con = db.connect()
                 view = rp.week_view(con, config, a.week)
-                out = rp.write_week(view, max_chars=config.get("report", {}).get("max_message_chars", 1000))
+                out = rp.write_week(view, max_chars=config.get("report", {}).get("max_message_chars", 1000),
+                         config=config)
                 print(f"REPORT: {out}")
                 status["steps"]["report"] = str(out)
             else:

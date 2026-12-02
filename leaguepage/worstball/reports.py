@@ -18,6 +18,7 @@ from leaguepage.worstball import awards as aw
 from leaguepage.worstball import competition as comp
 from leaguepage.worstball import eligibility as el
 from leaguepage.worstball import mirror
+from leaguepage.worstball import products as pr
 from leaguepage.worstball import standings as sdg
 from leaguepage.worstball import stats as st
 from leaguepage.worstball.rules import CATEGORIES, CATEGORY_LABELS
@@ -54,7 +55,8 @@ def d2(x: Decimal | None) -> str:
 
 
 def signed(x: Decimal) -> str:
-    return f"+{x:.2f}" if x > 0 else f"{x:.2f}"
+    # zero (and -0.00) prints as 0.00: every product shows a score the same way
+    return f"+{x:.2f}" if x > 0 else f"{x:.2f}" if x < 0 else "0.00"
 
 
 def team_slugs(teams: dict) -> dict:
@@ -192,6 +194,14 @@ def week_view(con, config: dict, week: int, ref: dict | None = None) -> dict:
     rec = sdg.compute_standings(results, median_game=config.get("median_game", False))
     view["standings"] = [{"team": names.get(k, k), **_record(rec[k])} for k in sdg.seed_order(rec)]
     view["week_statuses"] = comp.week_statuses(con, cid)
+    view["revisions"] = {}
+    for r in con.execute(
+            "SELECT r.run_id, r.status, r.created_at, t.roster_id, t.points, t.result FROM score_runs r "
+            "JOIN team_results t ON t.run_id=r.run_id WHERE r.competition_id=? AND r.week=? ORDER BY r.run_id",
+            (cid, week)):
+        view["revisions"].setdefault(r["roster_id"], []).append(
+            {"run_id": r["run_id"], "status": r["status"], "created_at": r["created_at"],
+             "points": Decimal(r["points"]), "result": r["result"]})
     starters = [s for t in teams.values() for s in t["starters"] if not s["vacant"]]
     view["awards"] = aw.weekly_awards(starters, list(teams.values()))
     view["hall_of_shame"] = aw.hall_of_shame(history(con, cid, week))
@@ -462,9 +472,10 @@ def render_team(v: dict, t: dict, md: bool = False) -> str:
            f"Week {v['week']} | Score status: {STATUS_WORDS.get(v['status'], v['status'])} | {v['label']}"
            f" | {v['ruleset']} / {v['profile']}"]
     if opp:
-        out.append(f"Opponent: {opp['name']} ({d2(opp['points'])}) | Result: {result}"
+        out.append(f"Opponent: {opp['name']} ({signed(opp['points'])}) | Result: {result}"
                    + (" by forfeit (unfilled slot)" if t["forfeit"] else ""))
-    out.append(f"Team score: {d2(t['points'])}{star}")
+    out.append(f"Team score: {signed(t['points'])}{star}")
+    out.append("Higher Worst Ball score wins. Negative scores are normal.")
     if v.get("disclaimer"):
         out.append(v["disclaimer"])
     out.append("")
@@ -504,7 +515,21 @@ def render_team(v: dict, t: dict, md: bool = False) -> str:
             out.append(f"  {label}: {signed(t['categories'][c])} (vacancies {signed(vac)})")
         else:
             out.append(f"  {label}: {signed(t['categories'][c])}")
-    out.append(f"  Final total: {d2(t['points'])}")
+    out.append(f"  Final total: {signed(t['points'])}")
+    c = pr.components(t)
+    out.append("")
+    out.append(h("Components"))
+    out.append(f"  Volume {signed(c['volume'])} | Mistakes {signed(c['mistakes'])} | Competence tax "
+               f"{signed(c['competence_tax'])} | TD tax {signed(c['td_tax'])} | DST baseline "
+               f"{signed(c['dst_baseline'])} | Vacancy {signed(c['vacancy'])} | Final {signed(c['final'])}")
+    out.append("  Volume = volume credit + inefficient volume. DST baseline excludes vacancy costs, shown apart.")
+    revs = v.get("revisions", {}).get(t["roster_id"], [])
+    if revs:
+        out.append("")
+        out.append(h("Revisions"))
+        for r in revs:
+            out.append(f"  run {r['run_id']} {STATUS_WORDS.get(r['status'], r['status'])} {r['created_at']}: "
+                       f"{signed(r['points'])} ({r['result'] or 'no result'})")
     if md:
         return to_markdown(out)
     return "\n".join(out) + "\n"
@@ -535,17 +560,25 @@ def explain_lineup(t: dict) -> list[str]:
     return lines
 
 
-def write_week(view: dict, out_dir: Path | None = None, max_chars: int = 1000) -> Path:
+def write_week(view: dict, out_dir: Path | None = None, max_chars: int = 1000, config: dict | None = None) -> Path:
+    """Three products from one view: A league_chat.txt (scoreboard, one
+    message), B scorecards.txt (one message per team), C team_<slug>.txt/.md
+    (full audit). league_chat_extended.md keeps the long-form digest."""
     out = out_dir or REPORTS_DIR / view["competition_id"] / f"week-{view['week']:02d}"
     out.mkdir(parents=True, exist_ok=True)
-    short = render_chat(view, max_chars)
+    ev = pr.enrich(view, config or {})
     extended = render_chat(view, max_chars, extended=True)
+    board = pr.scoreboard(ev, max_chars)
+    cards = [pr.scorecard(ev, t) for t in sorted(ev["teams"].values(), key=lambda t: t["name"])]
     sep = "\n\n----- next message -----\n\n"
     status = f"Week {view['week']} | {STATUS_WORDS.get(view['status'], view['status'])} | {view['label']}"
     ext_secs = chat_sections(view, True)
     files = {
-        "league_chat.txt": sep.join(f"[{i}/{len(short)}]\n{m}" for i, m in enumerate(short, 1)) + "\n",
-        "league_chat.md": "\n---\n\n".join(to_markdown(m.split("\n")) for m in extended),
+        "league_chat.txt": board,
+        "league_chat.md": to_markdown(board.rstrip("\n").split("\n")),
+        "scorecards.txt": sep.join(c.rstrip("\n") for c in cards) + "\n",
+        "scorecards.md": "\n---\n\n".join(to_markdown(c.rstrip("\n").split("\n")) for c in cards),
+        "league_chat_extended.md": "\n---\n\n".join(to_markdown(m.split("\n")) for m in extended),
         "standings.txt": status + "\n" + "\n".join(next(x for x in ext_secs if x[0].startswith("STANDINGS"))) + "\n",
         "awards.txt": status + "\n" + "\n".join([f"{a['award']}: {a['winner']} -- {a['detail']}"
                                                   for a in view["awards"]] or ["No award qualified this week."]) + "\n",

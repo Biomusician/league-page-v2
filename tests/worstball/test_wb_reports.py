@@ -37,9 +37,9 @@ def test_team_report_reconciles_to_stored_total_and_has_every_section(tmp_path):
     con = scored(tmp_path)
     v = reports.week_view(con, CONFIG, 5)
     text = reports.render_team(v, v["teams"][1])
-    for needle in ("GOLDEN LIABILITIES", "Week 5", "Opponent: Opposition (80.70)", "Result: LOSS",
-                   "Team score: 80.22", "Starting lineup".upper(), "BENCH", "LINEUP EXPLANATION",
-                   "TEAM TOTAL RECONCILIATION", "Final total: 80.22", "Wil Ashby", "gameday inactive",
+    for needle in ("GOLDEN LIABILITIES", "Week 5", "Opponent: Opposition (+80.70)", "Result: LOSS",
+                   "Team score: +80.22", "Starting lineup".upper(), "BENCH", "LINEUP EXPLANATION",
+                   "TEAM TOTAL RECONCILIATION", "Final total: +80.22", "Wil Ashby", "gameday inactive",
                    "FLEX: Fenn Rook 5.40 over Ross Kell 3.10", "no other eligible WR played"):
         assert needle in text, needle
     cats = v["teams"][1]["categories"]
@@ -66,14 +66,15 @@ def test_written_files_and_correction_report(tmp_path):
     out = reports.write_week(v, tmp_path / "out", max_chars=400)
     names = sorted(p.name for p in out.iterdir())
     for f in ("league_chat.txt", "league_chat.md", "score_breakdown.json", "standings.txt", "awards.txt",
-              "corrections.txt", "team_golden-liabilities.txt", "team_opposition.md"):
+              "corrections.txt", "team_golden-liabilities.txt", "team_opposition.md", "scorecards.txt",
+              "league_chat_extended.md"):
         assert f in names
     corr = (out / "corrections.txt").read_text(encoding="utf-8")
     assert "Ross Kell: 3.10 -> 6.20 (rush_attempt 10 -> 12, rush_yard 27 -> 20)" in corr
     assert "Golden Liabilities: 80.22 -> 81.02, L -> W" in corr
     chat = (out / "league_chat.txt").read_text(encoding="utf-8")
-    assert "Golden Liabilities 81.02 def. Opposition 80.70, by 0.32" in chat
-    assert "CORRECTION: Golden Liabilities L -> W" in chat and "FINAL (CORRECTED)" in chat
+    assert "Golden Liabilities +81.02 beat Opposition +80.70, by 0.32" in chat
+    assert "RESULT CHANGED: Golden Liabilities L -> W" in chat and "| FINAL" in chat
     data = json.loads((out / "score_breakdown.json").read_text(encoding="utf-8"))
     assert data["teams"]["1"]["points"] == "81.02"
 

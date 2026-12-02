@@ -1,0 +1,130 @@
+"""The three report products: one view model, identical numbers, length budgets,
+provisional marking, corrections, and Competence Tax counterfactuals."""
+from __future__ import annotations
+
+import re
+from decimal import Decimal
+
+import wb_golden as g
+from leaguepage.worstball import competition as comp
+from leaguepage.worstball import db, products as pr, reports, rules
+from leaguepage.worstball import eligibility as el
+from leaguepage.worstball import stats as st
+from leaguepage.worstball import weekly as wk
+
+RS = rules.load_ruleset("balanced_v0.2")
+D = Decimal
+CONFIG = {"competition_id": "golden", "label": "SHADOW", "name": "Golden League", "season": 2026,
+          "profile": "CHARTED", "ruleset": "balanced_v0.2", "vacancy": {"policy": "C", "margin": "2.00"},
+          "disclaimer": "Fixture data.", "short_names": {"1": "Goldens"}}
+POOL = {"QB": (D("-20.90"), "x"), "RB": (D("3.10"), "x"), "WR": (D("-8.70"), "x"), "TE": (D("-3.25"), "x"),
+        "K": (D("11.00"), "x"), "DEF": (D("14.60"), "x")}
+NAMES = {1: "Golden Liabilities (Owner)", 2: "Opposition"}
+
+
+def scored(tmp_path, status=wk.FINAL, reasons=()):
+    con = db.connect(tmp_path / "wb.sqlite3")
+    comp.ensure_competition(con, CONFIG, RS)
+    w = wk.compute_week(5, {1: g.team_a(), 2: g.team_b()}, [(1, 2)], RS, "CHARTED", g.SLOTS, g.ELIG,
+                        CONFIG["vacancy"], POOL)
+    comp.record_week(con, "golden", w, status=status, reasons=list(reasons), source_revisions={}, names=NAMES)
+    return con
+
+
+def enriched(con, config=CONFIG):
+    return pr.enrich(reports.week_view(con, config, 5), config)
+
+
+def test_every_team_score_string_is_identical_across_all_three_products(tmp_path):
+    con = scored(tmp_path)
+    v = enriched(con)
+    board = pr.scoreboard(v)
+    for t in v["teams"].values():
+        score = pr.signed(t["points"])
+        assert f"{t['short']} {score}" in board
+        card = pr.scorecard(v, t)
+        assert card.startswith(f"{t['short'].upper()} {score}")
+        assert f"Final {score}" in card
+        audit = reports.render_team(v, t)
+        assert f"Team score: {score}" in audit and f"Final {score}" in audit
+
+
+def test_components_reconcile_and_volume_combines_both_volume_categories(tmp_path):
+    v = enriched(scored(tmp_path))
+    for t in v["teams"].values():
+        c = t["components"]
+        assert c["final"] == t["points"]
+        assert c["volume"] == t["categories"]["opportunity_credit"] + t["categories"]["inefficient_volume"]
+
+
+def test_scoreboard_states_the_direction_and_uses_short_names(tmp_path):
+    v = enriched(scored(tmp_path))
+    board = pr.scoreboard(v)
+    assert "Higher Worst Ball score wins. Negative scores are normal." in board
+    assert "Goldens" in board and "(Owner)" not in board
+    assert " beat " in board and " def. " not in board
+    assert "shadow league, not official" in board.splitlines()[0]
+
+
+def test_default_short_name_drops_the_parenthetical_but_never_collides():
+    assert pr.default_short("Swifty Mahomey (Pappie)") == "Swifty Mahomey"
+    assert pr.default_short("Gary") == "Gary"
+
+
+def test_scoreboard_never_exceeds_its_budget_and_keeps_results(tmp_path):
+    v = enriched(scored(tmp_path))
+    full = pr.scoreboard(v, 10_000)
+    tight = pr.scoreboard(v, len(full) - 1)
+    assert len(tight) < len(full)
+    assert "STANDINGS" in tight and " beat " in tight
+
+
+def test_provisional_week_stars_every_number_and_names_what_is_pending(tmp_path):
+    v = enriched(scored(tmp_path, status=wk.PROVISIONAL, reasons=["drops pending"]))
+    board = pr.scoreboard(v)
+    assert "PROVISIONAL" in board.splitlines()[0]
+    for m in re.finditer(r"[+-]\d+\.\d\d(\*?)", board.split("STANDINGS")[0]):
+        assert m.group(1) == "*", m.group(0)
+    assert "STANDINGS*" in board
+
+
+def test_signed_formats_zero_and_negative_zero_alike():
+    assert pr.signed(D("0.00")) == pr.signed(D("-0.00")) == "0.00"
+    assert pr.signed(D("1.5")) == "+1.50" and pr.signed(D("-1.5")) == "-1.50"
+    assert reports.signed(D("-0.00")) == "0.00"
+
+
+def runner(name, carries, yards, tds=0):
+    line = st.make_line(st.PLAYER, f"00-{name}", dict(rush_attempts=carries, rush_yards=yards, rush_tds=tds),
+                        game_id="g")
+    return wk.PlayerWeek(name, name, ("RB",), "T", line, el.Participation(el.PLAYED, "fixture", 30))
+
+
+def test_td_counterfactual_fixed_and_reoptimized(tmp_path):
+    con = db.connect(tmp_path / "wb.sqlite3")
+    cfg = {**CONFIG, "competition_id": "td", "short_names": {}, "lineup": ["RB"], "slot_eligibility": {"RB": ["RB"]}}
+    comp.ensure_competition(con, cfg, RS)
+    rosters = {1: {"A": runner("A", 20, 0, tds=1), "B": runner("B", 12, 10)},     # A 10.00, B 8.20
+               2: {"C": runner("C", 20, 30)}}                                    # C 11.00
+    w = wk.compute_week(5, rosters, [(1, 2)], RS, "CORE", ("RB",), {"RB": ("RB",)}, cfg["vacancy"], POOL)
+    comp.record_week(con, "td", w, status=wk.FINAL, reasons=[], source_revisions={}, names={1: "One", 2: "Two"})
+    v = pr.enrich(reports.week_view(con, cfg, 5), cfg)
+    assert v["teams"][1]["points"] == D("10.00") and v["teams"][2]["points"] == D("11.00")
+    rev = v["competence_tax"]["reversals"]
+    assert len(rev) == 1 and rev[0]["player"] == "A"
+    assert rev[0]["fixed_lineup_total"] == D("17.00") and rev[0]["fixed_lineup_reverses"]
+    assert rev[0]["reoptimized_total"] == D("17.00") and rev[0]["reoptimized_reverses"]
+    assert any("scoring counterfactual" in s for s in v["superlatives"])
+
+
+def test_audit_lists_every_revision_of_the_week(tmp_path):
+    con = scored(tmp_path)
+    w = wk.compute_week(5, {1: g.team_a(g.CORRECTED_BENCH_RB), 2: g.team_b()}, [(1, 2)], RS, "CHARTED",
+                        g.SLOTS, g.ELIG, CONFIG["vacancy"], POOL)
+    comp.record_week(con, "golden", w, status=wk.FINAL, reasons=[], source_revisions={}, names=NAMES)
+    v = enriched(con)
+    audit = reports.render_team(v, v["teams"][1])
+    assert "REVISIONS" in audit
+    assert audit.count("  run ") == 2
+    board = pr.scoreboard(v)
+    assert "RESULT CHANGED" in board and "Cause:" in board

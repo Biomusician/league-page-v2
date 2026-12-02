@@ -36,7 +36,8 @@ def report(config: dict, week: int, show: bool = False) -> int:
     except rp.ReconciliationError as e:
         print(f"refusing to write reports: {e}")
         return 1
-    out = rp.write_week(view, max_chars=config.get("report", {}).get("max_message_chars", 1000))
+    out = rp.write_week(view, max_chars=config.get("report", {}).get("max_message_chars", 1000),
+                         config=config)
     print(f"week {week} ({view['status']}) reports in {out}")
     if show:
         print((out / "league_chat.txt").read_text(encoding="utf-8"))
