@@ -161,7 +161,8 @@ See GAME_DESIGN.md for why C is recommended despite its larger penalties.
 ## Tranche 2: v0.4 candidates (2026-12-01)
 
 Full tables: `data/worstball/backtests/ruleset-compare-2026-12-01/report.md`
-(`scripts/compare_worstball_rulesets.py`). Specialist reports A (opportunity
+(`scripts/compare_worstball_rulesets.py --leagues 6`, rerun from commit
+129d15c after the critic fixes; the numbers below are that run's). Specialist reports A (opportunity
 credit), B (balance, DST, K, TDs), C (roster caps), E (vacancy) are
 summarized here; their scripts were read-only and their key numbers were
 reproduced independently by the in-repo comparison.
@@ -200,11 +201,14 @@ same regulars now beat part-timers (+0.67, +0.50 per scheduled week).
 | Ruleset | Acceptance | 2022-24 orig / revised / V | 2025 | 2026 |
 |---|---|---|---|---|
 | v0.2 (shadow) | 24/24 | 4/7, 1/3, 2/8 | 3/7, 1/3, 2/8 | 5/7, 1/3, 2/8 |
-| v0.3 | 24/24 | 5/7, 1/3, 2/8 | 5/7, 1/3, 2/8 | 5/7, 1/3, 1/8 |
+| v0.3 | 24/24 | 5/7, 2/3, 2/8 | 5/7, 2/3, 2/8 | 5/7, 1/3, 1/8 |
 | opportunity seed | 24/24 | 3/7, 2/3, 0/8 | 2/7, 2/3, 0/8 | 5/7, 2/3, 0/8 |
-| **BALANCED v0.4** | 24/24 | **5/7, 1/3, 7/8** | **5/7, 2/3, 6/8** | **5/7, 1/3, 6/8** |
-| VOLUME v0.4 | 24/24 | 4/7, 2/3, 6/8 | 4/7, 2/3, 5/8 | 5/7, 2/3, 6/8 |
+| **BALANCED v0.4** | 24/24 | **5/7, 2/3, 7/8** | **5/7, 2/3, 6/8** | **5/7, 1/3, 6/8** |
+| VOLUME v0.4 | 24/24 | 4/7, 2/3, 6/8 | 4/7, 1/3, 5/8 | 5/7, 2/3, 6/8 |
 | DISASTER v0.4 | 24/24 | 4/7, 2/3, 4/8 | 4/7, 2/3, 3/8 | 4/7, 2/3, 4/8 |
+
+The acceptance matrix does not discriminate: every ruleset passes all 24
+controlled comparisons. It is a floor, not a ranking.
 
 The seed as written fails: its +0.20 attempt credit makes 92% of efficient
 QB lines gain from extra volume, only 76-79% of elite QB weeks stay
@@ -214,13 +218,17 @@ negative, and it fails QB weight and (2025) VOR parity.
 mostly measure vacancies: empty slots explain about 57% of simulated Worst
 Ball team-week variance (2% in half-PPR). The revised bands are reported
 beside the original seven, never instead of them: `spread_streaming`
-(team-week SD on sims whose empty slots are filled without hindsight),
+(team-week SD on sims whose empty slots are filled by the best undrafted
+player by prior-season value, not knowing whether he plays that week),
 `volume_strict` (>= 80%; 60% is chance) and `predictable_skill` (skill
 positions only; K/DST are noise in both games). `negatives` is shift-
 dependent (a DST baseline moves it 0% -> 58% with no result changing): treat
-it as presentation. Under the stricter spread measure v0.3 FAILS (0.67-0.68x
-half-PPR); its earlier pass came from vacancies. Balanced v0.4 is
-borderline: 0.70 / 0.75 / 0.68. Every candidate fails `negatives` and
+it as presentation. On that measure (2022-24 / 2025 / 2026) v0.3
+is 0.78 / 0.76 / 0.61, Balanced v0.4 0.79 / 0.83 / 0.64, Volume v0.4
+0.95 / 1.12 / 0.73 and v0.2 1.01 / 1.05 / 0.79: scoring alone makes
+Balanced's team-weeks about 80% as dispersed as half-PPR's, and 2026 to
+date is tighter for every ruleset. (Specialist B's version of this sim also
+let streamers see who played; that hindsight is removed here.) Every candidate fails `negatives` and
 `predictable`; no change here re-grades an earlier failure as a pass.
 
 **DST.** A per-game baseline cannot change value over replacement or any
@@ -249,12 +257,29 @@ sack and interception terms, not touchdowns. Opportunity credits halve the
 share of negative QB starts at a consistent cost in weekly predictability.
 
 **Recommendation: BALANCED v0.4** (`config/worstball/candidates/balanced_v0.4_candidate.json`,
-fingerprint af6bfc52a576...). It is the only candidate at 5/7 original bands
-in every period with QB weight passing everywhere, and it satisfies 6-7 of 8
-volume criteria where v0.2 and v0.3 manage 1-2. Volume v0.4 widens team
-spread (passes the streaming spread band) but fails the original spread band
-in two periods and drops a volume criterion; Disaster v0.4 fails QB weight in
-every period. Not adopted: approval is the Commissioner's.
+fingerprint af6bfc52a576...), with these caveats stated beside it:
+
+- On the original seven bands it ties v0.3 (5/7 in every period, QB weight
+  passing). What separates it from v0.3 is the volume criteria (6-7 of 8 vs
+  1-2), and those criteria were drafted by the same specialist who designed
+  the offense to put break-even at the median, after seeing the data: V4 is
+  that design target. Treat this as "it does what it was designed to do",
+  not as independent confirmation.
+- Several deciding margins are noise-level: Balanced's QB weight is 0.288 /
+  0.298 / 0.277 against a 0.30 limit (the limit Disaster fails), QB V7 fails
+  at 0.507 vs 0.50, RB V6 passes at 0.863 vs 0.85, and 2025's V3 rests on 16
+  QB and 9 TE regulars. No uncertainty interval is computed anywhere.
+- Volume v0.4 is a close second. The file is not an exact x1.25 of Balanced:
+  coefficients are kept to cents, so passing yards round from -0.0375 to
+  -0.04 and receiving yards from -0.125 to -0.13; scored with the exact
+  multiples, Volume matches Balanced's 7/8 on 2022-24 (Specialist critic).
+  Volume widens team spread (0.95x half-PPR on 2022-24) but overshoots in
+  2025 (1.12x) and fails the original spread band twice.
+- Disaster v0.4 as filed is likewise not an exact x0.8 (passing yards round
+  from -0.024 to -0.02, moving QB's break-even), and fails QB weight in every
+  period.
+
+Not adopted: approval is the Commissioner's, after freezing the criteria.
 
 **Roster caps (Specialist C).** Bench 7 with at most 2 QB, 2 K and 2 DST:
 under v0.2/v0.3 the caps cost a value-maximizing drafter nothing; under the

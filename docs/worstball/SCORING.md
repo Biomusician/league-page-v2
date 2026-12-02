@@ -82,9 +82,15 @@ with the opportunity paid explicitly.
 | | Safety / blocked kick | -1.80 / -1.80 | same | -3 / -3 |
 | | Def or ST TD / conversion return | -5.00 / -1.20 | -2.70 / -1.20 | -6 / -2 |
 
-Volume v0.4 multiplies the opportunity and efficiency rules by 1.25;
+Volume v0.4 multiplies the opportunity and efficiency rules by about 1.25;
 Disaster v0.4 multiplies mistakes by 1.5 and the opportunity and
-efficiency rules by 0.8. Evidence and the comparison are in CALIBRATION.md.
+efficiency rules by about 0.8. Coefficients are kept to cents, so the
+multiples are rounded (Volume's passing yard is -0.04, not -0.0375;
+Disaster's is -0.02, not -0.024), which moves QB and receiving break-evens
+slightly. The break-even figures above are fitted on real workloads with
+touchdowns and turnovers included; the opportunity layer alone breaks even
+at about 7.9 yards per attempt for a 65% passer. Evidence and the
+comparison are in CALIBRATION.md.
 
 ## Exact arithmetic and rounding
 
