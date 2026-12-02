@@ -42,6 +42,31 @@ CREATE TABLE IF NOT EXISTS roster_locks (
     created_at TEXT NOT NULL,
     PRIMARY KEY (competition_id, week, roster_id, version)
 );
+CREATE TABLE IF NOT EXISTS lock_captures (    -- insert-only Sleeper observations (snapshots.py)
+    capture_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    competition_id TEXT NOT NULL,
+    week INTEGER NOT NULL,
+    kind TEXT NOT NULL,                  -- A: before the lock (server time) | B: after it
+    server_time TEXT NOT NULL,           -- Sleeper's HTTP Date, UTC ISO
+    local_time TEXT NOT NULL,
+    lock_time TEXT NOT NULL,             -- the lock this capture was taken against
+    rosters_json TEXT NOT NULL,          -- [{roster_id, players, reserve, taxi}] -- no owner or user ids
+    transactions_json TEXT NOT NULL,     -- [{transaction_id, status, status_updated, type, adds, drops}]
+    positions_json TEXT NOT NULL,        -- {sleeper_id: [fantasy positions]} at capture time
+    schedule_sha256 TEXT NOT NULL,
+    sha256 TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS lock_proofs (      -- insert-only certification attempts
+    proof_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    competition_id TEXT NOT NULL,
+    week INTEGER NOT NULL,
+    verdict TEXT NOT NULL,               -- CERTIFIED | REFUSED | RECONSTRUCTED (Commissioner)
+    checks_json TEXT NOT NULL,
+    captures_json TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    decided_by TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS score_runs (
     run_id INTEGER PRIMARY KEY AUTOINCREMENT,
     competition_id TEXT NOT NULL,

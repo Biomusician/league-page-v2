@@ -304,6 +304,16 @@ def run_week(config: dict, week: int, *, wb_db_path: Path = db.DB_PATH, league_d
     locks = comp.load_locks(con, config["competition_id"], week) if con is not None else {}
     method = "STORED"
     all_meta = ls.sleeper_players(con_l)
+    if not locks and config.get("lock_policy") == "snapshot":
+        # An official competition never manufactures a lock after the fact:
+        # only a certified snapshot or an audited Commissioner reconstruction.
+        state = "no lock"
+        if con is not None:
+            from leaguepage.worstball import snapshots as snp
+            state = snp.lock_state(con, config["competition_id"], week, lock_at=first, now=as_of)
+        return WeekRun(config, week, wk.INCOMPLETE,
+                       [f"roster lock {state}: needs a certified snapshot or a Commissioner reconstruction"],
+                       None, None, False, {}, "NONE")
     if not locks:
         try:
             rebuilt = reconstruct_lock(con_l, league_id, week, first, last, all_meta)
