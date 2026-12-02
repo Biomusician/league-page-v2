@@ -209,8 +209,34 @@ def pool_minimums(sd: nz.SeasonData, week: int, ruleset, profile: str) -> dict:
     return vc.starter_pool_minimums(scored)
 
 
+def consequential_weeks(config: dict) -> set:
+    """Weeks whose official result the next week's pairings depend on: the last
+    regular-season week (it sets the seeds) and every playoff week but the last."""
+    reg = list(config.get("regular_season_weeks") or [])
+    po = list((config.get("playoffs") or {}).get("weeks") or [])
+    return ({reg[-1]} if reg and po else set()) | set(po[:-1])
+
+
+def settle_deadline(ended: datetime, *, hours: int, accelerated: dict | None = None,
+                    next_lock: datetime | None = None) -> tuple[datetime, bool]:
+    """When a week's result may settle. Ordinarily `hours` after its last game
+    ENDED. For a consequential week with accelerated settlement enabled:
+    min(ordinary, next roster lock - margin), but never earlier than
+    min_hours_after_end. Returns (deadline, accelerated?). Settlement still
+    requires complete data: an early deadline never forces a result."""
+    ordinary = ended + timedelta(hours=hours)
+    if not accelerated or not accelerated.get("enabled") or next_lock is None:
+        return ordinary, False
+    early = next_lock - timedelta(minutes=int(accelerated.get("lock_margin_minutes", 60)))
+    floor = ended + timedelta(hours=float(accelerated.get("min_hours_after_end", 36)))
+    if early < ordinary and early >= floor:
+        return early, True
+    return ordinary, False
+
+
 def week_status(sd: nz.SeasonData, week: int, result: wk.WeekResult, *, settlement_hours: int,
-                as_of: datetime, lock_ok: bool) -> tuple[str, list]:
+                as_of: datetime, lock_ok: bool, accelerated: dict | None = None,
+                next_lock: datetime | None = None) -> tuple[str, list]:
     scheduled = nz.scheduled_games(sd, week)
     completed = nz.completed_games(sd, week)
     if not completed:
@@ -243,15 +269,22 @@ def week_status(sd: nz.SeasonData, week: int, result: wk.WeekResult, *, settleme
         provisional = True
         reasons.append("no completion time for the week's last game yet")
     else:
-        # 72 h after the final game actually ENDED (its last play), not after kickoff
-        settle_at = ended + timedelta(hours=settlement_hours)
+        # 72 h after the final game actually ENDED (its last play), not after kickoff;
+        # a consequential playoff week may settle one hour before the next lock instead
+        settle_at, early = settle_deadline(ended, hours=settlement_hours, accelerated=accelerated,
+                                           next_lock=next_lock)
         if as_of < settle_at:
             settling = True
-            reasons.append(f"settles {settle_at.isoformat(timespec='minutes')} "
-                           f"({settlement_hours} h after the last game ended {ended.isoformat(timespec='minutes')})")
+            why = (f"accelerated: {int((accelerated or {}).get('lock_margin_minutes', 60))} min before the next "
+                   f"roster lock" if early else f"{settlement_hours} h after the last game ended "
+                   f"{ended.isoformat(timespec='minutes')}")
+            reasons.append(f"settles {settle_at.isoformat(timespec='minutes')} ({why})")
+        elif early:
+            reasons.append(f"settled early ({settle_at.isoformat(timespec='minutes')}, before the next roster lock)")
     data_ts = sd.revisions["stats_player"]["updated_at"]
     try:
-        if datetime.fromisoformat(data_ts.replace("Z", "+00:00")) < last + timedelta(hours=4):
+        # the stat files must postdate the end of the last game (by its last play when known)
+        if datetime.fromisoformat(data_ts.replace("Z", "+00:00")) < (ended or last + timedelta(hours=4)):
             provisional = True
             reasons.append("stat files predate the end of the week")
     except ValueError:
@@ -354,7 +387,15 @@ def run_week(config: dict, week: int, *, wb_db_path: Path = db.DB_PATH, league_d
     elig = {k: tuple(v) for k, v in config["slot_eligibility"].items()}
     result = wk.compute_week(week, rosters, pairs, ruleset, profile, slots, elig, config["vacancy"], pool,
                              objective=config.get("lineup_objective", lu.FILLED_FIRST))
+    accel = (config.get("settlement") or {}).get("accelerated")
+    next_lock = None
+    if accel and week in consequential_weeks(config):
+        try:
+            next_lock = week_window(sd, week + 1)[0]
+        except LookupError:
+            next_lock = None
     status, reasons = week_status(sd, week, result, settlement_hours=config.get("settlement_hours", 72),
+                                  accelerated=accel, next_lock=next_lock,
                                   as_of=as_of,
                                   lock_ok=bool(locks) and len(locks) == sl.get("total_rosters", len(locks)))
     run_id, created = None, False

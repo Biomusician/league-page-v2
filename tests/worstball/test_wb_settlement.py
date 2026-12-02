@@ -189,3 +189,11 @@ def test_the_unattended_cycle_settles_seeds_and_decides_rounds(con):
     assert any("decided" in x for x in lines)
     auto_script.settle_and_advance(CONFIG, con, plan, lines.append)      # idempotent
     assert sum("decided" in x for x in lines) == 1
+
+
+def test_an_early_settlement_is_recorded_as_accelerated(con):
+    comp.record_week(con, CID, week_result(1, {1: 10, 2: 9}, [(1, 2)]), status=wk.FINAL,
+                     reasons=["settled early (2026-12-18T00:15+00:00, before the next roster lock)"],
+                     source_revisions={}, names={1: "T1", 2: "T2"})
+    stl.settle_week(con, CID, 1)
+    assert con.execute("SELECT how FROM official_results WHERE week=1").fetchone()["how"] == "SETTLED_ACCELERATED"

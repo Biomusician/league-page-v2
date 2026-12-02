@@ -164,6 +164,8 @@ def run_one(cfg: dict, a, now: datetime, log) -> int:
     code = 0
     if a.job in ("lock", "all"):
         code = max(code, lock_job(cfg, a, now, p, con, log))
+        if con is not None and (cfg.get("settlement") or {}).get("accelerated", {}).get("enabled"):
+            code = max(code, accelerated_settle(cfg, a, now, p, con, sd, log))
     if a.job in ("score", "all"):
         code = max(code, score_job(cfg, a, now, p, con, sd, log))
     if not a.dry_run:
@@ -229,6 +231,27 @@ def lock_job(cfg, a, now, p, con, log) -> int:
                        "Commissioner must review (snapshots.accept_reconstruction with a reason).")
             code = max(code, 1)
     return code
+
+
+def accelerated_settle(cfg, a, now, p, con, sd, log) -> int:
+    """In the three hours before the next roster lock, rescore each consequential
+    week that has no official result yet and lock it if its data is complete and
+    its accelerated deadline has passed. The daily score task cannot do this: it
+    never runs in the hour before a Thursday lock. Incomplete data is never forced."""
+    cid = cfg["competition_id"]
+    for w in sorted(pl.consequential_weeks(cfg)):
+        nxt = p.deadlines.get(w + 1)
+        if nxt is None or stl.official_run(con, cid, w) is not None:
+            continue
+        if not (nxt - timedelta(hours=3) <= now < nxt):
+            continue
+        if a.dry_run:
+            log(f"[{cid}] week {w}: would try accelerated settlement before week {w + 1}'s lock")
+            continue
+        run = pl.run_week(cfg, w, season_data=sd, participation=el.load_participation(cfg["season"]), as_of=now)
+        log(f"[{cid}] week {w}: {run.status} (accelerated check)")
+        settle_and_advance(cfg, con, p, log)
+    return 0
 
 
 def _schedule_sha(cfg) -> str:

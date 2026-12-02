@@ -21,5 +21,6 @@
   "vacancy": {"policy": "C", "margin": "2.00", "fallback": "-15.00", "status": "EXPERIMENTAL"},
   "roster_lock": {"policy": "first_kickoff", "timezone": "America/New_York"},
   "settlement_hours": 72,
+  "settlement": {"accelerated": {"enabled": true, "lock_margin_minutes": 60, "min_hours_after_end": 36}},
   "report": {"max_message_chars": 1000}
 }

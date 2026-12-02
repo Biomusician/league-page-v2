@@ -84,8 +84,11 @@ def settle_week(con, cid: str, week: int, *, now: str | None = None) -> dict:
     try:
         # re-check under the write lock: a concurrent settle must not double-lock
         if official_run(con, cid, week) is None:
+            reasons = con.execute("SELECT status_reasons_json FROM score_runs WHERE run_id=?",
+                                  (st["current_run"],)).fetchone()[0]
+            how = "SETTLED_ACCELERATED" if "settled early" in reasons else "SETTLED"
             con.execute("INSERT INTO official_results VALUES (?,?,?,?,?)",
-                        (cid, week, st["current_run"], now or _now(), "SETTLED"))
+                        (cid, week, st["current_run"], now or _now(), how))
         con.execute("COMMIT")
     except BaseException:
         con.execute("ROLLBACK")
