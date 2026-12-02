@@ -289,9 +289,28 @@ def draft(prior_ppg: dict, n_teams: int = 12, rng: random.Random | None = None) 
     return teams
 
 
+def played_minimums(players: dict, score) -> dict:
+    """Policy C's input as production computes it: the worst score of anyone
+    who PLAYED at each position that week (not just the usage pool)."""
+    worst: dict = {}
+    for (pid, pos), r in players.items():
+        if r.played:
+            v = round(score(r), 2)
+            if pos not in worst or v < worst[pos]:
+                worst[pos] = v
+    return {p: (Decimal(str(v)), "") for p, v in worst.items()}
+
+
 def simulate_season(recs: list[Rec], season: int, score, *, n_teams: int = 12, leagues: int = 20,
-                    vacancy_policy: dict | None = None, seed: int = 1) -> dict:
-    """Draft on season-1 ppg, play season with automatic lineups. Returns team-week metrics."""
+                    vacancy_policy: dict | None = None, seed: int = 1, streaming: bool = False,
+                    objective: str = "filled_first") -> dict:
+    """Draft on season-1 ppg, play season with automatic lineups. Returns team-week metrics.
+
+    Vacancies cost what production charges (policy C over everyone who played,
+    passed to the optimizer as in weekly.py). streaming=True fills an empty
+    slot each week with the best undrafted player who played, ranked WITHOUT
+    hindsight (prior-season board value, else season-to-date mean): vacancies
+    otherwise dominate simulated team variance and hide what the scoring does."""
     from leaguepage.worstball import lineup as lu
     prior_ppg = draft_board(recs, season, score)
     by_week = defaultdict(dict)
@@ -305,10 +324,14 @@ def simulate_season(recs: list[Rec], season: int, score, *, n_teams: int = 12, l
     rng = random.Random(seed)
     for lg in range(leagues):
         teams = draft(prior_ppg, n_teams, random.Random(seed * 1000 + lg))
+        drafted = {key for roster in teams for key in roster}
+        to_date: dict = defaultdict(list)
         for week, players in sorted(by_week.items()):
-            pm = pool_by_week.get((season, week), {})
-            mins = {p: (Decimal(str(round(min(score(r) for r in rows), 2))), "") for p, rows in pm.items() if rows}
+            mins = played_minimums(players, score)
             rules_v = {s: vc.vacancy_rule(s, ELIG[s], vacancy_policy, mins) for s in set(LINEUP)}
+            costs = {s: r.points for s, r in rules_v.items()}
+            free = sorted((k for k, r in players.items() if r.played and k not in drafted),
+                          key=lambda k: (-prior_ppg.get(k[0], _mean(to_date[k]) if to_date[k] else -1e9), k))
             week_totals = []
             for roster in teams:
                 cands = []
@@ -317,7 +340,15 @@ def simulate_season(recs: list[Rec], season: int, score, *, n_teams: int = 12, l
                     if r is None or not r.played:
                         continue
                     cands.append(lu.Candidate(f"{pid}|{pos}", (pos,), Decimal(str(round(score(r), 2)))))
-                lineup = lu.optimal_lineup(LINEUP, cands, ELIG)
+                lineup = lu.optimal_lineup(LINEUP, cands, ELIG, vacancy_points=costs, objective=objective)
+                if streaming and lineup.vacancies:
+                    for i in lineup.vacancies:
+                        pick = next((k for k in free if k[1] in ELIG[LINEUP[i]]), None)
+                        if pick is not None:
+                            free.remove(pick)
+                            cands.append(lu.Candidate(f"{pick[0]}|{pick[1]}", (pick[1],),
+                                                      Decimal(str(round(score(players[pick]), 2)))))
+                    lineup = lu.optimal_lineup(LINEUP, cands, ELIG, vacancy_points=costs, objective=objective)
                 total = float(lineup.points) + sum(float(rules_v[LINEUP[i]].points) for i in lineup.vacancies)
                 vacancies += len(lineup.vacancies)
                 slots_filled += lineup.filled
@@ -327,6 +358,9 @@ def simulate_season(recs: list[Rec], season: int, score, *, n_teams: int = 12, l
                         pos_contrib[pos].append(float(next(c.points for c in cands if c.player_id == sid)))
                 week_totals.append(total)
             team_scores.extend(week_totals)
+            for k, r in players.items():
+                if r.played:
+                    to_date[k].append(score(r))
             idx = list(range(n_teams))
             rng.shuffle(idx)
             for i in range(0, n_teams - 1, 2):
@@ -380,15 +414,14 @@ def empty_roster_exploit(recs: list[Rec], season: int, score, policy: dict, n_te
     for lg in range(leagues):
         teams = draft(prior_ppg, n_teams, random.Random(77 + lg))
         for week, players in sorted(by_week.items()):
-            pm = pool_by_week.get((season, week), {})
-            mins = {p: (Decimal(str(round(min(score(r) for r in rows), 2))), "") for p, rows in pm.items() if rows}
+            mins = played_minimums(players, score)
             rv = {s: vc.vacancy_rule(s, ELIG[s], policy, mins) for s in set(LINEUP)}
             empty_total = sum(float(rv[s].points) for s in LINEUP)
             forfeit = any(rv[s].forfeit for s in LINEUP)
             for roster in teams:
                 cands = [lu.Candidate(f"{pid}|{pos}", (pos,), Decimal(str(round(score(players[(pid, pos)]), 2))))
                          for pid, pos in roster if (pid, pos) in players and players[(pid, pos)].played]
-                lineup = lu.optimal_lineup(LINEUP, cands, ELIG)
+                lineup = lu.optimal_lineup(LINEUP, cands, ELIG, vacancy_points={s: r.points for s, r in rv.items()})
                 total = float(lineup.points) + sum(float(rv[LINEUP[i]].points) for i in lineup.vacancies)
                 opp_forfeit = bool(lineup.vacancies) and forfeit
                 games += 1

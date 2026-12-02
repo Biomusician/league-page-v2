@@ -80,6 +80,9 @@ def evaluate(recs, ruleset: rules.Ruleset, seasons: list[int], *, simulate: bool
         if simulate:
             sims = [cb.simulate_season(sub, s, hp, leagues=leagues) for s in seasons if s - 1 in {r.season for r in sub}]
             hres["sim"] = _avg_sims(sims)
+            sims = [cb.simulate_season(sub, s, hp, leagues=leagues, streaming=True)
+                    for s in seasons if s - 1 in {r.season for r in sub}]
+            hres["sim_streaming"] = _avg_sims(sims)
         hres["predict"] = cb.predictability(sub, hp, seasons)
         if half_ppr_cache is not None:
             half_ppr_cache[hkey] = hres
@@ -91,6 +94,9 @@ def evaluate(recs, ruleset: rules.Ruleset, seasons: list[int], *, simulate: bool
     if simulate:
         sims = [cb.simulate_season(sub, s, score, leagues=leagues) for s in seasons if s - 1 in {r.season for r in sub}]
         out["sim"] = _avg_sims(sims)
+        sims = [cb.simulate_season(sub, s, score, leagues=leagues, streaming=True)
+                for s in seasons if s - 1 in {r.season for r in sub}]
+        out["sim_streaming"] = _avg_sims(sims)
     out["bands"] = bands(out)
     return out
 
@@ -124,7 +130,35 @@ def bands(ev: dict) -> dict:
     b["predictable"] = statistics.fmean(pw) >= 0.6 * statistics.fmean(ph) if pw and ph else False
     b["passed"] = sum(1 for k, v in b.items() if v is True)
     b["vor_ratios"] = ratios
+    b["revised"] = revised_bands(ev)
     return b
+
+
+SKILL = ("QB", "RB", "WR", "TE")
+
+
+def revised_bands(ev: dict) -> dict:
+    """Tranche-2 refinements (Specialist B), reported BESIDE the original seven,
+    never instead of them, and never used to re-grade an earlier failure:
+      spread_streaming  team-week SD vs half-PPR, 0.7-1.1x, on sims whose empty
+                        slots are streamed without hindsight (vacancies otherwise
+                        explain ~57% of simulated Worst Ball variance)
+      volume_strict     top-scorer usage-pool share >= 80% (60% is chance)
+      predictable_skill skill positions only, >= 0.6x half-PPR (K/DST are noise
+                        in both games and flatter the average)
+    """
+    r = {"volume_strict": ev["volume_share"] >= 0.80}
+    a = ev.get("sim_streaming") or {}
+    h = ev["half_ppr"].get("sim_streaming") or {}
+    if a and h:
+        r["spread_streaming_ratio"] = a["team_week_sd"] / h["team_week_sd"]
+        r["spread_streaming"] = 0.7 <= r["spread_streaming_ratio"] <= 1.1
+    pw = [ev["predict"][p] for p in SKILL if ev["predict"][p] == ev["predict"][p]]
+    ph = [ev["half_ppr"]["predict"][p] for p in SKILL if ev["half_ppr"]["predict"][p] == ev["half_ppr"]["predict"][p]]
+    r["predictable_skill_ratio"] = statistics.fmean(pw) / statistics.fmean(ph) if pw and ph else float("nan")
+    r["predictable_skill"] = bool(pw and ph) and r["predictable_skill_ratio"] >= 0.6
+    r["passed"] = sum(1 for k, v in r.items() if v is True)
+    return r
 
 
 # --- sensitivity -------------------------------------------------------------
