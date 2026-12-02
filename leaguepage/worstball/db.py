@@ -94,6 +94,25 @@ CREATE TABLE IF NOT EXISTS forecasts (
     evidence_json TEXT NOT NULL,
     PRIMARY KEY (batch_id, gsis_id)
 );
+CREATE TABLE IF NOT EXISTS forecast_batch_meta (
+    batch_id INTEGER PRIMARY KEY,
+    meta_json TEXT NOT NULL,             -- ruleset body, code version, input fingerprint, source times, params
+    batch_sha256 TEXT NOT NULL           -- hash of the batch row and every forecast row
+);
+-- one batch per (week, method, ruleset): nobody can keep several and pick the best later
+CREATE UNIQUE INDEX IF NOT EXISTS forecast_batch_once ON forecast_batches (season, week, method, ruleset_fingerprint);
+CREATE TRIGGER IF NOT EXISTS forecast_batches_no_update BEFORE UPDATE ON forecast_batches
+    BEGIN SELECT RAISE(ABORT, 'forecasts are insert-only'); END;
+CREATE TRIGGER IF NOT EXISTS forecast_batches_no_delete BEFORE DELETE ON forecast_batches
+    BEGIN SELECT RAISE(ABORT, 'forecasts are insert-only'); END;
+CREATE TRIGGER IF NOT EXISTS forecasts_no_update BEFORE UPDATE ON forecasts
+    BEGIN SELECT RAISE(ABORT, 'forecasts are insert-only'); END;
+CREATE TRIGGER IF NOT EXISTS forecasts_no_delete BEFORE DELETE ON forecasts
+    BEGIN SELECT RAISE(ABORT, 'forecasts are insert-only'); END;
+CREATE TRIGGER IF NOT EXISTS forecast_meta_no_update BEFORE UPDATE ON forecast_batch_meta
+    BEGIN SELECT RAISE(ABORT, 'forecasts are insert-only'); END;
+CREATE TRIGGER IF NOT EXISTS forecast_meta_no_delete BEFORE DELETE ON forecast_batch_meta
+    BEGIN SELECT RAISE(ABORT, 'forecasts are insert-only'); END;
 CREATE TABLE IF NOT EXISTS forecast_outcomes (
     batch_id INTEGER NOT NULL,
     gsis_id TEXT NOT NULL,
@@ -102,6 +121,10 @@ CREATE TABLE IF NOT EXISTS forecast_outcomes (
     evaluated_at TEXT NOT NULL,
     PRIMARY KEY (batch_id, gsis_id)
 );
+CREATE TRIGGER IF NOT EXISTS forecast_outcomes_no_update BEFORE UPDATE ON forecast_outcomes
+    BEGIN SELECT RAISE(ABORT, 'forecast outcomes are insert-only'); END;
+CREATE TRIGGER IF NOT EXISTS forecast_outcomes_no_delete BEFORE DELETE ON forecast_outcomes
+    BEGIN SELECT RAISE(ABORT, 'forecast outcomes are insert-only'); END;
 CREATE TABLE IF NOT EXISTS score_runs (
     run_id INTEGER PRIMARY KEY AUTOINCREMENT,
     competition_id TEXT NOT NULL,

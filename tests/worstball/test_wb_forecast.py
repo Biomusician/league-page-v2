@@ -68,3 +68,33 @@ def test_outcomes_are_recorded_once_and_scored(tmp_path):
     assert fc.record_outcomes(con, bid, week13, COEFS) == 0              # insert-only: never rewritten
     ev = fc.evaluate(con, bid)
     assert ev["n"] == len(rows) and 0 <= ev["brier_available"] <= 1
+
+
+def test_forecast_tables_refuse_edits_and_a_second_batch(tmp_path):
+    import sqlite3
+    con = db.connect(tmp_path / "wb.sqlite3")
+    rs = rules.load_ruleset("balanced_v0.2")
+    rows = fc.forecast_week(history(), COEFS, 2026, 13)
+    kick = {"AAA": KICK, "BBB": KICK}
+    out = fc.record_batch(con, rows, season=2026, week=13, ruleset=rs, kickoff_by_team=kick, revisions={},
+                          now=KICK - timedelta(days=1), inputs_sha=fc.inputs_fingerprint(history()))
+    assert len(out["batch_sha256"]) == 64
+    for sql in ("UPDATE forecasts SET expected_per_week = 99", "DELETE FROM forecasts",
+                "UPDATE forecast_batches SET created_at = 'x'", "DELETE FROM forecast_batch_meta"):
+        with pytest.raises(sqlite3.DatabaseError):
+            con.execute(sql)
+    with pytest.raises(sqlite3.IntegrityError):          # one batch per (week, method, ruleset)
+        fc.record_batch(con, rows, season=2026, week=13, ruleset=rs, kickoff_by_team=kick, revisions={},
+                        now=KICK - timedelta(hours=1))
+    meta = con.execute("SELECT meta_json FROM forecast_batch_meta").fetchone()[0]
+    assert '"ruleset_body"' in meta and '"git_head"' in meta
+
+
+def test_naive_time_and_input_fingerprint():
+    with pytest.raises(fc.ForecastError):
+        fc.record_batch(None, [], season=2026, week=13, ruleset=None, kickoff_by_team={"AAA": KICK}, revisions={},
+                        now=datetime(2026, 12, 1))
+    a = history()
+    assert fc.inputs_fingerprint(a) == fc.inputs_fingerprint(list(reversed(a)))
+    a[0] = rec("dst-a", 1, "DEF", 1.0)
+    assert fc.inputs_fingerprint(a) != fc.inputs_fingerprint(history())

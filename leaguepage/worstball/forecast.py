@@ -31,8 +31,10 @@ of sample before they replace it):
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import math
+import subprocess
 import statistics
 from collections import defaultdict
 from datetime import datetime, timezone
@@ -128,11 +130,37 @@ def kickoffs(schedule: dict, season: int, week: int) -> dict:
     return out
 
 
+def inputs_fingerprint(recs) -> str:
+    """sha256 of the records a forecast read, independent of their order: a
+    later stat correction makes the batch's inputs visibly different."""
+    rows = sorted(json.dumps([r.season, r.week, r.pos, r.pid, r.team, r.played,
+                              sorted((k, v) for k, v in r.q.items())], default=str) for r in recs)
+    return hashlib.sha256("\n".join(rows).encode("utf-8")).hexdigest()
+
+
+def code_version() -> dict:
+    """Git HEAD and whether the tree was dirty when the batch was made."""
+    from leaguepage.config import REPO_ROOT
+    try:
+        head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=REPO_ROOT, capture_output=True, text=True,
+                              timeout=20).stdout.strip()
+        dirty = bool(subprocess.run(["git", "status", "--porcelain", "--", "leaguepage/worstball", "scripts"],
+                                    cwd=REPO_ROOT, capture_output=True, text=True, timeout=20).stdout.strip())
+    except (OSError, subprocess.SubprocessError):
+        head, dirty = "unknown", True
+    return {"git_head": head, "worstball_code_dirty": dirty}
+
+
 def record_batch(con, rows: list[dict], *, season: int, week: int, ruleset, kickoff_by_team: dict,
-                 revisions: dict, now: datetime | None = None, method: str = METHOD) -> dict:
+                 revisions: dict, now: datetime | None = None, method: str = METHOD,
+                 inputs_sha: str = "", params: dict | None = None, source_times: dict | None = None) -> dict:
     """Insert one batch. Refused at or after the week's first kickoff; a player
-    whose game has started is skipped; a player whose team has no game is skipped."""
+    whose game has started is skipped; a player whose team has no game is skipped.
+    The database refuses a second batch for the same (week, method, ruleset)
+    and any later edit (triggers)."""
     now = now or datetime.now(timezone.utc)
+    if now.tzinfo is None:
+        raise ForecastError("a forecast time must carry a timezone")
     if not kickoff_by_team:
         raise ForecastError(f"no {season} week {week} games in the schedule")
     first = min(kickoff_by_team.values())
@@ -155,7 +183,18 @@ def record_batch(con, rows: list[dict], *, season: int, week: int, ruleset, kick
             [(bid, r["gsis_id"], r["name"], r["position"], r["team"], r["p_available"], r["expected_if_plays"],
               r["expected_per_week"], r["low80"], r["high80"], json.dumps(r["evidence"], sort_keys=True))
              for r in keep])
-    return {"batch_id": bid, "forecasts": len(keep), "skipped": len(skipped)}
+        from leaguepage.worstball import rules as rules_mod
+        meta = {"ruleset_body": rules_mod.to_dict(ruleset), "code": code_version(), "inputs_sha256": inputs_sha,
+                "params": params or {}, "source_updated_at": source_times or {},
+                "created_at_source": "local clock (self-attested; a pushed commit of batch_sha256 before kickoff "
+                                     "would be the only third-party timestamp)"}
+        body = json.dumps({"season": season, "week": week, "method": method, "ruleset": ruleset.fingerprint,
+                           "created_at": now.isoformat(timespec="seconds"),
+                           "rows": [[r["gsis_id"], r["p_available"], r["expected_if_plays"], r["low80"], r["high80"]]
+                                    for r in keep]}, sort_keys=True)
+        sha = hashlib.sha256(body.encode("utf-8")).hexdigest()
+        con.execute("INSERT INTO forecast_batch_meta VALUES (?,?,?)", (bid, json.dumps(meta, sort_keys=True), sha))
+    return {"batch_id": bid, "forecasts": len(keep), "skipped": len(skipped), "batch_sha256": sha}
 
 
 def record_outcomes(con, batch_id: int, recs, coefs: dict, *, now: datetime | None = None) -> int:
