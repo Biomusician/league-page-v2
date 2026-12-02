@@ -7,8 +7,10 @@
   .skip { position:absolute; left:-999px; top:0; background:#fff; color:#000; padding:.4rem .8rem; z-index:10; }
   .skip:focus { left:.5rem; }
   header.masthead { text-align:center; padding:1.6rem 1rem .8rem; }
-  header.masthead h1 { margin:0; letter-spacing:.14em; text-transform:uppercase; font-size:clamp(1.5rem, 6vw, 2.6rem); }
-  header.masthead h1 a { text-decoration:none; color:inherit; }
+  /* font-weight was the <h1>'s own default; state it now that it is a div. */
+  header.masthead .brand { margin:0; letter-spacing:.14em; text-transform:uppercase;
+                           font-size:clamp(1.5rem, 6vw, 2.6rem); font-weight:bold; }
+  header.masthead .brand a { text-decoration:none; color:inherit; }
   header.masthead .sub { font-variant:small-caps; letter-spacing:.18em; font-size:.9rem; }
   header.masthead img.logo { display:block; margin:0 auto .7rem; width:min(22rem, 82%); height:auto;
                              border:1px solid #33325f; }
@@ -17,9 +19,14 @@
   footer.colophon img.logo-footer { display:block; margin:0 auto 1rem; width:min(24rem, 88%);
                                     height:auto; border:1px solid #33325f; }
   nav.leaguenav { text-align:center; padding:.55rem .4rem .8rem; font-size:.88rem; }
-  nav.leaguenav a { margin:0 .45rem; text-decoration:none; display:inline-block; padding:.15rem .2rem; }
+  /* 44px, and it was about 18px: `.15rem` of padding on a .82rem label is
+     under the 24px WCAG 2.5.8 floor before it is anywhere near a finger. */
+  nav.leaguenav a { margin:0 .45rem; text-decoration:none; padding:.2rem .35rem;
+                    min-height:44px; display:inline-flex; flex-direction:column;
+                    justify-content:center; align-items:center; line-height:1.25; }
+  nav.leaguenav .ns { font-size:.75rem; opacity:.72; letter-spacing:.01em; }
   nav.leaguenav a:focus-visible, a:focus-visible, button:focus-visible { outline:3px solid #f0c419; outline-offset:2px; }
-  h2.section-label { text-transform:uppercase; letter-spacing:.12em; font-size:1.02rem; margin-top:2.4rem; }
+  h1.section-label, h2.section-label { text-transform:uppercase; letter-spacing:.12em; font-size:1.02rem; margin-top:2.4rem; }
   .credit { font-variant:small-caps; letter-spacing:.08em; font-size:.85rem; }
   /* A container that scrolls sideways must be focusable, or its hidden
      columns are unreachable without a pointer. The templates give it
@@ -33,12 +40,25 @@
   section.module { margin:2rem 0; }
   .card { border-radius:4px; padding:1rem 1.15rem; margin:1rem 0; }
   .card.feature { }
-  .tag { display:inline-block; border-radius:3px; padding:.08rem .5rem; font-size:.74rem; margin-right:.3rem; letter-spacing:.06em; }
+  .tag { display:inline-block; border-radius:3px; padding:.08rem .5rem; font-size:.75rem; margin-right:.3rem; letter-spacing:.06em; }
   .meta { font-size:.85rem; }
   .hero p.lede { font-size:1.12rem; }
   .flags { font-size:1.05rem; letter-spacing:.15em; }
   .teamgrid { display:grid; grid-template-columns:repeat(auto-fill, minmax(15rem, 1fr)); gap:.8rem; }
   footer.colophon { text-align:center; padding:2rem 1rem; font-size:.8rem; }
+  /* The issue's own name, and a way to see what is in it before scrolling
+     nineteen phone screens to find out. */
+  h1.issuehead { font-size:1.9rem; line-height:1.15; margin:.1rem 0 .9rem;
+                 text-wrap:balance; }
+  nav.contents { margin:0 0 1.6rem; }
+  nav.contents p { margin:0 0 .3rem; letter-spacing:.1em; text-transform:uppercase;
+                   font-size:.7rem; }
+  nav.contents ol { margin:0; padding:0; list-style:none; display:flex;
+                    flex-wrap:wrap; gap:.15rem .4rem; }
+  nav.contents li::after { content:"·"; opacity:.45; margin-left:.4rem; }
+  nav.contents li:last-child::after { content:""; }
+  nav.contents a { display:inline-flex; align-items:center; min-height:44px;
+                   padding:.2rem 0; }
   /* Draft value (REACH/STEAL): color intensity from --dvi (0..1, saturates
      at 3 league rounds); words always carry the meaning, color is a bonus. */
   .dv { white-space:nowrap; }
@@ -47,14 +67,54 @@
   .dv-strong { font-weight:bold; letter-spacing:.02em; }
   /* Sortable tables (assets/sortable.js) */
   th.sortable { cursor:pointer; }
-  th.sortable::after { content:" ↕"; opacity:.45; font-size:.8em; }
-  th.sortable[aria-sort="ascending"]::after { content:" ▲"; opacity:1; }
-  th.sortable[aria-sort="descending"]::after { content:" ▼"; opacity:1; }
+  /* The glyph rides on the button, so the button can fill the cell and be
+     a 44px target: on the draft page ninety of them were 24px. */
+  th.sortable button::after { content:" ↕"; opacity:.45; font-size:.8em; }
+  th.sortable[aria-sort="ascending"] button::after { content:" ▲"; opacity:1; }
+  th.sortable[aria-sort="descending"] button::after { content:" ▼"; opacity:1; }
   th.sortable:hover, th.sortable:focus-visible { text-decoration:underline; }
   @media (max-width: 640px) {
-    nav.leaguenav { font-size:.82rem; }
-    nav.leaguenav a { margin:0 .3rem; }
+    /* One scrolling row instead of three wrapped ones. The subtitle is
+       desktop-only: it is the thing that made the wrapped nav taller than
+       the content it sits above. */
+    nav.leaguenav { display:flex; overflow-x:auto; gap:.1rem; text-align:left;
+                    padding:.3rem .5rem; font-size:.84rem;
+                    scrollbar-width:none; -ms-overflow-style:none; }
+    nav.leaguenav::-webkit-scrollbar { display:none; }
+    nav.leaguenav a { flex:0 0 auto; margin:0; padding:.2rem .55rem;
+                      white-space:nowrap; scroll-margin-inline:1rem; }
+    nav.leaguenav .ns { display:none; }
+    /* The row is about 860px wide in a 375px pane with its scrollbar
+       hidden, so Force Flow to Archive were simply invisible. A chevron
+       that stays at the right edge while the row scrolls says there is
+       more; it clips nothing and fades nothing. */
+    nav.leaguenav::after { content:"\203A"; position:sticky; right:0; flex:0 0 auto;
+                           align-self:center; padding:0 .3rem 0 .6rem; opacity:.55;
+                           font-size:1.3rem; line-height:1; pointer-events:none; }
+    h1.issuehead { font-size:1.55rem; }
     main { padding:1rem .8rem 3rem; }
+    /* The masthead was 276px on Disco and 349px on The Surfeit: a third
+       to 60% of the first screen on every one of a hundred pages, above
+       anything a reader came for. Tighter padding and a smaller badge;
+       the season stays in the title and the footer. */
+    header.masthead { padding:.9rem .8rem .4rem; }
+    header.masthead img.logo-badge { width:min(6.5rem, 34%); margin-bottom:.4rem; }
+    header.masthead img.logo-mark { width:min(12rem, 62%); margin-bottom:.3rem; }
+    header.masthead img.logo { width:min(16rem, 70%); margin-bottom:.4rem; }
+    header.masthead .sub { display:none; }
+    /* Seven columns of standings do not fit 364px however the cells wrap.
+       Tighter cell padding buys 55px; the rank column is the row order and
+       goes on a phone. */
+    main.wrapcells td, main.wrapcells th { padding:.3rem .35rem; }
+    .ph { display:none; }
+    /* Opt-in, because measured both ways it only pays on the narrow
+       tables. On a 390px phone, letting cells wrap removes the sideways
+       scroll on standings and teams entirely (5 columns) at a fifth more
+       height -- but on the draft board it keeps every one of 13 tables
+       scrolling AND makes the page 83% taller, because nine columns do
+       not fit a 364px box wrapped or not. Those keep `nowrap` and scroll
+       inside `.tablewrap`, which is the right answer for them. */
+    main.wrapcells td, main.wrapcells th { white-space:normal; }
   }
 
   /* THE SURFEIT — Skunk Works. The insignia is a roundel-blue disc and a
@@ -66,13 +126,13 @@
      by structure (ruled section labels vs left-barred ones). */
   body { background:#0a0b0e; color:#eef1f5; }
   header.masthead { border-bottom:3px solid #f0c419; background:#050608; }
-  header.masthead h1 { color:#f0c419; }
+  header.masthead .brand { color:#f0c419; }
   header.masthead .sub { color:#a3adba; }
   header.masthead img.logo-badge { filter:drop-shadow(0 2px 6px rgba(0,0,0,.55)); }
   nav.leaguenav { background:#050608; border-bottom:1px solid #2a2f38; }
   nav.leaguenav a { color:#b6c2ce; }
   nav.leaguenav a[aria-current="page"] { color:#f0c419; border-bottom:2px solid #f0c419; }
-  h2.section-label { color:#f0c419; border-bottom:2px solid #2a2f38; padding-bottom:.2rem; }
+  h1.section-label, h2.section-label { color:#f0c419; border-bottom:2px solid #2a2f38; padding-bottom:.2rem; }
   a { color:#4da3e8; }
   .card { background:#13161c; border:1px solid #2a2f38; }
   .card.feature { border:2px solid #f0c419; box-shadow:3px 3px 0 #000000; }
@@ -85,12 +145,12 @@
   blockquote { border-left:3px solid #4da3e8; color:#ccd5de; }
   .meta, .credit, footer.colophon { color:#a3adba; }
 
-  h2.section-label { font-size:1.3rem; font-weight:700; }
+  h1.section-label, h2.section-label { font-size:1.3rem; font-weight:700; }
   section.module > div h2 { font-size:1.12rem; font-weight:700;
                             text-transform:none; letter-spacing:0; }
   section.module > div h3 { font-size:1.02rem; }
-  h3.matchup-title { font-size:1.1rem; margin:.1rem 0; }
-  h3.matchup-title.feature { font-size:1.35rem; }
+  h2.matchup-title { font-size:1.1rem; margin:.1rem 0; }
+  h2.matchup-title.feature { font-size:1.35rem; }
   .teamgrid h3 { font-size:1.05rem; margin:0 0 .2rem; }
   /* Editorial tables arrive as raw HTML inside published prose and are the
      only thing on the site that can scroll the whole page sideways. This
@@ -115,22 +175,33 @@
                          border-radius:3px; background:none; color:inherit; }
   .myteam dl { display:grid; grid-template-columns:repeat(auto-fit, minmax(11rem, 1fr));
                gap:.6rem 1.2rem; margin:.6rem 0 0; }
-  .myteam dt { font-size:.7rem; letter-spacing:.14em; text-transform:uppercase; }
+  /* One column of labelled rows: a label on its own line and one wrapping
+     sentence under it, so the card reads top to bottom on a phone. 12px is
+     the floor for a label anywhere on the site. */
+  .myteam dl.rows { grid-template-columns:1fr; gap:.55rem; }
+  .myteam dt { font-size:.75rem; letter-spacing:.14em; text-transform:uppercase; }
   .myteam dd { margin:0; }
+  .myteam dd .sub { display:block; font-size:.9rem; margin-top:.15rem; }
+  .myteam dd a, p.named a { display:inline-block; padding:.35rem 0; }
+  p.named { margin:.4rem 0 .8rem; }
+  .pickme { margin:.2rem 0 .6rem; }
+  .pickme a { display:inline-flex; align-items:center; min-height:2.75rem; font-weight:600; }
   .myteam .forget { font-size:.8rem; background:none; border:0; padding:.4rem 0;
-                    color:inherit; cursor:pointer; text-decoration:underline; }
+                    min-height:2.75rem; color:inherit; cursor:pointer; text-decoration:underline; }
   /* Anything a thumb has to hit gets a real height. A 15px link with no
      padding is a miss on a phone. The first three selectors covered about
      nothing: the standalone links that actually failed live in table
      headers, ranking cards, section headings and .meta lines, and there
      were roughly 130 of them between 15 and 20 pixels tall. */
   .deeper a, .lists a, main li > a, p > a.more,
-  th a, .rooms a, .card strong a, main h3 > a, p.meta > a, .brief a
+  th a, td a, .rooms a, .card strong a, main h3 > a, p.meta > a, .brief a
     { display:inline-block; padding:.25rem 0; }
   .teamgrid .card:hover, .teamgrid .card:focus-visible { text-decoration:underline; }
   table caption { caption-side:top; text-align:left; padding:0 0 .35rem; }
+  th.sortable { padding:0; }
   th.sortable button { font:inherit; color:inherit; background:none; border:0;
-                       padding:0; cursor:pointer; text-align:inherit; }
+                       display:block; width:100%; min-height:2.75rem;
+                       padding:.35rem .6rem; cursor:pointer; text-align:inherit; }
   /* The archive is a newspaper. Printing it produced blank paper, because
      browsers drop background colours and every foreground here is light. */
   @media print {
@@ -148,20 +219,41 @@
 /* ---- from home.html ---- */
   /* Front page: one lead, then secondaries, then data. Deliberately
      unequal — every module the same size is a dashboard, not a front page. */
-  .freshbar { font-size:.8rem; letter-spacing:.06em; text-transform:uppercase;
-              padding:.3rem 0 .1rem; opacity:.85; }
+  /* Which week is finished, which is under way, how old the data is.
+     Every number on the page is read through this line and it was set at
+     .8rem and 85% opacity, which is how a caveat looks when it is
+     actually the frame. */
+  .freshbar { font-size:.95rem; letter-spacing:.06em; text-transform:uppercase;
+              padding:.4rem 0 .35rem; font-weight:600; }
   .hero .kicker { font-size:.8rem; letter-spacing:.1em; text-transform:uppercase; }
-  .hero h2.headline { margin:.25rem 0 .5rem; font-size:clamp(1.5rem, 5.2vw, 2.1rem);
+  .hero h1.headline, .hero h2.headline { margin:.25rem 0 .5rem; font-size:clamp(1.5rem, 5.2vw, 2.1rem);
                       line-height:1.2; letter-spacing:0; text-transform:none;
                       border:0; padding:0; }
+  /* `main` is .wide so the board and the standings pair get the room they
+     need. Prose does not: uncapped, the Lowdown excerpt ran the full
+     1309px box at about 136 characters a line, which is the opposite of
+     promoting it. draft.html solved this already -- it is .wide and caps
+     every prose block it holds with .measure -- so the hero does the same,
+     at the site's own 52rem reading measure. */
+  .hero .lede.measure { max-width:52rem; }
+  .brief .lead .headline, .brief .detail, .brief .grid .headline { max-width:52rem; }
   .hero .lede p:first-child { margin-top:.2rem; }
+  /* "Week 02" is a filing label, and at 2.1rem it was the biggest text on
+     the front page saying the least. It stays the h1 -- a page has exactly
+     one -- and gets out of the way, so his own opening paragraph is what a
+     reader reads first. */
+  .hero h1.labelonly { font-size:.82rem; letter-spacing:.14em; text-transform:uppercase;
+                       font-weight:600; margin:.1rem 0 .35rem; }
+  .hero .lede.carries { font-size:1.2rem; line-height:1.5; }
+  .hero .lede.carries p:first-child { margin-top:.1rem; }
+  @media (max-width:640px) { .hero .lede.carries { font-size:1.08rem; } }
   .cta { display:inline-block; margin-top:.6rem; padding:.55rem 1.15rem;
          font-variant:small-caps; letter-spacing:.12em; font-size:.95rem;
          text-decoration:none; border-radius:3px; }
   .brief .lead { padding:1.05rem 1.2rem; }
   .brief .lead .headline { font-size:1.28rem; font-weight:bold; line-height:1.3;
                            display:block; margin:.2rem 0 .35rem; }
-  .brief .label { font-size:.72rem; letter-spacing:.14em; text-transform:uppercase; }
+  .brief .label { font-size:.75rem; letter-spacing:.14em; text-transform:uppercase; }
   .brief .grid { display:grid; gap:.75rem; grid-template-columns:repeat(auto-fit, minmax(15.5rem, 1fr)); }
   /* four secondaries at auto-fit give 3 + 1 orphan; two columns reads better */
   .brief .grid.even { grid-template-columns:repeat(2, 1fr); }
@@ -171,17 +263,79 @@
   .brief .detail { font-size:.9rem; margin:0 0 .45rem; }
   .brief .more { font-size:.82rem; font-variant:small-caps; letter-spacing:.08em;
                  display:inline-block; padding:.45rem 0; }
+  /* THE BOARD — every game in the week, not one of them.
+     The build has always computed all six matchups with records, tags and
+     an anchor, and the front page rendered cards[0] and dropped the rest.
+     Two lines per game so six fit in about a screen on a phone. */
+  .games { list-style:none; margin:.6rem 0 0; padding:0; display:grid;
+           gap:.5rem;
+           /* Three across, so a twelve-team league's six games are two
+              clean rows and a ten-team league's five are three and two.
+              Four across left one row of four and an orphan pair. */
+           /* min(...,100%) or the track keeps its 22rem minimum inside a
+              349px content box and the page scrolls sideways at 375px.
+              .deviations and .teamdraft carry the same clamp already. */
+           grid-template-columns:repeat(auto-fit, minmax(min(22rem, 100%), 1fr)); }
+  .game { display:grid; gap:.1rem; padding:.6rem .8rem; border-radius:4px;
+          align-content:start; }
+  .game .names { font-weight:700; line-height:1.3; }
+  a.game { text-decoration:none; }
+  a.game:hover .names, a.game:focus-visible .names { text-decoration:underline; }
+  .game .line { font-size:.88rem; font-variant-numeric:tabular-nums; }
+  /* Four lines of his own prose. The clamp is a display bound, not a cut:
+     the text is whole sentences, so a reader who opens the game gets the
+     same words continuing rather than the rest of a severed one.
+
+     It was two, and two was chosen against a selection rule that stopped
+     at 70 characters. The rule now keeps going until the span names one
+     of the two teams, because he opens with a framing line often enough
+     that a character count cannot tell whether a card is about its own
+     game -- and a clamp of two would have hidden exactly the sentence
+     that fixes it, leaving the HTML correct and the page unchanged. */
+  .game .thesis { display:-webkit-box; -webkit-line-clamp:4; -webkit-box-orient:vertical;
+                  overflow:hidden; font-size:.88rem; line-height:1.4;
+                  margin:.2rem 0 0; font-weight:400; }
+  .game .tags { display:block; margin:.15rem 0 0; }
+  /* The same disclosure the issue page carries, in the space a card
+     has for it. */
+  .game .cardprov { font-size:.75rem; letter-spacing:.08em; font-weight:700;
+                    border:1px solid currentColor; border-radius:3px;
+                    padding:0 .3rem; margin-left:.35rem; opacity:.8; }
+  /* LAST WEEK. The result reads before the score and the score before
+     the opponent, because "did I win" is the question and the rest is
+     detail. The word always carries the meaning; the colour is a bonus. */
+  .lastweek { margin-top:1.2rem; }
+  .lwline { display:flex; gap:.5rem; align-items:baseline; flex-wrap:wrap;
+            margin:.3rem 0 .2rem; font-size:1.05rem; }
+  .lwres { font-weight:700; letter-spacing:.06em; text-transform:uppercase;
+           font-size:.8rem; padding:.16rem .5rem; border-radius:3px; }
+  .lwscore { font-variant-numeric:tabular-nums; font-size:1.15rem; }
+  .lwbench { margin:.3rem 0 0; font-size:.92rem; }
+  .game .more { font-size:.78rem; font-variant:small-caps; letter-spacing:.08em;
+                margin-top:.2rem; }
+  /* Week 1 has no leaders and no table, so the pair has one child and
+     it sat in the 3fr track with 511px of nothing beside it. */
+  .pair > section.module:only-child { grid-column:1 / -1; }
+  /* Numbers and the table answer the same question at two resolutions, so
+     on a wide screen they sit side by side instead of one under the other. */
+  .pair { display:grid; gap:0 2rem; grid-template-columns:1fr; }
+  @media (min-width:60rem) { .pair { grid-template-columns:3fr 2fr; } }
+  .pair > section.module { min-width:0; }
+  .tail .deeper { margin:.35rem 0; }
+
   .rooms { display:grid; gap:.5rem; grid-template-columns:repeat(auto-fit, minmax(11rem, 1fr)); }
   .rooms .card { margin:0; padding:.6rem .8rem; }
-  .rooms .pos { font-size:.72rem; letter-spacing:.14em; text-transform:uppercase; }
+  .rooms .pos { font-size:.75rem; letter-spacing:.14em; text-transform:uppercase; }
   .deeper { display:flex; flex-wrap:wrap; gap:.4rem 1.2rem; font-size:.9rem; }
   .leaderboard { list-style:none; margin:.6rem 0 0; padding:0;
                  display:grid; grid-template-columns:repeat(auto-fit, minmax(13rem, 1fr));
                  gap:.6rem .9rem; }
   .leaderboard li { display:grid; gap:.05rem; padding:.6rem .75rem; border-radius:4px; }
-  .lead-label { font-size:.68rem; letter-spacing:.14em; text-transform:uppercase; }
+  .lead-label { font-size:.75rem; letter-spacing:.14em; text-transform:uppercase; }
   .lead-value { font-size:1.6rem; font-weight:700; line-height:1.1; }
   .lead-team { font-weight:600; }
+  .pickbox summary { cursor:pointer; padding:.55rem 0; font-weight:600; }
+  .pickbox .teamstrip { margin:.5rem 0 .4rem; }
   .teamstrip { display:flex; flex-wrap:wrap; gap:.4rem; }
   .teamstrip a { display:inline-block; padding:.5rem .7rem; border-radius:3px;
                  text-decoration:none; font-size:.9rem; }
@@ -189,23 +343,41 @@
     .brief .grid, .brief .grid.even { grid-template-columns:1fr; }
     .brief .lead .headline { font-size:1.15rem; }
     .cta { display:block; text-align:center; }
+    /* Six games one under another is the point of the board, so the
+       chrome around each one gets tighter rather than the list shorter. */
+    .game { padding:.45rem .65rem; }
+    .game .names { font-size:.95rem; line-height:1.25; }
+    .games { gap:.35rem; }
+    /* Twelve team names at full size is most of a phone screen spent on a
+       control a reader uses once, so the picker opens on demand. */
+    .teamstrip.pick a { font-size:.85rem; padding:.3rem .55rem;
+                        min-height:2.75rem; display:inline-flex;
+                        align-items:center; }
   }
 
   .cta { background:#f0c419; color:#0a0b0e; }
   .brief .lead { border:2px solid #f0c419; background:#13161c; box-shadow:3px 3px 0 #000000; }
   .teamstrip a { background:#13161c; border:1px solid #79818f; }
   .teamstrip a:hover { border-color:#f0c419; }
+  .game { background:#13161c; border:1px solid #79818f; }
+  .game.feature { border:2px solid #f0c419; }
+  .game .line { color:#c3ccd6; }
+  .game .thesis { color:#d6dde5; }
+  .lwres.w { background:#16301c; color:#bfe3c6; }
+  .lwres.l { background:#331c1c; color:#e6c4c4; }
+  .lwres.t { background:#1e242c; color:#ccd5de; }
+  .lwbench { color:#c3ccd6; }
   .leaderboard li { background:#13161c; border:1px solid #f0c419; }
   .lead-value { color:#f0c419; }
   .freshbar { color:#a3adba; border-bottom:1px solid #2a2f38; }
-  .hero h2.headline { color:#eef1f5; }
+  .hero h1.headline, .hero h2.headline { color:#eef1f5; }
 
 
 /* ---- from matchups.html ---- */
   .scout { border-top:1px dashed; margin-top:.7rem; padding-top:.6rem; }
-  .scout h3 { font-size:.74rem; letter-spacing:.14em; text-transform:uppercase;
+  .scout h3 { font-size:.75rem; letter-spacing:.14em; text-transform:uppercase;
               margin:.1rem 0 .35rem; }
-  .scout h4 { font-size:.82rem; margin:.55rem 0 .2rem; font-variant:small-caps;
+  .scout h3 { font-size:.82rem; margin:.55rem 0 .2rem; font-variant:small-caps;
               letter-spacing:.06em; }
   .scout ul { margin:.1rem 0; padding-left:1.1rem; font-size:.92rem; }
   .scout li { margin:.18rem 0; }
@@ -223,7 +395,15 @@
   .board .facts { font-size:.88rem; margin:.35rem 0 0; }
   .board .facts b { font-weight:normal; font-variant:small-caps; letter-spacing:.06em; }
   .gap { font-size:.78rem; }
-  .capsule { margin:.4rem 0 0; }
+  /* A ranking note keeps the line breaks he typed in the Desk editor. */
+  .capsule { margin:.4rem 0 0; white-space:pre-line; }
+  /* So does a newsletter written before this product existed. The archive
+     importer splits a body on blank lines, which is right for paragraphs
+     and wrong for everything else he typed: a section header on its own
+     line, a list of teams, a sign-off. 2,114 single newlines across the 55
+     issues were being collapsed, and issue 21 shipped as one 15,886-
+     character paragraph with 72 breaks inside it. */
+  .archiveprose p { white-space:pre-line; }
 
   .modelnote { background:#171b22; border-left:4px solid #4da3e8; color:#ccd5de; }
   .board .rk { color:#f0c419; }
@@ -258,18 +438,21 @@
           border-top:1px dotted; }
   .aged b { font-variant:small-caps; letter-spacing:.05em; font-weight:normal; }
 
-/* ---- AI provenance ----
-   Deliberately quiet: it informs, it does not apologise. Fixed-size mark so
-   it cannot shift the line under it while a webfont settles, and a flex row
-   so a long caption wraps under itself rather than past the column. */
-  .aiprov { display:flex; align-items:center; gap:.5rem; flex-wrap:wrap;
-            margin:.2rem 0 .9rem; font-size:.78rem; line-height:1.4;
-            opacity:.82; }
-  .aiprov-mark { flex:none; display:inline-flex; align-items:center;
-                 justify-content:center; width:1.55rem; height:1.15rem;
-                 border:1px solid currentColor; border-radius:2px;
-                 font-size:.62rem; letter-spacing:.06em; font-weight:bold; }
-  @media (max-width:30rem) { .aiprov { font-size:.74rem; } }
+/* ---- provenance ----
+   Who wrote this, under the heading and deliberately quiet: it informs, it
+   does not apologise. The mark is a fixed-height box that fits AI, AUTO or
+   COMMISH; the label is one short line; the detail is a quieter sentence
+   that takes the whole next line, so a long label never pushes it past the
+   column and nothing here can widen the page on a phone. */
+  .prov { display:flex; align-items:center; gap:.35rem .5rem; flex-wrap:wrap;
+          margin:.2rem 0 .9rem; font-size:.78rem; line-height:1.4;
+          opacity:.82; max-width:100%; }
+  .prov-mark { flex:none; display:inline-flex; align-items:center;
+               justify-content:center; min-width:1.55rem; height:1.15rem;
+               padding:0 .3rem; border:1px solid currentColor; border-radius:2px;
+               font-size:.75rem; letter-spacing:.06em; font-weight:bold; }
+  .prov-label { font-weight:600; }
+  .prov-detail { flex-basis:100%; font-size:.75rem; opacity:.85; }
 
 /* ---- data pages: the draft ----
    The reading measure (52rem) is right for prose and wrong for a page
@@ -285,7 +468,7 @@
   .facts dd { margin:0; font-size:1.08rem; font-weight:600; }
   .callout { border-radius:4px; padding:.65rem 1rem; margin:.6rem 0 1.4rem;
              display:flex; gap:.2rem 1rem; align-items:baseline; flex-wrap:wrap; }
-  .callout .label { font-size:.72rem; letter-spacing:.14em; text-transform:uppercase; }
+  .callout .label { font-size:.75rem; letter-spacing:.14em; text-transform:uppercase; }
   /* Reaches and steals side by side when there is room for two readable
      columns, stacked when there is not. `min(22rem, 100%)` is what keeps
      a 22rem minimum from overflowing a 320px phone. Special teams spans

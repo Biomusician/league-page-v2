@@ -6,12 +6,12 @@
 <meta name="color-scheme" content="dark">
 <title>DISCO CHAT — Standings</title>
 
-<meta name="description" content="Records, points for and against, all-play and lineup efficiency for every DISCO CHAT team, before a game has been played.">
+<meta name="description" content="Records, points for and against, all-play and lineup efficiency for every DISCO CHAT team, through week 12.">
 <link rel="canonical" href="https://league-page-ten-sandy.vercel.app/disco/standings/index.html">
 <meta property="og:site_name" content="DISCO CHAT">
 <meta property="og:type" content="website">
 <meta property="og:title" content="DISCO CHAT — Standings">
-<meta property="og:description" content="Records, points for and against, all-play and lineup efficiency for every DISCO CHAT team, before a game has been played.">
+<meta property="og:description" content="Records, points for and against, all-play and lineup efficiency for every DISCO CHAT team, through week 12.">
 <meta property="og:url" content="https://league-page-ten-sandy.vercel.app/disco/standings/index.html">
 <meta property="og:image" content="https://league-page-ten-sandy.vercel.app/assets/disco-logo-light.png">
 <meta property="og:image:width" content="800">
@@ -19,7 +19,7 @@
 <meta name="twitter:card" content="summary_large_image">
 
 <meta name="twitter:title" content="DISCO CHAT — Standings">
-<meta name="twitter:description" content="Records, points for and against, all-play and lineup efficiency for every DISCO CHAT team, before a game has been played.">
+<meta name="twitter:description" content="Records, points for and against, all-play and lineup efficiency for every DISCO CHAT team, through week 12.">
 <meta name="twitter:image" content="https://league-page-ten-sandy.vercel.app/assets/disco-logo-light.png">
 <link rel="stylesheet" href="../../assets/disco.css">
 <style>
@@ -27,34 +27,50 @@
 </style>
 </head>
 <body>
+
+
 <a class="skip" href="#content">Skip to content</a>
 
 <header class="masthead">
   <img class="logo-mark" src="../../assets/disco-logo-light.png" alt="" width="800" height="300">
   
-  <h1><a href="../index.html">DISCO CHAT</a></h1>
-  <div class="sub">Operational / League Control and Reporting Center · 2026</div>
+  
+  <div class="brand"><a href="../index.html">DISCO CHAT</a></div>
+  <div class="sub">League Control and Reporting Center · 2026</div>
 </header>
 <nav class="leaguenav" aria-label="League navigation">
   
   
-  <a href="../index.html" >Home</a>
   
-  <a href="../matchups/index.html" >Common Tactical Picture</a>
+  <a href="../index.html" >
+    <span class="nl">Home</span><span class="ns">the week in brief</span></a>
   
-  <a href="../power/index.html" >Peer and Near-Peer</a>
+  <a href="../2026/week-02/index.html" >
+    <span class="nl">Week 02</span><span class="ns">this week&#39;s issue</span></a>
   
-  <a href="../transactions/index.html" >Force Flow</a>
+  <a href="../matchups/index.html" >
+    <span class="nl">Common Tactical Picture</span><span class="ns">this week&#39;s matchups</span></a>
   
-  <a href="../draft/index.html" >Draft</a>
+  <a href="../power/index.html" >
+    <span class="nl">Peer and Near-Peer</span><span class="ns">power rankings</span></a>
   
-  <a href="../black-box/index.html" >Black Box</a>
+  <a href="../transactions/index.html" >
+    <span class="nl">Force Flow</span><span class="ns">adds, drops, trades</span></a>
   
-  <a href="../standings/index.html" aria-current="page">Standings</a>
+  <a href="../draft/index.html" >
+    <span class="nl">Draft</span><span class="ns">every pick, graded</span></a>
   
-  <a href="../teams/index.html" >Teams</a>
+  <a href="../black-box/index.html" >
+    <span class="nl">Black Box</span><span class="ns">league records</span></a>
   
-  <a href="../archive/index.html" >Archive</a>
+  <a href="../standings/index.html" aria-current="page">
+    <span class="nl">Standings</span><span class="ns">wins, losses, points</span></a>
+  
+  <a href="../teams/index.html" >
+    <span class="nl">Teams</span><span class="ns">every roster</span></a>
+  
+  <a href="../archive/index.html" >
+    <span class="nl">Archive</span><span class="ns">every past issue</span></a>
   
   
   <a class="mine" data-myteam-nav data-href-template="../team/__SLUG__/index.html"
@@ -63,82 +79,310 @@
 </nav>
 
 
-<main id="content">
+<main id="content" class="wrapcells">
 
-<h2 class="section-label">Standings</h2>
-
-<p class="meta">Nobody has played, so every team is 0-0 on nothing and there
-is no order to publish. The rows below are in roster order, which carries no
-meaning. <a href="../power/index.html">The model board ranks the
-rooms &rarr;</a></p>
+<h1 class="section-label">Standings</h1>
 
 <div class="tablewrap" tabindex="0" role="region" aria-label="DISCO CHAT standings">
 <table data-sortable>
-  <caption class="meta">DISCO CHAT standings.</caption>
-  <tr><th scope="col" data-sort-type="text">Team</th>
+  <caption class="meta">DISCO CHAT standings, through week 12.</caption>
+  <tr><th scope="col" class="ph" data-sort-type="number">#</th><th scope="col" data-sort-type="text">Team</th>
       <th scope="col" data-sort-type="number" data-sort-dir="desc">W</th>
       <th scope="col" data-sort-type="number" data-sort-dir="desc">L</th>
       <th scope="col" data-sort-type="number" data-sort-dir="desc">PF</th>
       <th scope="col" data-sort-type="number" data-sort-dir="desc">PA</th>
-      </tr>
+      <th scope="col" data-nosort>Streak</th></tr>
   
-  <tr><th scope="row" class="wrap"><a href="../team/statistical-anomalies-mclovin/index.html">Statistical Anomalies (McLovin)</a></th><td>0</td><td>0</td>
-      <td>0.0</td><td>0.0</td></tr>
+  <tr><td class="ph">1</td><th scope="row" class="wrap"><a href="../team/stafford-and-sons-fingers/index.html">Stafford and Sons (Fingers)</a></th><td>19</td><td>5</td>
+      <td>1653.74</td><td>1470.16</td><td>W2</td></tr>
   
-  <tr><th scope="row" class="wrap"><a href="../team/tua-girls-one-kupp-hop/index.html">Tua Girls One Kupp (HOP)</a></th><td>0</td><td>0</td>
-      <td>0.0</td><td>0.0</td></tr>
+  <tr><td class="ph">2</td><th scope="row" class="wrap"><a href="../team/the-dude-abides-the-dude/index.html">The Dude Abides (The Dude)</a></th><td>16</td><td>8</td>
+      <td>1716.3</td><td>1464.16</td><td>L1</td></tr>
   
-  <tr><th scope="row" class="wrap"><a href="../team/vhs-cowboys-juan/index.html">VHS Cowboys (Juan)</a></th><td>0</td><td>0</td>
-      <td>0.0</td><td>0.0</td></tr>
+  <tr><td class="ph">3</td><th scope="row" class="wrap"><a href="../team/boutte-qbs-dip/index.html">Boutte QBs (DIP)</a></th><td>16</td><td>8</td>
+      <td>1582.2</td><td>1482.88</td><td>W1</td></tr>
   
-  <tr><th scope="row" class="wrap"><a href="../team/stafford-and-sons-fingers/index.html">Stafford and Sons (Fingers)</a></th><td>0</td><td>0</td>
-      <td>0.0</td><td>0.0</td></tr>
+  <tr><td class="ph">4</td><th scope="row" class="wrap"><a href="../team/vhs-cowboys-juan/index.html">VHS Cowboys (Juan)</a></th><td>16</td><td>8</td>
+      <td>1563.3</td><td>1493.34</td><td>W4</td></tr>
   
-  <tr><th scope="row" class="wrap"><a href="../team/love-sutton-brocks-emco/index.html">Love Sutton Brocks (EMCO)</a></th><td>0</td><td>0</td>
-      <td>0.0</td><td>0.0</td></tr>
+  <tr><td class="ph">5</td><th scope="row" class="wrap"><a href="../team/corn-fed-fatties-babe/index.html">Corn-Fed Fatties (Babe)</a></th><td>13</td><td>11</td>
+      <td>1546.82</td><td>1422.64</td><td>W2</td></tr>
   
-  <tr><th scope="row" class="wrap"><a href="../team/the-dude-abides-the-dude/index.html">The Dude Abides (The Dude)</a></th><td>0</td><td>0</td>
-      <td>0.0</td><td>0.0</td></tr>
+  <tr><td class="ph">6</td><th scope="row" class="wrap"><a href="../team/secret-asian-man-pop/index.html">Secret Asian Man (POP)</a></th><td>13</td><td>11</td>
+      <td>1539.64</td><td>1580.68</td><td>W3</td></tr>
   
-  <tr><th scope="row" class="wrap"><a href="../team/goff-n-with-the-boys-sealed/index.html">Goff&#39;n with the Boys (Sealed)</a></th><td>0</td><td>0</td>
-      <td>0.0</td><td>0.0</td></tr>
+  <tr><td class="ph">7</td><th scope="row" class="wrap"><a href="../team/hand-me-a-white-claw-pitch/index.html">Hand me a White Claw (PITCH)</a></th><td>13</td><td>11</td>
+      <td>1469.58</td><td>1444.94</td><td>L2</td></tr>
   
-  <tr><th scope="row" class="wrap"><a href="../team/boutte-qbs-dip/index.html">Boutte QBs (DIP)</a></th><td>0</td><td>0</td>
-      <td>0.0</td><td>0.0</td></tr>
+  <tr><td class="ph">8</td><th scope="row" class="wrap"><a href="../team/love-sutton-brocks-emco/index.html">Love Sutton Brocks (EMCO)</a></th><td>11</td><td>13</td>
+      <td>1511.9</td><td>1538.3</td><td>L2</td></tr>
   
-  <tr><th scope="row" class="wrap"><a href="../team/hand-me-a-white-claw-pitch/index.html">Hand me a White Claw (PITCH)</a></th><td>0</td><td>0</td>
-      <td>0.0</td><td>0.0</td></tr>
+  <tr><td class="ph">9</td><th scope="row" class="wrap"><a href="../team/goff-n-with-the-boys-sealed/index.html">Goff&#39;n with the Boys (Sealed)</a></th><td>10</td><td>14</td>
+      <td>1411.98</td><td>1517.04</td><td>W1</td></tr>
   
-  <tr><th scope="row" class="wrap"><a href="../team/corn-fed-fatties-babe/index.html">Corn-Fed Fatties (Babe)</a></th><td>0</td><td>0</td>
-      <td>0.0</td><td>0.0</td></tr>
+  <tr><td class="ph">10</td><th scope="row" class="wrap"><a href="../team/statistical-anomalies-mclovin/index.html">Statistical Anomalies (McLovin)</a></th><td>8</td><td>16</td>
+      <td>1433.4</td><td>1551.46</td><td>L5</td></tr>
   
-  <tr><th scope="row" class="wrap"><a href="../team/double-tds-double/index.html">Double TDs (Double)</a></th><td>0</td><td>0</td>
-      <td>0.0</td><td>0.0</td></tr>
+  <tr><td class="ph">11</td><th scope="row" class="wrap"><a href="../team/tua-girls-one-kupp-hop/index.html">Tua Girls One Kupp (HOP)</a></th><td>7</td><td>17</td>
+      <td>1476.86</td><td>1590.62</td><td>L1</td></tr>
   
-  <tr><th scope="row" class="wrap"><a href="../team/secret-asian-man-pop/index.html">Secret Asian Man (POP)</a></th><td>0</td><td>0</td>
-      <td>0.0</td><td>0.0</td></tr>
+  <tr><td class="ph">12</td><th scope="row" class="wrap"><a href="../team/double-tds-double/index.html">Double TDs (Double)</a></th><td>2</td><td>22</td>
+      <td>1204.88</td><td>1554.38</td><td>L3</td></tr>
   
 </table>
 </div>
 
 
+<h2 class="section-label">Biggest Movers</h2>
+<ul><li>Boutte QBs (DIP): standings 5 → 3 ↑</li><li>Secret Asian Man (POP): standings 12 → 6 ↑</li><li>Goff&#39;n with the Boys (Sealed): standings 11 → 9 ↑</li><li>Statistical Anomalies (McLovin): standings 7 → 10 ↓</li><li>Double TDs (Double): standings 8 → 12 ↓</li></ul>
 
+
+<h2 class="section-label">Running Hot</h2>
+<ul><li>VHS Cowboys (Juan): #3 scoring over the last 3 weeks</li><li>Stafford and Sons (Fingers): #1 scoring over the last 3 weeks</li><li>The Dude Abides (The Dude): #2 scoring over the last 3 weeks</li></ul>
+
+
+<h2 class="section-label">Running Cold</h2>
+<ul><li>Love Sutton Brocks (EMCO): #12 of 12 over the last 3 weeks</li><li>Double TDs (Double): #11 of 12 over the last 3 weeks</li></ul>
 
 
 <h2 class="section-label">Playoff Picture</h2>
 
-<p class="meta">6 playoff spots. Playoff outlook opens after 3 played weeks.</p>
+<div class="tablewrap" tabindex="0" role="region" aria-label="Playoff picture"><table>
+  <tr><th scope="col">Team</th><th scope="col">Outlook</th><th scope="col">Odds</th></tr>
+  
+  <tr><td class="wrap">VHS Cowboys (Juan)</td><td>Strong Position</td>
+      <td>100%</td></tr>
+  
+  <tr><td class="wrap">Stafford and Sons (Fingers)</td><td>Strong Position</td>
+      <td>100%</td></tr>
+  
+  <tr><td class="wrap">The Dude Abides (The Dude)</td><td>Strong Position</td>
+      <td>100%</td></tr>
+  
+  <tr><td class="wrap">Boutte QBs (DIP)</td><td>Strong Position</td>
+      <td>100%</td></tr>
+  
+  <tr><td class="wrap">Corn-Fed Fatties (Babe)</td><td>Strong Position</td>
+      <td>81%</td></tr>
+  
+  <tr><td class="wrap">Secret Asian Man (POP)</td><td>In the Mix</td>
+      <td>68%</td></tr>
+  
+  <tr><td class="wrap">Hand me a White Claw (PITCH)</td><td>Work to Do</td>
+      <td>40%</td></tr>
+  
+  <tr><td class="wrap">Love Sutton Brocks (EMCO)</td><td>Danger</td>
+      <td>11%</td></tr>
+  
+  <tr><td class="wrap">Goff&#39;n with the Boys (Sealed)</td><td>Danger</td>
+      <td>1%</td></tr>
+  
+  <tr><td class="wrap">Statistical Anomalies (McLovin)</td><td>Danger</td>
+      <td>0%</td></tr>
+  
+  <tr><td class="wrap">Tua Girls One Kupp (HOP)</td><td>Danger</td>
+      <td>0%</td></tr>
+  
+  <tr><td class="wrap">Double TDs (Double)</td><td>Danger</td>
+      <td>0%</td></tr>
+  
+</table></div>
+<p class="meta">6 playoff spots. The outlook simulates the remaining
+season many times from each team's observed scoring only; preseason rankings play no part.
+Simulated against the actual remaining schedule, opponent by opponent.</p>
 
 
 
 
+<section class="module" aria-labelledby="reality-h">
+  <h2 class="section-label" id="reality-h">Reality Check</h2>
+  <p class="meta">All-play plays every team against the whole league every week. Through 12 weeks, that is 132 games per team instead of 12.</p>
+  <div class="grid">
+    <div class="card">
+      <span class="label">Running hot</span>
+      <span class="headline"><a href="../team/stafford-and-sons-fingers/index.html">Stafford and Sons (Fingers)</a></span>
+      <p class="detail">Two games better than the scoring earned. 91-41 against the whole league.</p>
+      
+    </div>
+    
+    <div class="card">
+      <span class="label">Running cold</span>
+      <span class="headline"><a href="../team/tua-girls-one-kupp-hop/index.html">Tua Girls One Kupp (HOP)</a></span>
+      <p class="detail">4 games worse than the scoring earned. 59-73 against the whole league.</p>
+      
+    </div>
+    
+  </div>
+  <details>
+    <summary class="meta">Every team, record against scoring</summary>
+    <div class="tablewrap" tabindex="0" role="region" aria-label="Record against scoring, every team">
+    <table data-sortable>
+      <caption class="meta">Record against all-play, through week 12.</caption>
+      <tr><th scope="col" data-sort-type="text">Team</th>
+          <th scope="col">Record</th><th scope="col">All-play</th>
+          <th scope="col" data-sort-type="number" data-sort-dir="desc">Games ahead</th></tr>
+      
+      <tr><th scope="row" class="wrap"><a href="../team/stafford-and-sons-fingers/index.html">Stafford and Sons (Fingers)</a></th>
+          <td>19-5</td>
+          <td>91-41</td>
+          <td data-sort-value="2.5">+2.5</td></tr>
+      
+      <tr><th scope="row" class="wrap"><a href="../team/vhs-cowboys-juan/index.html">VHS Cowboys (Juan)</a></th>
+          <td>16-8</td>
+          <td>76-56</td>
+          <td data-sort-value="2.2">+2.2</td></tr>
+      
+      <tr><th scope="row" class="wrap"><a href="../team/boutte-qbs-dip/index.html">Boutte QBs (DIP)</a></th>
+          <td>16-8</td>
+          <td>80-52</td>
+          <td data-sort-value="1.5">+1.5</td></tr>
+      
+      <tr><th scope="row" class="wrap"><a href="../team/corn-fed-fatties-babe/index.html">Corn-Fed Fatties (Babe)</a></th>
+          <td>13-11</td>
+          <td>64-68</td>
+          <td data-sort-value="1.4">+1.4</td></tr>
+      
+      <tr><th scope="row" class="wrap"><a href="../team/goff-n-with-the-boys-sealed/index.html">Goff&#39;n with the Boys (Sealed)</a></th>
+          <td>10-14</td>
+          <td>48-84</td>
+          <td data-sort-value="1.3">+1.3</td></tr>
+      
+      <tr><th scope="row" class="wrap"><a href="../team/hand-me-a-white-claw-pitch/index.html">Hand me a White Claw (PITCH)</a></th>
+          <td>13-11</td>
+          <td>65-67</td>
+          <td data-sort-value="1.2">+1.2</td></tr>
+      
+      <tr><th scope="row" class="wrap"><a href="../team/the-dude-abides-the-dude/index.html">The Dude Abides (The Dude)</a></th>
+          <td>16-8</td>
+          <td>91-41</td>
+          <td data-sort-value="-0.5">-0.5</td></tr>
+      
+      <tr><th scope="row" class="wrap"><a href="../team/secret-asian-man-pop/index.html">Secret Asian Man (POP)</a></th>
+          <td>13-11</td>
+          <td>76-56</td>
+          <td data-sort-value="-0.8">-0.8</td></tr>
+      
+      <tr><th scope="row" class="wrap"><a href="../team/love-sutton-brocks-emco/index.html">Love Sutton Brocks (EMCO)</a></th>
+          <td>11-13</td>
+          <td>66-66</td>
+          <td data-sort-value="-1.0">-1.0</td></tr>
+      
+      <tr><th scope="row" class="wrap"><a href="../team/statistical-anomalies-mclovin/index.html">Statistical Anomalies (McLovin)</a></th>
+          <td>8-16</td>
+          <td>52-80</td>
+          <td data-sort-value="-1.5">-1.5</td></tr>
+      
+      <tr><th scope="row" class="wrap"><a href="../team/double-tds-double/index.html">Double TDs (Double)</a></th>
+          <td>2-22</td>
+          <td>24-108</td>
+          <td data-sort-value="-2.4">-2.4</td></tr>
+      
+      <tr><th scope="row" class="wrap"><a href="../team/tua-girls-one-kupp-hop/index.html">Tua Girls One Kupp (HOP)</a></th>
+          <td>7-17</td>
+          <td>59-73</td>
+          <td data-sort-value="-3.7">-3.7</td></tr>
+      
+    </table>
+    </div>
+  </details>
+</section>
 
+
+
+<h2 class="section-label">Under the Hood</h2>
+<p class="meta">Deterministic context through week 12: all-play treats every team as
+having played every other team each week; efficiency is actual starters vs the best legal lineup.</p>
+<div class="tablewrap" tabindex="0" role="region" aria-label="Under the hood: deterministic context">
+<table data-sortable>
+  <tr><th scope="col" data-sort-type="text">Team</th>
+      <th scope="col" data-sort-type="number" data-sort-dir="desc">All-Play</th>
+      <th scope="col" data-sort-type="number">Scoring Rank</th>
+      <th scope="col" data-sort-type="number" data-sort-dir="desc">Lineup Efficiency</th>
+      <th scope="col" data-sort-type="number">Points Left on the Bench</th></tr>
+  
+  <tr><th scope="row" class="wrap"><a href="../team/stafford-and-sons-fingers/index.html">Stafford and Sons (Fingers)</a></th>
+      <td data-sort-value="91">91-41</td>
+      <td>2</td>
+      <td data-sort-value="93.0">93%</td>
+      <td data-sort-value="123.8">123.8</td></tr>
+  
+  <tr><th scope="row" class="wrap"><a href="../team/the-dude-abides-the-dude/index.html">The Dude Abides (The Dude)</a></th>
+      <td data-sort-value="91">91-41</td>
+      <td>1</td>
+      <td data-sort-value="87.7">88%</td>
+      <td data-sort-value="240.4">240.4</td></tr>
+  
+  <tr><th scope="row" class="wrap"><a href="../team/boutte-qbs-dip/index.html">Boutte QBs (DIP)</a></th>
+      <td data-sort-value="80">80-52</td>
+      <td>3</td>
+      <td data-sort-value="86.0">86%</td>
+      <td data-sort-value="256.9">256.9</td></tr>
+  
+  <tr><th scope="row" class="wrap"><a href="../team/vhs-cowboys-juan/index.html">VHS Cowboys (Juan)</a></th>
+      <td data-sort-value="76">76-56</td>
+      <td>4</td>
+      <td data-sort-value="89.7">90%</td>
+      <td data-sort-value="178.8">178.8</td></tr>
+  
+  <tr><th scope="row" class="wrap"><a href="../team/corn-fed-fatties-babe/index.html">Corn-Fed Fatties (Babe)</a></th>
+      <td data-sort-value="64">64-68</td>
+      <td>5</td>
+      <td data-sort-value="87.3">87%</td>
+      <td data-sort-value="225.4">225.4</td></tr>
+  
+  <tr><th scope="row" class="wrap"><a href="../team/secret-asian-man-pop/index.html">Secret Asian Man (POP)</a></th>
+      <td data-sort-value="76">76-56</td>
+      <td>6</td>
+      <td data-sort-value="86.7">87%</td>
+      <td data-sort-value="235.9">235.9</td></tr>
+  
+  <tr><th scope="row" class="wrap"><a href="../team/hand-me-a-white-claw-pitch/index.html">Hand me a White Claw (PITCH)</a></th>
+      <td data-sort-value="65">65-67</td>
+      <td>9</td>
+      <td data-sort-value="90.4">90%</td>
+      <td data-sort-value="155.3">155.3</td></tr>
+  
+  <tr><th scope="row" class="wrap"><a href="../team/love-sutton-brocks-emco/index.html">Love Sutton Brocks (EMCO)</a></th>
+      <td data-sort-value="66">66-66</td>
+      <td>7</td>
+      <td data-sort-value="86.3">86%</td>
+      <td data-sort-value="239.8">239.8</td></tr>
+  
+  <tr><th scope="row" class="wrap"><a href="../team/goff-n-with-the-boys-sealed/index.html">Goff&#39;n with the Boys (Sealed)</a></th>
+      <td data-sort-value="48">48-84</td>
+      <td>11</td>
+      <td data-sort-value="86.9">87%</td>
+      <td data-sort-value="212.5">212.5</td></tr>
+  
+  <tr><th scope="row" class="wrap"><a href="../team/statistical-anomalies-mclovin/index.html">Statistical Anomalies (McLovin)</a></th>
+      <td data-sort-value="52">52-80</td>
+      <td>10</td>
+      <td data-sort-value="87.4">87%</td>
+      <td data-sort-value="206.5">206.5</td></tr>
+  
+  <tr><th scope="row" class="wrap"><a href="../team/tua-girls-one-kupp-hop/index.html">Tua Girls One Kupp (HOP)</a></th>
+      <td data-sort-value="59">59-73</td>
+      <td>8</td>
+      <td data-sort-value="88.9">89%</td>
+      <td data-sort-value="183.5">183.5</td></tr>
+  
+  <tr><th scope="row" class="wrap"><a href="../team/double-tds-double/index.html">Double TDs (Double)</a></th>
+      <td data-sort-value="24">24-108</td>
+      <td>12</td>
+      <td data-sort-value="79.7">80%</td>
+      <td data-sort-value="306.8">306.8</td></tr>
+  
+</table>
+</div>
 
 
 </main>
 <footer class="colophon">
   <img class="logo-footer" src="../../assets/disco-logo-banner.jpg" alt="" width="800" height="300" loading="lazy">
-  DISCO CHAT · 2026 · <a href="../../index.html">League select</a>
+  DISCO CHAT · 2026 ·
+  <a href="../../index.html">League select</a> ·
+  
+  <a href="../../about/index.html">How this is made</a>
 </footer>
 <script src="../../assets/sortable.js" defer></script>
 <script src="../../assets/myteam.js" defer></script>

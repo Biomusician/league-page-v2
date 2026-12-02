@@ -49,6 +49,10 @@
     return all.indexOf(slug) >= 0 ? slug : null;
   }
 
+  /* The band used to live near the bottom of the source and get moved up
+   * here after load, which meant the page visibly reflowed under the
+   * reader every time. It is now written in position by the build, so
+   * this only has to reveal the right card. */
   function apply(slug) {
     var chosen = known(slug);
     each("[data-team]", function (el) { el.hidden = el.getAttribute("data-team") !== chosen; });
@@ -67,26 +71,59 @@
       var card = chosen && document.querySelector('[data-team="' + CSS.escape(chosen) + '"]');
       el.textContent = card ? (card.getAttribute("data-team-name") || "") : "";
     });
+    /* The "named in" line on an issue page: shown only when the chosen
+     * team is named in this issue, or the line would say "is named in:"
+     * and then nothing. */
+    each("[data-named]", function (el) {
+      el.hidden = !chosen || !el.querySelector('[data-team]:not([hidden])');
+    });
+    /* The team page's own "This is my team" line disappears once it is,
+     * so the page does not keep offering a choice already made, and the
+     * "Your team" line takes its place. */
+    each("[data-pick-here]", function (el) {
+      el.hidden = !!chosen && el.getAttribute("data-pick-here") === chosen;
+    });
+    each("[data-mine-here]", function (el) {
+      el.hidden = !(chosen && el.getAttribute("data-mine-here") === chosen);
+    });
   }
 
   document.addEventListener("click", function (ev) {
     var pick = ev.target.closest("[data-pick-team]");
     if (pick) {
+      // A modified click means "open this team page", which is what the
+      // href says. Only a plain click means "this one is mine".
+      if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey || ev.button) return;
       ev.preventDefault();
       write(pick.getAttribute("data-pick-team"));
       apply(read());
-      var card = document.getElementById("myteam");
-      if (card) card.scrollIntoView({ block: "nearest" });
+      // The element that was just activated is inside the block this
+      // hides, so focus fell to <body> and the next Tab restarted at the
+      // top of the document with nothing announced. Move it to the card
+      // that replaced it.
+      var card = document.querySelector('[data-team]:not([hidden])');
+      if (card) { card.setAttribute("tabindex", "-1"); card.focus(); }
       return;
     }
     if (ev.target.closest("[data-forget-team]")) {
       ev.preventDefault();
       write(null);
       apply(null);
-      var chooser = document.getElementById("myteam-choose");
-      if (chooser) chooser.open = true;
     }
   });
 
   apply(read());
+
+  // On a phone the nav is one horizontally scrolling row, so the page you
+  // are on can start off-screen -- and the current item is the one piece
+  // of orientation a nav owes you. Nudge it into view without moving the
+  // page itself.
+  try {
+    var here = document.querySelector('nav.leaguenav a[aria-current="page"]');
+    var strip = here && here.parentElement;
+    if (here && strip && strip.scrollWidth > strip.clientWidth) {
+      strip.scrollLeft = Math.max(
+        0, here.offsetLeft - (strip.clientWidth - here.offsetWidth) / 2);
+    }
+  } catch (e) { /* orientation is a nicety; never break the nav over it */ }
 })();
