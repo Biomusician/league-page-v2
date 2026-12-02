@@ -157,3 +157,32 @@ def test_blocker_severity_is_structured_not_parsed_from_names():
                                           status={"drops": st.NOT_YET_AVAILABLE}), g.PLAYED)
     w = wk.compute_week(5, {1: a, 2: g.team_b()}, [(1, 2)], RS, "CHARTED", g.SLOTS, g.ELIG, VACANCY, POOL)
     assert w.teams[1].provisional_reasons == [(wk.PROVISIONAL, "Invalid Unknown: drops not yet available")]
+
+
+
+def test_a_zero_net_correction_to_a_final_week_is_itemized_not_an_error(tmp_path):
+    con = db.connect(tmp_path / "wb.sqlite3")
+    comp.record_week(con, "golden", compute(), status=wk.FINAL, reasons=[], source_revisions={}, names=NAMES)
+    # 10/27 -> 14/44 is still 3.10: the stats changed, the score did not
+    same_total = compute(dict(rush_attempts=14, rush_yards=44))
+    assert same_total.teams[1].scores["1011"].total == D("3.10")
+    run2, created = comp.record_week(con, "golden", same_total, status=wk.FINAL, reasons=[], source_revisions={},
+                                     names=NAMES)
+    assert created
+    import json
+    details = json.loads(comp.run_rows(con, run2)["correction"]["details_json"])
+    assert details["players"][0]["stat_changes"] == {"rush_attempt": [10, 14], "rush_yard": [27, 44]}
+    assert details["result_flips"] == []
+
+
+def test_a_pairing_correction_with_unchanged_points_is_itemized(tmp_path):
+    con = db.connect(tmp_path / "wb.sqlite3")
+    rosters = {1: g.team_a(), 2: g.team_b(), 3: g.team_b(), 4: g.team_a()}
+    first = wk.compute_week(5, rosters, [(1, 2), (3, 4)], RS, "CHARTED", g.SLOTS, g.ELIG, VACANCY, POOL)
+    comp.record_week(con, "golden", first, status=wk.FINAL, reasons=[], source_revisions={}, names=NAMES)
+    swapped = wk.compute_week(5, rosters, [(1, 3), (2, 4)], RS, "CHARTED", g.SLOTS, g.ELIG, VACANCY, POOL)
+    run2, created = comp.record_week(con, "golden", swapped, status=wk.FINAL, reasons=[], source_revisions={},
+                                     names=NAMES)
+    import json
+    teams = json.loads(comp.run_rows(con, run2)["correction"]["details_json"])["teams"]
+    assert created and {t["roster_id"] for t in teams} == {1, 2, 3, 4}

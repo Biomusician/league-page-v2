@@ -221,13 +221,18 @@ def diff_runs(con, old_id: int, new_id: int) -> dict:
     def teams(run):
         return {r["roster_id"]: r for r in con.execute("SELECT * FROM team_results WHERE run_id=?", (run,))}
 
+    # Itemize exactly what the content fingerprint covers: totals,
+    # participation, every contribution quantity, lineups, points, results and
+    # opponents. A correction that changes stats but nets to the same score is
+    # still a correction (follow-up critic).
     po, pn = players(old_id), players(new_id)
     changed_players = []
     for key in sorted(set(po) | set(pn)):
         a, b = po.get(key), pn.get(key)
-        if a is None or b is None or a["total"] != b["total"] or a["participation"] != b["participation"]:
-            qa = {c[0]: c[2] for c in json.loads(a["contributions_json"])} if a else {}
-            qb = {c[0]: c[2] for c in json.loads(b["contributions_json"])} if b else {}
+        qa = {c[0]: c[2] for c in json.loads(a["contributions_json"])} if a else {}
+        qb = {c[0]: c[2] for c in json.loads(b["contributions_json"])} if b else {}
+        if (a is None or b is None or a["total"] != b["total"] or a["participation"] != b["participation"]
+                or qa != qb):
             changed_players.append({
                 "roster_id": key[0], "sleeper_id": key[1], "name": (b or a)["name"],
                 "old_total": a["total"] if a else None, "new_total": b["total"] if b else None,
@@ -243,8 +248,12 @@ def diff_runs(con, old_id: int, new_id: int) -> dict:
     team_changes = []
     for rid in sorted(set(to) | set(tn)):
         a, b = to.get(rid), tn.get(rid)
-        if a is None or b is None or a["points"] != b["points"] or a["result"] != b["result"]:
+        if (a is None or b is None or a["points"] != b["points"] or a["result"] != b["result"]
+                or a["opponent_roster_id"] != b["opponent_roster_id"]
+                or a["opponent_points"] != b["opponent_points"]):
             team_changes.append({"roster_id": rid, "team": (b or a)["team_name"],
+                                 "old_opponent": a["opponent_roster_id"] if a else None,
+                                 "new_opponent": b["opponent_roster_id"] if b else None,
                                  "old_points": a["points"] if a else None, "new_points": b["points"] if b else None,
                                  "old_result": a["result"] if a else None, "new_result": b["result"] if b else None})
     return {"players": changed_players, "lineups": lineup_changes, "teams": team_changes,
