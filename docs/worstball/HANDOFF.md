@@ -1,74 +1,90 @@
 # Worst Ball — handoff
 
-Updated 2026-12-01 (end of tranche 2). Nothing published, deployed or pushed;
-no scheduled task installed; no Sleeper league created; no LLM keys; Disco
-and Surfeit scoring, editorial files and published snapshots untouched (the
-reports critic verified: tranche-2 diffs touch only `leaguepage/worstball`,
-`leaguepage/nfl_stats`, `config/worstball`, `docs/worstball`,
-`tests/worstball`, `scripts/*worstball*`). No ruleset adopted. Jonathan's
-uncommitted week-02 editorial files and published week-02 JSON were not
-touched or staged.
+Updated 2026-12-02 (end of tranche 3). Nothing published, deployed or pushed;
+no scheduled task installed; no Sleeper league created; no official rules
+adopted; no LLM keys. Disco and Surfeit scoring, editorial files, published
+snapshots, `archive/`, `refdata/`, `site/` and `data/league.sqlite3`
+untouched (critic 3 verified every tranche-3 path is under
+`leaguepage/worstball`, `config/worstball`, `docs/worstball`,
+`tests/worstball` or `scripts/*worstball*`; the site build references
+nothing in Worst Ball). Jonathan's uncommitted week-02 editorial files and
+published week-02 JSON were not touched or staged.
 
 ## State
 
-- **Rulesets**: Balanced v0.2 remains the shadow league's ruleset. Tranche-2
-  candidates (EXPERIMENTAL, never overwriting anything):
-  `config/worstball/candidates/{balanced,volume,disaster}_v0.4_candidate.json`.
-  Recommendation and every caveat: CALIBRATION.md, "Tranche 2".
-- **Lineups**: two objectives. `filled_first` (tranche 1; the original shadow
-  league keeps it) is not monotone: a healthy player can cost points.
-  `points_first` is monotone and required for official configs.
-- **Official-league machinery** (built, never run against a real league):
-  certified snapshot locks (`snapshots.py`), settlement with official result
-  locks, audited rulings and a stored bracket (`settlement.py`), config
-  validation and `scripts/init_worstball_competition.py`, and the
-  unattended cycle `scripts/worstball_auto.py` (no week argument).
-- **Reports**: three products from one view model (`products.py`): one-message
-  scoreboard, per-team scorecards, full audit; plus season features
-  (`scripts/features_worstball.py`) and a static dashboard
-  (`scripts/dashboard_worstball.py`). All output under gitignored `data/`.
-- **Shadow league** `shadow-surfeit-2026`: weeks 1-11 FINAL and officially
-  locked (settlement ran), week 12 PROVISIONAL. Replays of the same rosters
-  under v0.3 and the three v0.4 candidates are separate competitions;
-  comparison in `data/worstball/reports/shadow-comparison.md`.
-- **Database backups**: `data/worstball/worstball.sqlite3.pre-*.bak`
-  (latest: `pre-auto-20261201`, taken before the first automatic run). They
-  hold only superseded shadow state and can be deleted.
-- **Tests**: `tests/worstball/` 326, offline. Full suite: see the final report.
+- **Rulesets**: Balanced v0.2 remains the original shadow league's ruleset.
+  Balanced v0.4 (leading) and Volume v0.4 (same game at a higher volume
+  weight; not separable on current evidence) are candidates. No v0.5.
+- **Evaluation**: proposed frozen framework r2
+  (`config/worstball/evaluation/frozen_framework_2026-12-02-r2.json`,
+  executable as `leaguepage/worstball/evaluation.py`), recorded before week
+  13's kickoff. Weeks 13-18 count as out of sample only if r2 is approved
+  unchanged. CALIBRATION.md "Tranche 3" has the red team.
+- **Lineups and vacancies**: points_first; vacancy policy G (group C) in
+  `official_sample.json`. A guard keeps every empty slot below every eligible
+  rostered score (catches Sleeper/nflverse position mismatches and fallbacks);
+  a player eligible in two slot groups joins them for the week.
+- **Settlement**: accelerated settlement for the seeding week and the first
+  two playoff rounds (rule text in GAME_DESIGN.md), enabled in
+  `official_sample.json`; never forces incomplete data.
+- **Forecasts**: six week-13 batches (wb-baseline-1 primary, wb-forecast-0.1
+  secondary; Balanced v0.4, Volume v0.4, v0.2) recorded before kickoff,
+  insert-only, every batch pinned by digest (FORECAST_PROTOCOL.md). Outcomes
+  are recorded only once a week would be FINAL.
+- **Player intelligence**: VALUE per scheduled week (retrospective), Liability
+  Draft Board, Employment Premium v2, Unemployment Line v2 (ROLE REDUCTION),
+  Liability Wire. All private.
+- **Participant products**: weekly chat with four new features, scorecards,
+  awards post, dashboard ordered by the participant's questions with
+  Commissioner-only sections last (do not share the dashboard file as is:
+  it bundles those sections). Public projection `public.py` prepared and
+  disabled (refuses a week that is not FINAL/CORRECTED or a ruleset without
+  recorded approval).
+- **Shadow competitions** (all on the Surfeit's rosters): v0.2 filled_first
+  (original), v0.2 points_first, v0.3, v0.4 balanced/volume/disaster, v0.4
+  balanced with policy G. Weeks 1-11 FINAL, week 12 PROVISIONAL. 72/72 stored
+  runs recompute identically under the current code.
+- **Tests**: `tests/worstball/` 387, offline.
+
+## Thursday 2026-12-03 (Commissioner, supervised)
+
+Week 13 lock validation: LOCK_VALIDATION.md, step by step, starting Thursday
+morning ET; lock at 20:15 ET. Nothing in it writes an official row.
 
 ## Decisions waiting on the Commissioner
 
-1. **Ruleset**: approve Balanced v0.4 (recommended), Volume v0.4 (close
-   second: wider weekly spread), v0.3, or keep v0.2. Before choosing, freeze
-   or amend the proposed volume criteria V1-V8 (drafted after seeing data).
-2. **Lineup objective**: `points_first` for any official league (recommended,
-   monotone). Whether to replay the Surfeit shadow league under it.
-3. **Roster format**: bench 7, max 2 QB / 2 K / 2 DST (recommended).
-4. **Vacancy policy**: C (recommended).
-5. **Playoff timing**: 72 h after Monday night lands after Thursday's lock;
-   accept learning playoff opponents on Friday, or lock playoff results at
-   min(settle, next lock - 1 h) once data is complete.
-6. **Scheduler**: install the two `Register-ScheduledTask` jobs in
-   OPERATIONS.md, or not.
-7. **Official league**: create it on Sleeper, put its id and the ruleset
-   approval (fingerprint) in a copy of `official_sample.json`, run
-   `init_worstball_competition.py --check`, then do one supervised dry run of
-   the lock job across a Thursday before trusting it unattended.
+1. **Evaluation framework r2**: approve unchanged before Thursday's kickoff
+   for weeks 13-18 to count, or amend (an amendment counts only later weeks).
+2. **Ruleset**: Balanced v0.4 or Volume v0.4 (or keep v0.2/v0.3 as controls),
+   judged under the framework, not before.
+3. **Vacancy policy G** and its rule text (GAME_DESIGN.md, "Tranche 3").
+4. **Accelerated settlement** rule text.
+5. **Roster format**: bench 7, max 2 QB / 2 K / 2 DST (unchanged
+   recommendation, now with draft-strategy evidence).
+6. **Forecasts**: whether any forecast or VALUE ever reaches participants
+   (ROADMAP #31 rejected predictions; this tranche reopened it as private
+   research only).
+7. **Push**: whether to push the forecast digests before kickoff (the only
+   third-party timestamp available; pushing is the Commissioner's call).
+8. **Scheduler and official league**: unchanged from tranche 2 (OPERATIONS.md).
 
 ## Known limits
 
-- A source revision that nflverse replaces is gone; runs since tranche 2 can
-  be recomputed from their per-week evidence bundles, older runs only
-  reproduced from stored stat lines. The fuller revision archive is designed
-  (ROADMAP) but not built.
-- Snapshot certification rests on Sleeper behaviour inferred from stored data
-  (`status_updated` immutable, rosters reflect transactions promptly); the
-  proof's checks detect a violation but it has never seen a live Thursday.
-- The re-optimized TD counterfactual needs every slot's vacancy cost, stored
-  only by runs created since commit 129d15c; for older runs it is withheld.
-- QB value is 1.4-1.9x half-PPR under every ruleset tried (structural).
-- Unemployment Line v2 is designed (G's report, ROADMAP) but not built.
+- wb-baseline-1 ignores roster status (cut or reserve players forecast to
+  appear); kept as registered, judged as is.
+- Run reproducibility: new runs store code version, as_of, pairings and the
+  ruleset fingerprint, and recompute from the stored body and pairings; no
+  stored run predates that yet. Vacancy-pool lines are not stored (level (b)
+  partial), and replaced nflverse revisions are not archived (levels (c)/(d);
+  design in DATA_SOURCES.md).
+- Week 12 of the original shadow league stores an old kickoff-based
+  settlement reason; reports now show no time for it rather than a wrong one.
+- `reconstruct_lock` selects transactions by `leg` (latent; the snapshot path
+  is correct).
+- The VALUE board is a season record, not a pre-draft tool; a 2027 pre-draft
+  board from 2026 data is roadmap step 11.
+- The Unemployment Line labels practice-squad (DEV) rows OFF ROSTER.
 
-## Next tranche
+## Next
 
-ROADMAP.md, "Tranche 2 additions" -> "Next tranche, recommended order".
+ROADMAP.md, "Roadmap to the 2027 inaugural league".

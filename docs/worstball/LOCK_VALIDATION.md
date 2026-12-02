@@ -71,3 +71,18 @@ If a snapshot lock and the RECONSTRUCTED lock disagree, check
 `pipeline.reconstruct_lock` first: it still selects transactions by `leg`
 (the week a transaction was created), a latent bug Specialist D found; the
 snapshot path selects by processing time.
+
+## Critic's dry run (2026-12-02, read-only, `--now` only)
+
+Simulated times behaved as planned: 21:10Z nothing staged; 21:20Z and 01:12Z
+"would capture week 13" for both configs; 01:14Z inside the 2-minute
+cutoff, no capture; 01:45Z with no pre-lock captures, MISSED (exit 4, as
+designed). The reconcile script ran read-only (week 13 SKIPPED; on week 12
+the three RECONSTRUCTED locks are identical). The database uses
+journal_mode=delete, so the morning Copy-Item backup is safe. No scheduled
+task exists, so nothing else can hold the run lock. Two cautions: the final
+`--job score` step syncs nflverse and rescores every shadow week, which is
+more than the lock check needs (expected and harmless, but its output will
+include those weeks); and the week-18 kickoff in the schedule is a
+placeholder until flexed games are re-synced (the lock job never syncs).
+The procedure itself is unverified until Thursday.
