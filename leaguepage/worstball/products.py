@@ -175,7 +175,8 @@ def competence_tax(v: dict, config: dict) -> dict:
             row = {"team": loser["short"], "opponent": winner["short"], "player": s["name"], "td_tax": td(s),
                    "fixed_lineup_total": fixed, "fixed_lineup_reverses": fixed > winner["points"]}
             if slots and elig:
-                row["reoptimized_total"] = _reoptimize(loser, s["sleeper_id"], -td(s), slots, elig)
+                row["reoptimized_total"] = _reoptimize(loser, s["sleeper_id"], -td(s), slots, elig,
+                                                       config.get("lineup_objective", lu.FILLED_FIRST))
                 row["reoptimized_reverses"] = row["reoptimized_total"] > winner["points"]
             if row["fixed_lineup_reverses"] or row.get("reoptimized_reverses"):
                 out["reversals"].append(row)
@@ -189,14 +190,15 @@ def competence_tax(v: dict, config: dict) -> dict:
     return out
 
 
-def _reoptimize(team: dict, sleeper_id: str, delta: Decimal, slots, elig) -> Decimal:
+def _reoptimize(team: dict, sleeper_id: str, delta: Decimal, slots, elig,
+                objective: str = lu.FILLED_FIRST) -> Decimal:
     pool = [s for s in team["starters"] if not s["vacant"]] + \
            [b for b in team["bench"] if b["participation"] == "PLAYED" and b["total"] is not None]
     cands = [lu.Candidate(p["sleeper_id"], (p["position"],),
                           (p.get("points", p.get("total")) or ZERO) + (delta if p["sleeper_id"] == sleeper_id else ZERO))
              for p in pool]
     vac = {x["slot"]: x["points"] for x in team["vacancies"]}
-    result = lu.optimal_lineup(slots, cands, elig, vacancy_points=vac or None)
+    result = lu.optimal_lineup(slots, cands, elig, vacancy_points=vac or None, objective=objective)
     return result.points + sum((vac.get(slots[i], ZERO) for i in result.vacancies), ZERO)
 
 

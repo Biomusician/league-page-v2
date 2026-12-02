@@ -81,12 +81,18 @@ def team_candidates(players: dict, scores: dict) -> list[lu.Candidate]:
     return out
 
 
+# Under points_first a forfeiting vacancy must never look cheaper than a start.
+FORFEIT_COST = Decimal("-1000000")
+
+
 def compute_team(roster_id: int, players: dict, ruleset: Ruleset, profile: str, slots: tuple,
-                 slot_eligibility: dict, vacancy_rules: dict) -> TeamWeek:
+                 slot_eligibility: dict, vacancy_rules: dict, objective: str = lu.FILLED_FIRST) -> TeamWeek:
     scores = {sid: scoring.score_line(pw.line, ruleset, profile)
               for sid, pw in players.items() if pw.line is not None}
+    costs = {s: (FORFEIT_COST if r.forfeit and objective == lu.POINTS_FIRST else r.points)
+             for s, r in vacancy_rules.items()}
     lineup = lu.optimal_lineup(slots, team_candidates(players, scores), slot_eligibility,
-                               vacancy_points={s: r.points for s, r in vacancy_rules.items()})
+                               vacancy_points=costs, objective=objective)
     vacancies = [(i, vacancy_rules[slots[i]]) for i in lineup.vacancies]
     cats = {c: ZERO for c in CATEGORIES}
     for sid in lineup.starters:
@@ -116,11 +122,12 @@ def compute_team(roster_id: int, players: dict, ruleset: Ruleset, profile: str, 
 
 
 def compute_week(week: int, rosters: dict, pairings: list, ruleset: Ruleset, profile: str, slots: tuple,
-                 slot_eligibility: dict, vacancy_policy: dict, pool_minimums: dict) -> WeekResult:
+                 slot_eligibility: dict, vacancy_policy: dict, pool_minimums: dict,
+                 objective: str = lu.FILLED_FIRST) -> WeekResult:
     """rosters: roster_id -> {sleeper_id: PlayerWeek} (the locked roster)."""
     rules = {s: vc.vacancy_rule(s, tuple(slot_eligibility[s]), vacancy_policy, pool_minimums)
              for s in dict.fromkeys(slots)}
-    teams = {rid: compute_team(rid, players, ruleset, profile, slots, slot_eligibility, rules)
+    teams = {rid: compute_team(rid, players, ruleset, profile, slots, slot_eligibility, rules, objective)
              for rid, players in sorted(rosters.items())}
     results = {}
     paired = set()

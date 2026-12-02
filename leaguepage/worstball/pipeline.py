@@ -26,6 +26,7 @@ from leaguepage.worstball import competition as comp
 from leaguepage.worstball import db
 from leaguepage.worstball import eligibility as el
 from leaguepage.worstball import league_source as ls
+from leaguepage.worstball import lineup as lu
 from leaguepage.worstball import rules
 from leaguepage.worstball import scoring
 from leaguepage.worstball import stats as st
@@ -341,7 +342,8 @@ def run_week(config: dict, week: int, *, wb_db_path: Path = db.DB_PATH, league_d
     pool = pool_minimums(sd, week, ruleset, profile)
     slots = tuple(config["lineup"])
     elig = {k: tuple(v) for k, v in config["slot_eligibility"].items()}
-    result = wk.compute_week(week, rosters, pairs, ruleset, profile, slots, elig, config["vacancy"], pool)
+    result = wk.compute_week(week, rosters, pairs, ruleset, profile, slots, elig, config["vacancy"], pool,
+                             objective=config.get("lineup_objective", lu.FILLED_FIRST))
     status, reasons = week_status(sd, week, result, settlement_hours=config.get("settlement_hours", 72),
                                   as_of=as_of, lock_ok=bool(locks) and set(locks) == set(rosters))
     run_id, created = None, False

@@ -1,4 +1,15 @@
-"""Exact automatic lineups: fill slots first, then maximize points, then a stable tiebreak.
+"""Exact automatic lineups under one of two objectives, then a stable tiebreak.
+
+  filled_first  (tranche 1; the Surfeit shadow league keeps it) -- fill the
+                most slots, then maximize points (starters + vacancy costs).
+  points_first  (tranche 2 default for new competitions) -- maximize points
+                (starters + vacancy costs), then fill the most slots.
+
+filled_first is NOT monotone: adding an eligible player can lower the best
+lineup (a TE + FLEX roster whose TE plays FLEX beside a mild TE vacancy is
+forced to start a new RB instead, and the RB costs more than the TE vacancy
+he removes). points_first is monotone by construction -- adding a player
+only enlarges the feasible set -- so being inactive can never pay.
 
 The optimizer is a dynamic program over the lineup slots in their configured
 order. The state is (next slot, set of players already used); the value of a
@@ -8,8 +19,9 @@ legal assignment is a path through that DP, so the result is the global
 optimum of the lexicographic objective, not a greedy approximation; the tests
 check it against brute-force enumeration.
 
-Scores may be negative. Because filled slots dominate points, an eligible
-negative scorer is always started over an empty slot. When some slot must
+Scores may be negative. Under filled_first an eligible negative scorer is
+always started over an empty slot; under points_first only when he beats
+the vacancy he removes. When some slot must
 stay empty, the cost of each possible empty slot (`vacancy_points`, from the
 league's vacancy rule) is part of the points objective, so the optimizer
 leaves empty the slot whose vacancy costs least -- not just the last one.
@@ -55,8 +67,17 @@ class Lineup:
         return tuple(i for i, p in enumerate(self.starters) if p is None)
 
 
+FILLED_FIRST = "filled_first"
+POINTS_FIRST = "points_first"
+OBJECTIVES = (FILLED_FIRST, POINTS_FIRST)
+
+
 def optimal_lineup(slots: list[str] | tuple, candidates: list[Candidate],
-                   slot_eligibility: dict | None = None, vacancy_points: dict | None = None) -> Lineup:
+                   slot_eligibility: dict | None = None, vacancy_points: dict | None = None,
+                   objective: str = FILLED_FIRST) -> Lineup:
+    if objective not in OBJECTIVES:
+        raise LineupError(f"unknown lineup objective {objective!r}")
+    better = _better if objective == FILLED_FIRST else _better_points
     eligibility = {k: tuple(v) for k, v in (slot_eligibility or DEFAULT_SLOT_ELIGIBILITY).items()}
     slots = tuple(slots)
     for s in slots:
@@ -103,7 +124,7 @@ def optimal_lineup(slots: list[str] | tuple, candidates: list[Candidate],
                 continue
             f2, p2, seq2 = best(slot_index + 1, used | bit)
             option = (f2 + 1, p2 + pool[i].points, ((0, pool[i].player_id),) + seq2)
-            if _better(option, result):
+            if better(option, result):
                 result = option
         return result
 
@@ -118,6 +139,15 @@ def _better(a: tuple, b: tuple) -> bool:
         return a[0] > b[0]
     if a[1] != b[1]:
         return a[1] > b[1]
+    return a[2] < b[2]
+
+
+def _better_points(a: tuple, b: tuple) -> bool:
+    # Points include vacancy costs, so both parts stay additive and the DP exact.
+    if a[1] != b[1]:
+        return a[1] > b[1]
+    if a[0] != b[0]:
+        return a[0] > b[0]
     return a[2] < b[2]
 
 
