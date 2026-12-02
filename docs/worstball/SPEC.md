@@ -61,11 +61,14 @@ results) → `competition.record_week` (insert-only runs, corrections) →
   post-lock transactions reversed; a record fetched before the week was
   played is refused.
 - **Eligibility.** Only PLAYED (snaps plus a scoring opportunity) may start.
-- **Lineups.** Exact: fill slots, then maximize points, then a fixed id
-  order. Negative scores start when they must.
+- **Lineups.** Exact, under a configured objective: `filled_first` (fill
+  slots, then maximize points; the Surfeit shadow league) or `points_first`
+  (maximize points including vacancy costs, then fill slots; required for an
+  official league because it is monotone: a healthy player can never cost a
+  team points). Ties go to a fixed id order.
 - **Vacancies.** A slot nobody eligible can fill takes the configured
-  vacancy rule (experimental default C: the week's worst usage-pool starter
-  at that slot minus 2.00).
+  vacancy rule (experimental default C: the worst score of anyone who played
+  at that slot's positions that week, minus 2.00).
 - **States.** SCHEDULED, IN_PROGRESS, INCOMPLETE, PROVISIONAL, FINAL,
   CORRECTED. FINAL needs every game final, source rows for every game, no
   unresolved identity or UNKNOWN/PENDING participation, no INVALID line,

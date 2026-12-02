@@ -8,15 +8,15 @@ C  DYNAMIC      this week's worst score among real starters eligible for the
 D  FORFEIT      the slot takes policy C's value AND the team cannot win the
                 week (a lineup-validity rule)
 
-"Real starters" for C are the week's usage pool (recon F): QB top 32 by
-dropbacks+carries, RB top 48 by carries+targets, WR top 72 and TE top 36 by
-targets, every K with a kick attempt, every DST that played. Only players
-who PLAYED count. The penalty is computed from the same scored lines the
-week uses, so it is reproducible and explainable ("worst RB start this week
-was -11.35; vacancy = -13.35").
+C's minimum is over EVERY player who PLAYED at the slot's positions that
+week (not only the usage pool; see starter_pool_minimums). The penalty is
+computed from the same scored lines the week uses, so it is reproducible
+and explainable ("worst RB who played this week scored -11.35; vacancy =
+-13.35").
 
-Under every policy the optimizer still fills slots first, so a vacancy only
-happens when no eligible player exists. None of these is approved; the
+Under the filled_first lineup objective a vacancy only happens when no
+eligible player exists; under points_first (lineup.py) a slot also stays
+empty when the only start available costs more than the vacancy it removes. None of these is approved; the
 league config names the one a prototype uses and labels it EXPERIMENTAL.
 """
 from __future__ import annotations
@@ -85,5 +85,5 @@ def vacancy_rule(slot: str, slot_positions: tuple, policy: dict, pool_minimums: 
         pts = worst - margin
         return VacancyRule(slot, pts, kind == "D",
                            f"empty {slot}: scored as the worst real NFL starter at {'/'.join(slot_positions)} "
-                           f"this week ({who}, among the league-wide usage pool) minus {margin}")
+                           f"this week ({who}, among everyone who played) minus {margin}")
     raise ValueError(f"unknown vacancy policy {kind!r}")

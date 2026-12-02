@@ -211,11 +211,28 @@ def prove(caps: list[dict], lock_at: datetime, total_rosters: int) -> tuple[bool
     return ok, checks, ({rid: sorted(ps) for rid, ps in fwd.items()} if ok else None)
 
 
-def certify(con, cid: str, week: int, *, lock_at: datetime, total_rosters: int, now: datetime | None = None) -> dict:
+def cap_violations(lock: dict, positions: dict, caps: dict) -> list[str]:
+    """Rosters over the league's position caps at the lock (e.g. {"QB": 2,
+    "K": 2, "DEF": 2}). Reported for the Commissioner; Sleeper's own position
+    limits should prevent them, and Worst Ball never edits a roster."""
+    out = []
+    for rid, pids in sorted(lock.items()):
+        for pos, cap in sorted(caps.items()):
+            n = sum(1 for p in pids if pos in (positions.get(p) or [])[:1])
+            if n > cap:
+                out.append(f"roster {rid}: {n} {pos} (cap {cap})")
+    return out
+
+
+def certify(con, cid: str, week: int, *, lock_at: datetime, total_rosters: int, now: datetime | None = None,
+            position_caps: dict | None = None) -> dict:
     """Prove and, on success, write the official lock. Re-certifying an
     identical lock is a no-op (save_lock is fingerprinted)."""
     caps = captures(con, cid, week)
     ok, checks, lock = prove(caps, lock_at, total_rosters)
+    if ok and position_caps:
+        a_pos = [c for c in caps if c["server_time"] < lock_at][-1]["positions"]
+        checks["cap_violations"] = cap_violations(lock, a_pos, position_caps)
     stamp = _iso(now or datetime.now(timezone.utc))
     used = [{"capture_id": c["capture_id"], "kind": c["kind"], "sha256": c["sha256"]} for c in caps]
     with db.transaction(con):

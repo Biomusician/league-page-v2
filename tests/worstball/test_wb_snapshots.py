@@ -119,6 +119,14 @@ def test_forward_and_rewind_disagreeing_is_refused(con):
     assert not out["certified"] and out["checks"]["P5_detail"][1]["rewind_only"] == ["p6"]
 
 
+def test_position_caps_are_reported_at_certification(con):
+    fake = FakeSleeper()
+    take(con, fake, LOCK - timedelta(minutes=15))
+    take(con, fake, LOCK + timedelta(minutes=30))
+    out = snp.certify(con, CID, 5, lock_at=LOCK, total_rosters=2, position_caps={"QB": 0, "RB": 2})
+    assert out["certified"] and out["checks"]["cap_violations"] == ["roster 2: 1 QB (cap 0)"]
+
+
 def test_a_missing_roster_is_refused(con):
     fake = FakeSleeper()
     take(con, fake, LOCK - timedelta(minutes=15))
