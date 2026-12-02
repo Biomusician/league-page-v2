@@ -98,3 +98,51 @@ def test_points_first_never_prefers_a_forfeit_to_a_bad_start():
             assert t.forfeit is False
         else:
             assert t.total == D("-22.00")
+
+
+def test_slot_groups_join_rb_wr_te_flex_and_leave_qb_k_dst_alone():
+    from leaguepage.worstball import vacancy as vc
+    g = vc.slot_groups({"QB": ("QB",), "RB": ("RB",), "WR": ("WR",), "TE": ("TE",), "FLEX": ("RB", "WR", "TE"),
+                        "K": ("K",), "DST": ("DEF",)})
+    assert g["TE"] == g["FLEX"] == g["RB"] == ("RB", "TE", "WR")
+    assert g["QB"] == ("QB",) and g["DST"] == ("DEF",)
+
+
+def test_group_c_never_leaves_a_fillable_slot_empty_in_the_official_flex_case():
+    """Specialist B's minimal official case: under per-slot C, points_first leaves TE
+    empty (TE plays FLEX) and benches a -25.00 RB; under group C it starts him."""
+    from leaguepage.worstball import eligibility as el
+    from leaguepage.worstball import rules
+    from leaguepage.worstball import stats as st
+    from leaguepage.worstball import weekly as wk
+    rs = rules.load_ruleset("balanced_v0.2")
+
+    def pw(pid, pos, **stats):
+        line = st.make_line(st.PLAYER, f"00-{pid}", stats, game_id="g")
+        return wk.PlayerWeek(pid, pid, (pos,), "T", line, el.Participation(el.PLAYED, "fixture", 30))
+
+    roster = {"te": pw("te", "TE", targets=2, receptions=0),                       # +2.50
+              "rb": pw("rb", "RB", rush_attempts=0, rush_yards=125)}             # -25.00
+    slots, elig = ("TE", "FLEX"), {"TE": ("TE",), "FLEX": ("RB", "WR", "TE")}
+    pool = {"TE": (D("-19.46"), "x"), "RB": (D("-31.45"), "x"), "WR": (D("-20.00"), "x")}
+    per_slot = wk.compute_week(1, {1: roster}, [], rs, "CORE", slots, elig, {"policy": "C", "margin": "2.00"}, pool,
+                               objective=lu.POINTS_FIRST).teams[1]
+    group = wk.compute_week(1, {1: roster}, [], rs, "CORE", slots, elig, {"policy": "G", "margin": "2.00"}, pool,
+                            objective=lu.POINTS_FIRST).teams[1]
+    assert per_slot.lineup.vacancies and "rb" not in per_slot.lineup.starters
+    assert not group.lineup.vacancies and set(group.lineup.starters) == {"te", "rb"}
+    filled = wk.compute_week(1, {1: roster}, [], rs, "CORE", slots, elig, {"policy": "G", "margin": "2.00"}, pool,
+                             objective=lu.FILLED_FIRST).teams[1]
+    assert filled.lineup.starters == group.lineup.starters and filled.total == group.total
+
+
+@pytest.mark.parametrize("slots", [("TE", "FLEX"), ("RB", "WR", "FLEX"), ("RB", "TE", "FLEX"), ("WR", "TE", "FLEX")])
+def test_with_one_value_per_group_points_first_equals_filled_first(slots):
+    """B's proposition P2 on exhaustive fixtures: one vacancy below every score -> same lineup."""
+    v = D(-40)
+    for roster in rosters():
+        cands = [c for c in roster if set(c.positions) <= {"RB", "WR", "TE"}]
+        costs = {s: v for s in slots}
+        a = lu.optimal_lineup(slots, cands, ELIG, vacancy_points=costs, objective=lu.POINTS_FIRST)
+        b = lu.optimal_lineup(slots, cands, ELIG, vacancy_points=costs, objective=lu.FILLED_FIRST)
+        assert a.starters == b.starters

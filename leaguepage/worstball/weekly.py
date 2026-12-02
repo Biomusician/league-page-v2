@@ -125,7 +125,9 @@ def compute_week(week: int, rosters: dict, pairings: list, ruleset: Ruleset, pro
                  slot_eligibility: dict, vacancy_policy: dict, pool_minimums: dict,
                  objective: str = lu.FILLED_FIRST) -> WeekResult:
     """rosters: roster_id -> {sleeper_id: PlayerWeek} (the locked roster)."""
-    rules = {s: vc.vacancy_rule(s, tuple(slot_eligibility[s]), vacancy_policy, pool_minimums)
+    positions = (vc.slot_groups({s: slot_eligibility[s] for s in dict.fromkeys(slots)})
+                 if vacancy_policy.get("policy") == "G" else {s: tuple(slot_eligibility[s]) for s in slots})
+    rules = {s: vc.vacancy_rule(s, positions[s], vacancy_policy, pool_minimums)
              for s in dict.fromkeys(slots)}
     teams = {rid: compute_team(rid, players, ruleset, profile, slots, slot_eligibility, rules, objective)
              for rid, players in sorted(rosters.items())}

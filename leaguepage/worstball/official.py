@@ -22,7 +22,7 @@ from leaguepage.worstball import rules
 
 PROFILES = ("CORE", "CHARTED")
 POSITIONS = ("QB", "RB", "WR", "TE", "K", "DEF")
-VACANCY_POLICIES = ("A", "B", "C", "D")
+VACANCY_POLICIES = ("A", "B", "C", "D", "G")
 PLACEHOLDER = "REPLACE"
 FORBIDDEN_KEYS = ("owner_id", "user_id", "owners", "users", "handles", "starting_stake")
 
@@ -96,7 +96,7 @@ def validate(cfg: dict) -> list[str]:
     v = cfg["vacancy"]
     if v.get("policy") not in VACANCY_POLICIES:
         errs.append(f"vacancy.policy must be one of {VACANCY_POLICIES}")
-    elif v["policy"] in ("C", "D") and not _positive(v.get("margin")):
+    elif v["policy"] in ("C", "D", "G") and not _positive(v.get("margin")):
         errs.append("vacancy policy C/D needs a positive margin (an empty slot must score below every real start)")
     elif v["policy"] == "A" and not _negative(v.get("penalty")):
         errs.append("vacancy policy A needs a negative penalty")

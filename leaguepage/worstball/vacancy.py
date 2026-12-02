@@ -7,6 +7,16 @@ C  DYNAMIC      this week's worst score among real starters eligible for the
                 anyone who actually played as a starter
 D  FORFEIT      the slot takes policy C's value AND the team cannot win the
                 week (a lineup-validity rule)
+G  GROUP C      policy C computed once per GROUP of slots that share eligible
+                positions (RB, WR, TE and FLEX form one group; QB, K and DST
+                are their own): every slot in a group gets the same value,
+                2.00 below the worst score of anyone who played at any of the
+                group's positions. Tranche-3 Specialist B proved that with one
+                value per group, below every eligible score, the points_first
+                lineup never leaves a fillable slot empty and equals the
+                filled_first lineup (an augmenting path changes the total by
+                s - v >= 0). Per-slot C does not have that property: a TE in
+                FLEX beside a milder TE vacancy can beat starting a bad RB.
 
 C's minimum is over EVERY player who PLAYED at the slot's positions that
 week (not only the usage pool; see starter_pool_minimums). The penalty is
@@ -66,8 +76,27 @@ def starter_pool_minimums(scored: list[tuple], positions: tuple = ("QB", "RB", "
     return out
 
 
+def slot_groups(slot_eligibility: dict) -> dict:
+    """slot -> every position reachable through slots that share a position
+    (connected components of the slot/position eligibility graph)."""
+    groups = {s: set(p) for s, p in slot_eligibility.items()}
+    changed = True
+    while changed:
+        changed = False
+        for a in groups:
+            for b in groups:
+                if groups[a] & groups[b] and groups[a] != groups[b]:
+                    merged = groups[a] | groups[b]
+                    groups[a], groups[b] = merged, set(merged)
+                    changed = True
+    return {s: tuple(sorted(p)) for s, p in groups.items()}
+
+
 def vacancy_rule(slot: str, slot_positions: tuple, policy: dict, pool_minimums: dict) -> VacancyRule:
     kind = policy.get("policy", "C")
+    if kind == "G":
+        # the caller passes the slot's whole group (slot_groups); otherwise identical to C
+        kind = "C"
     if kind == "A":
         pts = Decimal(policy["penalty"])
         return VacancyRule(slot, pts, False, f"fixed vacancy penalty {pts}")
