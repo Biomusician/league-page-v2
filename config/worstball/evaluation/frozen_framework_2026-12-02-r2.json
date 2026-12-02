@@ -1,0 +1,295 @@
+{
+ "status": "PROPOSED FREEZE (amendment r2), pending Commissioner approval. Supersedes frozen_framework_2026-12-02.json, which stays as recorded. Recorded before 2026 week 13's first kickoff (2026-12-04T01:15:00Z), so weeks 13-18 can serve as out-of-sample data if r2 is approved unchanged. A further amendment only counts weeks that start after its own record.",
+ "recorded_at": "2026-12-02T07:23:53+00:00",
+ "supersedes": {
+  "file": "frozen_framework_2026-12-02.json",
+  "sha256": "2131960b822736943502ec0b98cc37d47b517b999aa3131f98fc241f12ef222e",
+  "why": [
+   "Its pinned backtest/calibration code simulated filled_first lineups with per-slot policy C and a -15 fallback, while it declared points_first; C2/C3 would not have measured the game as played (critic 1).",
+   "C6 (I1) and the bootstrap/INCONCLUSIVE rule were stated but implemented nowhere, so they could only have been computed by code written after the freeze (critic 1).",
+   "Its simulations drew one draft per season (Specialist H), and the freeze would have forbidden the fix.",
+   "T2 said 'sign only' but pointed at V1's thresholds."
+  ]
+ },
+ "how_to_run": "leaguepage/worstball/evaluation.py: weekly_checks(records, coefs, weeks, cuts) for C1 and C4-C7 (cuts = volume_criteria.prepare(2022-24 records)['cuts']); sim_checks(records, coefs, season) for C2/C3. Records from calibration.load_population(seasons, Balanced v0.4, 'CHARTED').",
+ "code": {
+  "commit": "a2c025c8cf61ef66f9da952e1d5b64fcb2ceffb5",
+  "evaluation.py": "39dc44fdb7b103b78ee107fde4c75f7c0729b028",
+  "volume_criteria.py": "4d81be0a245db8afd480d01e84bf3c42aeffaefd",
+  "backtest.py": "f5098bf0bb9b66ce685cc69ed256ae5bea93eb93",
+  "calibration.py": "4aeff60ae6bfd12c1a2cf5567d3c63ae7173bd96",
+  "acceptance.py": "ff1fd4be7396d2654a92f8d5cb0777636761e9fa",
+  "lineup.py": "d17a0bd7df8881ed4f2274b26b6708bdc1edd1c1",
+  "vacancy.py": "1583e4a26ce04294a993a55a24bb18f74071dd38",
+  "scoring.py": "a91693f8051bc451a543b3743a369ac7d811fd9a",
+  "rules.py": "186215a238fb9e712e90dba7a270ec8541b5fb68"
+ },
+ "constants": {
+  "BOOT_N": 1000,
+  "BOOT_SEED": 20261202,
+  "INTERVAL": [
+   0.1,
+   0.9
+  ],
+  "SIM_LEAGUES": 24,
+  "BOARD_NOISE": 2.0,
+  "SIM_OBJECTIVE": "points_first",
+  "SIM_VACANCY": {
+   "policy": "G",
+   "margin": "2.00",
+   "fallback": "-60.00"
+  },
+  "block": "one (season, week)",
+  "verdict": "PASS if the whole 80% interval is inside the acceptance region, FAIL if the whole interval is outside, otherwise INCONCLUSIVE; a per-position check passes only if every position passes"
+ },
+ "rulesets": {
+  "balanced_v0.4": {
+   "key": "balanced-0.4.0-candidate",
+   "fingerprint": "af6bfc52a576610c7186be92c1b302ff52d4eec5f0589e6b8f1483b717e41d34"
+  },
+  "volume_v0.4": {
+   "key": "volume-0.4.0-candidate",
+   "fingerprint": "e2f67fefa7743837fd2d06dcc5fff6858d2bbc1b31cd4716fccd34f6f564b58f"
+  },
+  "disaster_v0.4": {
+   "key": "disaster-0.4.0-candidate",
+   "fingerprint": "c8235359505d0a075f138e069819a929f7ef9de3f0bc77ef25d6179340d5a987"
+  },
+  "v0.3": {
+   "key": "balanced-0.3.0-candidate",
+   "fingerprint": "f190de1573693d9baad6d43e65680238711f1a00f0ee263efc393d0bdc108c85"
+  },
+  "v0.2": {
+   "key": "balanced-0.2.0",
+   "fingerprint": "8c3ce71baf9f12defdb7f3752c34e1dffac4d6c90373a48e7a3f85dfb5164b70"
+  }
+ },
+ "profile": "CHARTED",
+ "lineup_objective": "points_first",
+ "vacancy_policy": {
+  "policy": "G",
+  "margin": "2.00",
+  "fallback": "-60.00",
+  "note": "the official sample config's policy; simulations use it (calibration.simulate_season)"
+ },
+ "efficiency_cuts_2022_24": {
+  "QB": [
+   6.28,
+   6.97,
+   7.72
+  ],
+  "RB": [
+   3.79,
+   4.4,
+   5.08
+  ],
+  "WR": [
+   6.0,
+   7.5,
+   9.2
+  ],
+  "TE": [
+   5.67,
+   7.0,
+   8.52
+  ]
+ },
+ "design_targets_not_evidence": {
+  "T1": "V4: fitted break-even efficiency within 10% of the 2022-24 median at QB/RB/WR/TE",
+  "T2": "signs only: least-efficient-third slope of score on opportunities > 0 (V1_slope) and most-efficient-third slope < 0 (V2_slope); V1's +0.05 and gap thresholds are not used",
+  "T3": "24/24 controlled comparisons (acceptance.failures == [])"
+ },
+ "independent_checks_gating": {
+  "C1": {
+   "what": "vor_parity: each position's VOR share / its half-PPR VOR share (calibration.positional_balance on the evaluated weeks' usage pools)",
+   "threshold": "0.5-2.0 at every position",
+   "interval": "week-block bootstrap"
+  },
+  "C2": {
+   "what": "spread: Worst Ball team-week SD / half-PPR team-week SD, streaming simulations",
+   "threshold": "0.7-1.1",
+   "interval": "bootstrap of the mean over SIM_LEAGUES distinct-draft leagues"
+  },
+  "C3": {
+   "what": "QB share and K+DST share of team-week variance (backtest.variance_shares), same simulations",
+   "threshold": "<= 0.30 each",
+   "interval": "as C2"
+  },
+  "C4": {
+   "what": "volume_strict: share of each week's top-24 RB/WR/TE scorers who are usage-pool players (backtest.top_scorer_volume_share)",
+   "threshold": ">= 0.80",
+   "interval": "week-block bootstrap"
+  },
+  "C5": {
+   "what": "V5: non-pool appearances scoring above the week's usage-pool median at the position",
+   "threshold": "<= 0.60 (QB <= 0.75)",
+   "interval": "week-block bootstrap"
+  },
+  "C6": {
+   "what": "I1: of each week's top-10 half-PPR lines at the position (everyone who played there), the share scoring below that week's usage-pool median at the position; pooled over the weeks",
+   "threshold": ">= 0.80 at QB, RB, WR and TE (chance 0.50)",
+   "interval": "week-block bootstrap"
+  },
+  "C7": {
+   "what": "V8: part-timers among the top player-seasons by points per appearance (>= 6 appearances)",
+   "threshold": "<= 0.25 (QB <= 0.10)",
+   "interval": "week-block bootstrap; meaningful for a full season"
+  }
+ },
+ "reported_not_gating": [
+  "negatives (presentation)",
+  "predictable / predictable_skill",
+  "V3 per-appearance gap",
+  "V7 (its opportunity part counts sacks and drops: known defect)"
+ ],
+ "rules": [
+  "Every gating check reports its 80% interval and verdict; INCONCLUSIVE is a result, not a pass.",
+  "After approval nothing changes: no coefficients, criteria, thresholds, constants or pinned code.",
+  "Not held out: 2022-2024 (tuning), 2025 (used to evaluate v0.3), 2026 weeks 1-12 (inspected)."
+ ],
+ "out_of_sample": {
+  "2026 weeks 13-18": [
+   "C1",
+   "C4",
+   "C5",
+   "C6",
+   "Surfeit shadow weeks 13-17 under the v0.4 files"
+  ],
+  "2027 weeks 1-18": [
+   "all checks",
+   "forecast batches as a predictability record"
+  ]
+ },
+ "expected_power": "Measured before kickoff on 2026 weeks 7-12 as a stand-in for six weeks: C4 and C6 PASS, C1 (QB) and C5 (TE) INCONCLUSIVE for Balanced; C5 (TE) INCONCLUSIVE for Volume. Six weeks will likely leave several checks INCONCLUSIVE; 2027 is the real test.",
+ "selection_history": "V1-V8 were drafted by tranche-2 Specialist A after seeing 2022-25 results, by the same specialist who designed Balanced v0.4 to break even at the median; I1 and its 80% threshold were set by tranche-3 Specialist A after seeing 2022-26 values. None of this is independent validation; only data after the freeze is.",
+ "data_revisions": {
+  "ftn_charting/ftn_charting_2022.csv": {
+   "sha256": "80e13831525f726cb3befb7eb62aa6ea8bf55d36080fcf09fdddd7c578f3b200",
+   "updated_at": "2024-10-10T01:13:45Z"
+  },
+  "ftn_charting/ftn_charting_2023.csv": {
+   "sha256": "6045bbca32c1f61d32d9cf66e7cf6355f583b90c8ac2f5ed155d733ec335e8d7",
+   "updated_at": "2024-09-06T23:50:22Z"
+  },
+  "ftn_charting/ftn_charting_2024.csv": {
+   "sha256": "6faae8118cc13ce62589210d553733128ed35e558671009b4a7a8fc5c674c2cb",
+   "updated_at": "2025-09-01T01:29:37Z"
+  },
+  "ftn_charting/ftn_charting_2025.csv": {
+   "sha256": "62a66416043ff08d43303bf5f3af5390e3fe0f29461a1fc6e295a15cac6ea994",
+   "updated_at": "2026-09-23T03:14:31Z"
+  },
+  "ftn_charting/ftn_charting_2026.csv": {
+   "sha256": "df8ac5125f1464b5c88faeeda2aabd58aeb8c6b96265985d806156b8b0020a42",
+   "updated_at": "2026-12-01T18:01:07Z"
+  },
+  "pbp/play_by_play_2022.csv.gz": {
+   "sha256": "22a11c660d79125406a31ebf1af83d2df58fe32ca9b1ddc13a8582bf3daa1488",
+   "updated_at": "2026-11-28T19:11:33Z"
+  },
+  "pbp/play_by_play_2023.csv.gz": {
+   "sha256": "05c0db35e6e7276f11b4e8495dac0c4a08a1dbc1890b4ce3b840761e3ce7f553",
+   "updated_at": "2026-11-28T19:11:28Z"
+  },
+  "pbp/play_by_play_2024.csv.gz": {
+   "sha256": "323fe04d88243977fafb83749d797cf5aa742cd4056e24b1de9d3215db286b13",
+   "updated_at": "2026-11-28T19:11:40Z"
+  },
+  "pbp/play_by_play_2025.csv.gz": {
+   "sha256": "c5d8ea60b5b9163a6db133a0a7a868fb4a325cda03a22e9e1cf620a6868ac280",
+   "updated_at": "2026-11-28T19:12:15Z"
+  },
+  "pbp/play_by_play_2026.csv.gz": {
+   "sha256": "e68c5f16cd250d14d9bded942b2ba2cf12ae1a5651ff8d280cf228a92aa32c1c",
+   "updated_at": "2026-12-02T00:11:38Z"
+  },
+  "players/players.csv.gz": {
+   "sha256": "e252ec016dcfbe0cd2c8d76e2f5988b0c468a0c0a6f9277c048c0917ef991f5d",
+   "updated_at": "2026-11-30T21:22:38Z"
+  },
+  "schedules/games.csv.gz": {
+   "sha256": "b33029bb3f08b5970eaf33663f334bec01c114616558c8275e7a8bff4e4cc993",
+   "updated_at": "2026-12-02T02:15:56Z"
+  },
+  "snap_counts/snap_counts_2022.csv.gz": {
+   "sha256": "1fd9fdc2362bc362bfc56acec6410a1a680987065d8c7068b0bdd7e0289d3cab",
+   "updated_at": "2025-10-06T06:51:14Z"
+  },
+  "snap_counts/snap_counts_2023.csv.gz": {
+   "sha256": "11fbfcfaaf3e0eeef4cbf159821a0e48d9824e84fccbab26b8e50c6f67ad8830",
+   "updated_at": "2025-10-06T06:51:17Z"
+  },
+  "snap_counts/snap_counts_2024.csv.gz": {
+   "sha256": "fe1d819db55d6e333057a8efcec52e8506ef111c7961b0e0411310393bb912bb",
+   "updated_at": "2025-10-06T06:51:20Z"
+  },
+  "snap_counts/snap_counts_2025.csv.gz": {
+   "sha256": "66e3e0ff4c61856101718c770a6378112ad0788b10587d25cb574a6bfa17d6a8",
+   "updated_at": "2026-09-24T12:50:32Z"
+  },
+  "snap_counts/snap_counts_2026.csv.gz": {
+   "sha256": "0430d1ab75ff536bb6b793a4ef932a2dcd5eaf16f02f6ff0aa88718724410b57",
+   "updated_at": "2026-12-01T12:01:31Z"
+  },
+  "stats_player/stats_player_week_2022.csv.gz": {
+   "sha256": "5bf1f77871155a56ff829c762531eb3ffef419810fc298f2dc8fe144d64a61bd",
+   "updated_at": "2026-11-28T19:20:04Z"
+  },
+  "stats_player/stats_player_week_2023.csv.gz": {
+   "sha256": "ed7482041afbde3bd9cdda625db8def301b340e360aa88788101332649a10905",
+   "updated_at": "2026-11-28T19:20:17Z"
+  },
+  "stats_player/stats_player_week_2024.csv.gz": {
+   "sha256": "88d19db72f496f554c4b6c0229441b83aee88661053efd961be54da52f1a0fd1",
+   "updated_at": "2026-11-28T19:20:12Z"
+  },
+  "stats_player/stats_player_week_2025.csv.gz": {
+   "sha256": "ad847cdaa9bccb89b70116ab0174bf57c6f75abc1268885009e106ca98955b76",
+   "updated_at": "2026-11-28T19:21:12Z"
+  },
+  "stats_player/stats_player_week_2026.csv.gz": {
+   "sha256": "acf3feb8cc812b99e4871ef828566b844ad0370cbb304d5e28748225b01c35d4",
+   "updated_at": "2026-12-02T00:12:19Z"
+  },
+  "stats_team/stats_team_week_2022.csv.gz": {
+   "sha256": "c1d6e2d4ffd54a2ba7e43e631ef0812258966bccdc36149d8a79872c664bffae",
+   "updated_at": "2026-11-28T19:20:06Z"
+  },
+  "stats_team/stats_team_week_2023.csv.gz": {
+   "sha256": "7d63435f499c5c15d04128f0d383277b563ed4880f0ee144633c243bea3fa80b",
+   "updated_at": "2026-11-28T19:20:19Z"
+  },
+  "stats_team/stats_team_week_2024.csv.gz": {
+   "sha256": "2ec415b93433f194ddb45c23525fb23a823258aab38bc85674c724f364c70b91",
+   "updated_at": "2026-11-28T19:20:14Z"
+  },
+  "stats_team/stats_team_week_2025.csv.gz": {
+   "sha256": "a2f0b0f3d30f601a050d8c06efa6f7591795ec8db00719467258f27b8cc6e746",
+   "updated_at": "2026-11-28T19:21:13Z"
+  },
+  "stats_team/stats_team_week_2026.csv.gz": {
+   "sha256": "974ae505d2ef4324e87fa7936276ff5cc82368148e1ceb93bdc42fea3c844b81",
+   "updated_at": "2026-12-02T00:12:22Z"
+  },
+  "weekly_rosters/roster_weekly_2022.csv": {
+   "sha256": "bd6a50de334473c10f8058afa948fd0c6adc8a8b081da41c500cc0aa069c5312",
+   "updated_at": "2023-09-13T01:15:42Z"
+  },
+  "weekly_rosters/roster_weekly_2023.csv": {
+   "sha256": "1433f1f239784dde7fcb35349d211a9b83abfc0156337b72ec4f923abf715bd3",
+   "updated_at": "2024-03-14T07:17:48Z"
+  },
+  "weekly_rosters/roster_weekly_2024.csv": {
+   "sha256": "074ecaeb9325de943c11f7bbc941425626985090ef8386f90cd837fa5cb5d4b3",
+   "updated_at": "2025-03-14T07:16:07Z"
+  },
+  "weekly_rosters/roster_weekly_2025.csv": {
+   "sha256": "c2f7a1ffebe06058400af1989d1cd2900cc5c9659f084623708a06d4e28de35b",
+   "updated_at": "2026-03-14T07:33:06Z"
+  },
+  "weekly_rosters/roster_weekly_2026.csv": {
+   "sha256": "d92d37d78175b6adf9a1bdadd498e7c22212b99de263480fb896e1e1ac2a81ab",
+   "updated_at": "2026-12-01T07:02:49Z"
+  }
+ }
+}

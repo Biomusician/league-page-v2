@@ -365,11 +365,24 @@ start after its own record.
 - The file also records the code blobs, ruleset fingerprints, efficiency cut
   points, the selection history above and the data revisions used.
 
-Known gap: C2/C3 are computed from simulated leagues that share one draft per
-season (the pseudo-replication above). Until the draft simulator draws
-distinct rosters per league (Specialist B's noisy board, sd 2.0, gives 240
-distinct rosters per season), C2/C3 intervals understate uncertainty, and an
-interval computed from identical drafts must be reported as such.
+**Amended (r2), the version to approve:**
+`config/worstball/evaluation/frozen_framework_2026-12-02-r2.json`, recorded
+07:24 UTC on 2026-12-02, still before week 13's kickoff. A critic found the
+first file was not executable as written: its pinned simulation code played
+filled_first lineups with per-slot C and a -15 fallback while declaring
+points_first; C6 (I1) and the bootstrap rule existed only in the JSON; the
+simulations drew one draft per season and the freeze would have forbidden
+the fix. r2 pins `leaguepage/worstball/evaluation.py`, which computes every
+check exactly: a seeded week-block bootstrap (1,000 resamples, 80%
+percentile interval), PASS / FAIL / INCONCLUSIVE, C2/C3 from 24 simulated
+leagues with distinct drafts (board noise 2.0), points_first and policy G.
+The first file stays as recorded; r2 names it and its sha256.
+
+Measured before kickoff, Balanced v0.4 on 2022-24 passes every gating check;
+on 2026 weeks 7-12 (a six-week stand-in for weeks 13-18) C4 and C6 pass, C1
+at QB and C5 at TE are INCONCLUSIVE. Six weeks will likely leave several
+checks INCONCLUSIVE; 2027 is the real test. Volume v0.4's 2025 spread (C2,
+1.07, interval 1.02-1.12) is INCONCLUSIVE against the 1.1 limit.
 
 ### Balanced vs Volume, and why there is no v0.5 (Specialist A)
 
