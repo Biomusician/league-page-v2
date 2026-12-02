@@ -67,6 +67,41 @@ CREATE TABLE IF NOT EXISTS lock_proofs (      -- insert-only certification attem
     decided_by TEXT NOT NULL,
     created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS forecast_batches (  -- insert-only prospective forecasts (forecast.py)
+    batch_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    season INTEGER NOT NULL,
+    week INTEGER NOT NULL,
+    method TEXT NOT NULL,
+    ruleset_key TEXT NOT NULL,
+    ruleset_fingerprint TEXT NOT NULL,
+    created_at TEXT NOT NULL,            -- must be before first_kickoff
+    first_kickoff TEXT NOT NULL,
+    data_through_week INTEGER NOT NULL,
+    revisions_json TEXT NOT NULL,        -- source revisions the inputs were read from
+    notes TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS forecasts (
+    batch_id INTEGER NOT NULL,
+    gsis_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    position TEXT NOT NULL,
+    team TEXT NOT NULL,
+    p_available REAL NOT NULL,
+    expected_if_plays REAL NOT NULL,
+    expected_per_week REAL NOT NULL,
+    low80 REAL NOT NULL,
+    high80 REAL NOT NULL,
+    evidence_json TEXT NOT NULL,
+    PRIMARY KEY (batch_id, gsis_id)
+);
+CREATE TABLE IF NOT EXISTS forecast_outcomes (
+    batch_id INTEGER NOT NULL,
+    gsis_id TEXT NOT NULL,
+    eligible INTEGER NOT NULL,
+    observed REAL,                       -- NULL when the player had no eligible appearance
+    evaluated_at TEXT NOT NULL,
+    PRIMARY KEY (batch_id, gsis_id)
+);
 CREATE TABLE IF NOT EXISTS score_runs (
     run_id INTEGER PRIMARY KEY AUTOINCREMENT,
     competition_id TEXT NOT NULL,
