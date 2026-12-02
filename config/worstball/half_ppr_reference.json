@@ -1,0 +1,16 @@
+{
+  "name": "Conventional half-PPR reference",
+  "notes": "The explicit reference ruleset for the Normal Fantasy Mirror. These are Sleeper's default half-PPR values and The Surfeit's own 2026 scoring_settings (checked 2026-12-01). Kneel-downs count here, as they do on Sleeper.",
+  "player": {
+    "pass_yards": "0.04", "pass_tds": "4", "pass_interceptions": "-1", "two_pt_conversions": "2",
+    "rush_yards": "0.1", "rush_tds": "6", "receptions": "0.5", "rec_yards": "0.1", "rec_tds": "6",
+    "fumbles_lost": "-2", "return_tds": "6",
+    "fg_made_0_39": "3", "fg_made_40_49": "4", "fg_made_50_59": "5", "fg_made_60_plus": "6",
+    "fg_missed": "-1", "xp_made": "1", "xp_missed": "-1"
+  },
+  "dst": {
+    "def_sacks": "1", "def_interceptions": "2", "def_fumble_recoveries": "2", "def_tds": "6", "st_tds": "6",
+    "def_safeties": "2", "def_blocked_kicks": "2",
+    "points_allowed_tiers": [[0, "10"], [6, "7"], [13, "4"], [20, "1"], [27, "0"], [34, "-1"], [999, "-4"]]
+  }
+}

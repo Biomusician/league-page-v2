@@ -276,6 +276,14 @@ def player_line(sd: SeasonData, game_id: str, gsis: str, *, team: str = "", name
         "attribution": src.NFLVERSE_ATTRIBUTION + ("; " + src.FTN_ATTRIBUTION if sd.ftn is not None else ""),
         "fields": dict(PLAYER_FIELDS),
         "stats_row": row is not None,
+        # for the Normal Fantasy Mirror, which counts kneels and needs made-FG distances
+        "kneels": list(sd.pbp["kneels"].get(f"{game_id}|{gsis}", (0, 0))),
+        "fg_made_buckets": None if row is None else {
+            "fg_made_0_39": sum(parse_count(row.get(f, "0")) or 0 for f in ("fg_made_0_19", "fg_made_20_29",
+                                                                             "fg_made_30_39")),
+            "fg_made_40_49": parse_count(row.get("fg_made_40_49", "0")) or 0,
+            "fg_made_50_59": parse_count(row.get("fg_made_50_59", "0")) or 0,
+            "fg_made_60_plus": parse_count(row.get("fg_made_60_", "0")) or 0},
     }
     return st.StatLine(season=sd.season, week=int(sched["week"]), season_type=_season_type(sched["game_type"]),
                        game_id=game_id, entity_type=st.PLAYER, entity_id=gsis, team=team, opponent=opponent,

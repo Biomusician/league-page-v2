@@ -163,3 +163,9 @@ def revision(source: src.Source, season: int | None, cache_dir: Path = src.CACHE
         "fetched_at": (entry or {}).get("fetched_at", "unknown"),
         "license": source.license,
     }
+
+
+def sync_seasons(seasons: list[int], charted: bool = True) -> dict:
+    """The real network sync used by the scripts."""
+    get_json, download = httpx_transport()
+    return sync_sources(src.needed(seasons, charted=charted), get_json=get_json, download=download)

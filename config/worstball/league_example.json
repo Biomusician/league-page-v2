@@ -1,0 +1,21 @@
+{
+  "competition_id": "example-2027",
+  "label": "OFFICIAL",
+  "name": "Example Worst Ball League",
+  "disclaimer": "",
+  "season": 2027,
+  "sleeper": {"league_slug": "worstball", "season": "2027", "total_rosters": 12},
+  "ruleset": "balanced_v0.2",
+  "profile": "CHARTED",
+  "lineup": ["QB", "RB", "RB", "WR", "WR", "TE", "FLEX", "K", "DST"],
+  "bench": 7,
+  "slot_eligibility": {"QB": ["QB"], "RB": ["RB"], "WR": ["WR"], "TE": ["TE"], "FLEX": ["RB", "WR", "TE"],
+                       "K": ["K"], "DST": ["DEF"]},
+  "regular_season_weeks": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14],
+  "median_game": false,
+  "playoffs": {"teams": 6, "weeks": [15, 16, 17], "reseed": false},
+  "vacancy": {"policy": "C", "margin": "2.00", "fallback": "-15.00", "status": "EXPERIMENTAL"},
+  "roster_lock": {"policy": "first_kickoff", "timezone": "America/New_York"},
+  "settlement_hours": 72,
+  "report": {"max_message_chars": 1000}
+}
