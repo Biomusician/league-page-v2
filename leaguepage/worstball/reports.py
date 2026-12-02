@@ -99,7 +99,7 @@ def stat_text(values: dict, position: str) -> str:
                     + (f" {v['pass_interceptions']} INT" if v["pass_interceptions"] else "")
                     + (f" {v['sacks_taken']} sk" if v["sacks_taken"] else ""))
     if v.get("rush_attempts") or v.get("rush_yards"):
-        bits.append(f"{v['rush_attempts']}-{v['rush_yards']} rush" + (f" {v['rush_tds']} TD" if v["rush_tds"] else ""))
+        bits.append(f"{v['rush_attempts']} for {v['rush_yards']} rush" + (f" {v['rush_tds']} TD" if v["rush_tds"] else ""))
     if v.get("targets") or v.get("rec_yards"):
         bits.append(f"{v['receptions']}/{v['targets']} tgt {v['rec_yards']} yds"
                     + (f" {v['rec_tds']} TD" if v["rec_tds"] else "")
@@ -160,7 +160,7 @@ def week_view(con, config: dict, week: int, ref: dict | None = None) -> dict:
             "total": None if p["total"] is None else Decimal(p["total"]), "score_status": p["score_status"],
             "contributions": _contribs(p), "stat_line": stat_text(values, position) if values else "",
             "missing": sorted(k for k, s in line.get("status", {}).items() if s != st.OK),
-            "half_ppr": conv, "team_name": teams[p["roster_id"]]["name"],
+            "half_ppr": conv, "team_name": teams[p["roster_id"]]["name"], "values": values,
         }
     for lrow in rows["lineups"]:
         t = teams[lrow["roster_id"]]
@@ -583,7 +583,8 @@ def write_week(view: dict, out_dir: Path | None = None, max_chars: int = 1000, c
         "league_chat.txt": board,
         "league_chat.md": to_markdown(board.rstrip("\n").split("\n")),
         "scorecards.txt": sep.join(c.rstrip("\n") for c in cards) + "\n",
-        "scorecards.md": "\n---\n\n".join(to_markdown(c.rstrip("\n").split("\n")) for c in cards),
+        "awards_chat.txt": pr.awards_post(ev, max_chars),
+        "scorecards.md":"\n---\n\n".join(to_markdown(c.rstrip("\n").split("\n")) for c in cards),
         "league_chat_extended.md": "\n---\n\n".join(to_markdown(m.split("\n")) for m in extended),
         "standings.txt": status + "\n" + "\n".join(next(x for x in ext_secs if x[0].startswith("STANDINGS"))) + "\n",
         "awards.txt": status + "\n" + "\n".join([f"{a['award']}: {a['winner']} -- {a['detail']}"

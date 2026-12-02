@@ -60,8 +60,8 @@ def components(team: dict) -> dict:
 
 
 def short_stat(s: dict) -> str:
-    """At most ~40 characters of the raw line, from the same normalized values."""
-    return s.get("stat_line", "")[:48]
+    """The whole stat line: cutting it mid-token hid the very events that explain a score."""
+    return s.get("stat_line", "")
 
 
 def _et(stamp: str) -> str:
@@ -71,19 +71,68 @@ def _et(stamp: str) -> str:
 
 
 def _settles_et(view: dict) -> str | None:
+    """Both reason formats ever stored: 'settles <iso> (...)' and the older
+    'settlement window open until <iso>'."""
     for r in view.get("status_reasons", []):
+        stamp = None
         if r.startswith("settles "):
+            stamp = r.split(" ")[1]
+        elif r.startswith("settlement window open until "):
+            stamp = r.rsplit(" ", 1)[1]
+        if stamp:
             try:
-                return _et(r.split(" ")[1])
+                return _et(stamp)
             except ValueError:
                 return None
     return None
+
+
+def _drop_coefficient(config: dict) -> Decimal | None:
+    try:
+        from leaguepage.worstball import rules
+        rs = rules.load_ruleset(config["ruleset"])
+    except (KeyError, OSError, ValueError):
+        return None
+    return next((abs(r.coefficient) for r in rs.rules if r.id == "drop"), None)
+
+
+def pending_gain(t: dict, drop_coef: Decimal | None) -> tuple[Decimal, bool]:
+    """Upper bound on how much this team's score can still RISE, and whether the
+    bound is unknown. Only late drop charting is bounded: a drop is an uncaught
+    target, so a player can add at most (targets - receptions) x the drop value.
+    A bench player can only help by replacing the worst starter."""
+    gain, unknown = ZERO, False
+    starters = [x for x in t["starters"] if not x["vacant"]]
+    floor = min((x["points"] for x in starters), default=ZERO)
+
+    def swing(x):
+        nonlocal unknown
+        if set(x["missing"]) - {"drops"} or drop_coef is None:
+            unknown = True
+            return ZERO
+        v = x.get("values") or {}
+        return max(0, (v.get("targets") or 0) - (v.get("receptions") or 0)) * drop_coef
+
+    for x in starters:
+        if x["missing"]:
+            gain += swing(x)
+    for b in t["bench"]:
+        if b["participation"] == "PLAYED" and b["missing"] and b["total"] is not None:
+            gain += max(ZERO, b["total"] + swing(b) - floor)
+    return gain, unknown
 
 
 def default_short(name: str) -> str:
     """'Swifty Mahomey (Pappie)' -> 'Swifty Mahomey'. Config short_names win."""
     head = name.split(" (")[0].strip()
     return head or name
+
+
+def _why(b: dict) -> str:
+    r = (b.get("reason") or b["participation"]).lower()
+    if "no game" in r or "bye" in r:
+        return "bye"
+    return r if len(r) <= 40 else r[:40].rsplit(" ", 1)[0]
 
 
 def enrich(view: dict, config: dict) -> dict:
@@ -106,6 +155,14 @@ def enrich(view: dict, config: dict) -> dict:
                         if not s["vacant"] and s["missing"]] + \
                        [(b["name"], "bench", b["missing"]) for b in t["bench"]
                         if b["participation"] == "PLAYED" and b["missing"]]
+    drop_coef = _drop_coefficient(config)
+    elig = {k: set(x) for k, x in (config.get("slot_eligibility") or {}).items()}
+    for t in teams.values():
+        for x in t["starters"]:
+            if x["vacant"]:
+                out = [b for b in t["bench"] if b["participation"] != "PLAYED"
+                       and set(b.get("positions") or (b["position"],)) & elig.get(x["slot"], set())]
+                x["why"] = ", ".join(f"{b['name']} ({_why(b)})" for b in out) or "no eligible player on the roster"
     ranked = sorted(teams.values(), key=lambda t: (-t["points"], t["name"]))
     for i, t in enumerate(ranked, 1):
         t["rank_this_week"] = i
@@ -126,10 +183,15 @@ def enrich(view: dict, config: dict) -> dict:
         hit = min(hits, key=lambda h: (h[0], h[1])) if hits else None
         margin = abs(w["points"] - l["points"])
         # Not final and something on either side can still move: the result is not settled.
-        could_flip = (not v["final"]) and bool(w["pending"] or l["pending"])
+        # only the loser's possible rise matters (pending drops can only add points)
+        gain, unknown = pending_gain(l, drop_coef)
+        could_flip = (not v["final"]) and (unknown or gain >= margin) and bool(l["pending"])
         matchups.append({"winner": w, "loser": l, "tie": tie, "forfeit": l["forfeit"], "margin": margin,
                          "biggest_hit": hit, "could_flip": could_flip})
     v["matchups"] = matchups
+    pend_all = [(t, n, kind) for t in teams.values() for n, kind, _ in t["pending"]]
+    max_gain = max((pending_gain(t, drop_coef) for t in teams.values() if t["pending"]),
+                   key=lambda g: (g[1], g[0]), default=(ZERO, False))
     pend_starters = [(n, t["short"]) for t in teams.values() for n, kind, _ in t["pending"] if kind == "starter"]
     pend_bench = [n for t in teams.values() for n, kind, _ in t["pending"] if kind == "bench"]
     v["status_block"] = {
@@ -137,6 +199,7 @@ def enrich(view: dict, config: dict) -> dict:
                                             else v["status"].replace("_", " ")),
         "settles_et": _settles_et(v), "pending_starters": pend_starters, "pending_bench": pend_bench,
         "flip_risk": [m for m in matchups if m["could_flip"]],
+        "pending_players": len(pend_all), "max_gain": max_gain[0], "gain_unknown": max_gain[1],
     }
     v["competence_tax"] = competence_tax(v, config)
     v["superlatives"] = superlatives(v)
@@ -222,33 +285,103 @@ def _reoptimize(team: dict, sleeper_id: str, delta: Decimal, slots, elig,
     return total(delta)
 
 
+def _opps(x: dict) -> int:
+    q = {c["rule_id"]: (c["quantity"] or 0) for c in x["contributions"]}
+    return (q.get("pass_completion", 0) + q.get("pass_incompletion", 0) + q.get("rush_attempt", 0)
+            + q.get("reception", 0) + q.get("target_no_catch", 0))
+
+
+def touchdown_tragedy(v: dict) -> dict | None:
+    """A loss by less than ONE touchdown's penalty on one of the loser's starters.
+    Scoring arithmetic only: the real game would have gone differently too."""
+    rows = []
+    for m in v["matchups"]:
+        if m["tie"] or m["forfeit"]:
+            continue
+        for x in m["loser"]["starters"]:
+            if x["vacant"]:
+                continue
+            for c in x["contributions"]:
+                if (c["category"] == "touchdown_penalty" and (c["quantity"] or 0) >= 1
+                        and -c["coefficient"] > m["margin"]):
+                    rows.append((m["margin"], c["coefficient"], x["name"], m, c))
+    if not rows:
+        return None
+    margin, coef, name, m, c = min(rows, key=lambda r: (r[0], r[1], r[2]))
+    return {"team": m["loser"]["short"], "opponent": m["winner"]["short"], "margin": margin, "player": name,
+            "cost": -coef, "label": c["label"]}
+
+
+def too_good_to_start(v: dict) -> dict | None:
+    """The bench player whose competent game (>= 20 half-PPR points, a negative
+    Worst Ball score) kept him out of the automatic lineup."""
+    rows = [(b, t) for t in v["teams"].values() for b in t["bench"]
+            if b["participation"] == "PLAYED" and b["total"] is not None and b["total"] < 0
+            and b.get("half_ppr") is not None and b["half_ppr"] >= 20]
+    if not rows:
+        return None
+    b, t = min(rows, key=lambda bt: (-bt[0]["half_ppr"], bt[0]["total"], bt[0]["name"]))
+    return {"name": b["name"], "team": t["short"], "half_ppr": b["half_ppr"], "points": b["total"],
+            "stat_line": b.get("stat_line", "")}
+
+
+def failing_upward(v: dict) -> dict | None:
+    """The week's lowest-scoring winner, only when that score ranks in the
+    league's bottom three. Final weeks only."""
+    if not v["final"]:
+        return None
+    wins = [m["winner"] for m in v["matchups"] if not m["tie"] and not m["forfeit"]]
+    if not wins:
+        return None
+    w = min(wins, key=lambda t: (t["points"], t["name"]))
+    if w["rank_this_week"] < len(v["teams"]) - 2:
+        return None
+    return {"team": w["short"], "points": w["points"], "rank": w["rank_this_week"], "of": len(v["teams"])}
+
+
+def perfect_failure(v: dict) -> dict | None:
+    """A QB/RB/WR/TE starter with at least 4 opportunities and not one negative
+    scoring contribution: volume without a single competent act."""
+    rows = [x for t in v["teams"].values() for x in t["starters"]
+            if not x["vacant"] and x["position"] in ("QB", "RB", "WR", "TE") and _opps(x) >= 4
+            and x["points"] > 0 and all(c["points"] >= 0 for c in x["contributions"])]
+    if not rows:
+        return None
+    x = min(rows, key=lambda x: (-x["points"], -_opps(x), x["name"]))
+    return {"name": x["name"], "team": x["team_short"], "points": x["points"], "stat_line": x.get("stat_line", "")}
+
+
+def _ordinal(n: int) -> str:
+    return f"{n}{'th' if 10 <= n % 100 <= 20 else {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th')}"
+
+
 def superlatives(v: dict) -> list[str]:
     star = v["star"]
     starters = [s for t in v["teams"].values() for s in t["starters"] if not s["vacant"]]
     lines, used = [], set()
     if starters:
         top = max(starters, key=lambda s: (s["points"], s["name"]))
-        lines.append(f"Top starter: {top['name']} ({top['team_short']}) {signed(top['points'])}{star}")
+        lines.append(f"MVL: {top['name']} ({top['team_short']}) {signed(top['points'])}. {top.get('stat_line', '')}")
         used.add(top["name"])
-    ct = v["competence_tax"]
-    if ct["reversals"]:
-        r = ct["reversals"][0]
-        how = "with the lineup as played" if r["fixed_lineup_reverses"] else "after re-optimizing the lineup"
-        lines.append(f"TD tax decided it: without {r['player']}'s {signed(r['td_tax'])} in TD penalties, "
-                     f"{r['team']} would have beaten {r['opponent']} {how} (a scoring counterfactual)")
-    if starters:
-        mirror = [s for s in starters if s.get("half_ppr") is not None]
-        if mirror:
-            worst = min(mirror, key=lambda s: (s["points"] - s["half_ppr"], s["name"]))
-            if worst["name"] not in used:
-                lines.append(f"Costliest starter: {worst['name']} ({worst['team_short']}) {signed(worst['points'])}"
-                             f"{star} ({worst['half_ppr']:.2f} in half-PPR)")
-                used.add(worst["name"])
-    if not ct["reversals"] and ct["biggest_player_td_tax"]:
-        b = ct["biggest_player_td_tax"]
-        lines.append(f"Biggest TD tax: {b['name']} ({b['team']}) {signed(b['td_tax'])}{star}")
+    tt = touchdown_tragedy(v)
+    if tt:
+        lines.append(f"TOUCHDOWN TRAGEDY: {tt['team']} lost by {unsigned(tt['margin'])}. One {tt['player']} "
+                     f"{tt['label']} cost {unsigned(tt['cost'])} (scoring arithmetic only)")
+    tg = too_good_to_start(v)
+    if tg:
+        lines.append(f"TOO GOOD TO START: {tg['name']}, {tg['team']} bench. {tg['half_ppr']:.2f} in half-PPR, "
+                     f"{signed(tg['points'])} here")
+    fu = failing_upward(v)
+    if fu:
+        lines.append(f"FAILING UPWARD: {fu['team']} won with {signed(fu['points'])}, the week's "
+                     f"{_ordinal(fu['rank'])}-best score of {fu['of']}")
+    pf = perfect_failure(v)
+    if pf and pf["name"] not in used:
+        lines.append(f"THE PERFECT FAILURE: {pf['name']} ({pf['team']}) {signed(pf['points'])}, not one competent "
+                     f"play: {pf['stat_line']}")
+        used.add(pf["name"])
     for a in v.get("awards", []):
-        if a["award"] in ("THE BUTTERFINGER AWARD", "WIDE LEFT", "THE FUMBLE DIVIDEND") and len(lines) < 5:
+        if a["award"] in ("THE BUTTERFINGER AWARD", "WIDE LEFT") and len(lines) < 6:
             name = a["winner"].split(" (")[0]
             if name not in used:
                 who = a["winner"]
@@ -256,13 +389,9 @@ def superlatives(v: dict) -> list[str]:
                     who = who.replace(f"({t['name']})", f"({t['short']})")
                 lines.append(f"{a['award'].title().replace('The ', '')}: {who}, {a['detail']}")
                 used.add(name)
-    vac = [(t, x) for t in v["teams"].values() for x in t["vacancies"]]
-    if vac and len(lines) < 5:
-        t, x = min(vac, key=lambda tx: (tx[1]["points"], tx[0]["name"]))
-        lines.append(f"Vacancy: {t['short']} {x['slot']} empty, {signed(x['points'])}")
     if star:
         lines = [star_numbers(x) for x in lines]
-    return lines[:5]
+    return lines[:6]
 
 
 _NUMBER = re.compile(r"(?<![\w.*])([+-]?\d+\.\d\d)(?![\d*])")
@@ -338,7 +467,14 @@ def _scoreboard(v: dict, n_superlatives: int, hits: bool = True) -> str:
         ps = sb["pending_starters"]
         pend = f"Pending: {len(ps)} starter(s)" + (f" ({', '.join(f'{n}, {t}' for n, t in ps[:3])})" if ps else "") \
             + f", {len(sb['pending_bench'])} bench"
-        lines.append(pend + (". Results could still change." if ps else ". Results can't change; scores can."))
+        if sb["gain_unknown"]:
+            tail = ". Results could still change."
+        elif sb["flip_risk"]:
+            tail = ". Could still flip: " + "; ".join(f"{m['loser']['short']} vs {m['winner']['short']}"
+                                                     for m in sb["flip_risk"])
+        else:
+            tail = f", worth at most {signed(sb['max_gain'])} to any team. No result can change."
+        lines.append(pend + tail)
     lines.append("")
     short_of = {t["name"]: t["short"] for t in v["teams"].values()}
     st_parts = [f"{i} {short_of.get(s['team'], s['team'])} {s['wins']}-{s['losses']}" + (f"-{s['ties']}" if s["ties"] else "")
@@ -349,25 +485,58 @@ def _scoreboard(v: dict, n_superlatives: int, hits: bool = True) -> str:
     return "\n".join(lines).rstrip() + "\n"
 
 
-def scorecard(v: dict, t: dict) -> str:
-    star = v["star"]
+def awards_post(v: dict, max_chars: int = 1000) -> str:
+    """The second weekly message: every feature line and award that qualified."""
     sb = v["status_block"]
+    lines = [f"WORST BALL AWARDS | Week {v['week']} | {sb['word']}"] + list(v["superlatives"])
+    have = {x.split(":")[0] for x in lines}
+    for a in v.get("awards", []):
+        label = a["award"].title().replace("The ", "")
+        if label not in have and a["award"] != "MOST VALUABLE LIABILITY":
+            who = a["winner"]
+            for t in v["teams"].values():
+                who = who.replace(f"({t['name']})", f"({t['short']})")
+            line = f"{label}: {who}, {a['detail']}"
+            lines.append(star_numbers(line) if v["star"] else line)
+    while len("\n".join(lines)) > max_chars and len(lines) > 1:
+        lines.pop()
+    return "\n".join(lines) + "\n"
+
+
+def scorecard(v: dict, t: dict) -> str:
+    sb = v["status_block"]
+    star = "*" if (not v["final"] and t["pending"]) else ""
+    pending_names = {n for n, _, _ in t["pending"]}
     opp = v["teams"].get(t["opponent"]) if t["opponent"] is not None else None
     head = f"{t['short'].upper()} {signed(t['points'])}{star} | Wk {v['week']} {sb['word']}"
     if opp:
         res = {"W": "W", "L": "L", "T": "T"}.get(t["result"], "-")
-        head += (f" | {res} vs {opp['short']} {signed(opp['points'])}{star}, "
-                 f"by {unsigned(t['points'] - opp['points'])}{star}")
+        ostar = "*" if (not v["final"] and opp["pending"]) else ""
+        head += (f" | {res} vs {opp['short']} {signed(opp['points'])}{ostar}, "
+                 f"by {unsigned(t['points'] - opp['points'])}{star or ostar}")
     lines = [head]
     for s in t["starters"]:
         if s["vacant"]:
-            lines.append(f"{s['slot']} VACANT {signed(s['points'])}{star} | {s['note']}")
+            lines.append(f"{s['slot']} EMPTY {signed(s['points'])}: {s.get('why', '')}. "
+                         f"Charged as {_charge(s['note'])}")
         else:
-            lines.append(f"{s['slot']} {s['name']} {signed(s['points'])}{star} | {short_stat(s)}")
+            mark = "*" if s["name"] in pending_names else ""
+            lines.append(f"{s['slot']} {s['name']} {signed(s['points'])}{mark} | {short_stat(s)}")
     if t["pending"]:
         lines.append("Pending: " + "; ".join(f"{n} {', '.join(m)} ({k})" for n, k, m in t["pending"]))
     c = {k: signed(x) + star for k, x in t["components"].items()}
-    lines.append(f"Volume {c['volume']} | Mistakes {c['mistakes']} | Competence tax {c['competence_tax']} | "
-                 f"TD tax {c['td_tax']} | DST baseline {c['dst_baseline']} | Vacancy {c['vacancy']} | "
+    lines.append(f"Volume {c['volume']} | Mistakes {c['mistakes']} | Production {c['competence_tax']} | "
+                 f"TDs {c['td_tax']} | DST base {c['dst_baseline']} | Empty slots {c['vacancy']} | "
                  f"Final {c['final']}")
+    if star:
+        lines.append("* still waiting on data for these players; the rest is settled")
     return "\n".join(lines) + "\n"
+
+
+def _charge(note: str) -> str:
+    """The vacancy note, shortened: 'the week's worst NFL RB (Name -31.45) minus 2.00'."""
+    m = re.search(r"at ([A-Z/]+) this week \((.+?) \(([A-Z]+)\) ([-+]?[0-9.]+)", note or "")
+    tail = re.search(r"minus ([0-9.]+)", note or "")
+    if not m:
+        return note
+    return f"the week's worst NFL {m.group(1)} ({m.group(2)} {m.group(4)}) minus {tail.group(1) if tail else '2.00'}"

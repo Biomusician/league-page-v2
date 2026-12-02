@@ -114,7 +114,8 @@ def test_td_counterfactual_fixed_and_reoptimized(tmp_path):
     assert len(rev) == 1 and rev[0]["player"] == "A"
     assert rev[0]["fixed_lineup_total"] == D("17.00") and rev[0]["fixed_lineup_reverses"]
     assert rev[0]["reoptimized_total"] == D("17.00") and rev[0]["reoptimized_reverses"]
-    assert any("scoring counterfactual" in s for s in v["superlatives"])
+    assert any(s.startswith("TOUCHDOWN TRAGEDY: One lost by 1.00") and "scoring arithmetic" in s
+               for s in v["superlatives"])
 
 
 def test_audit_lists_every_revision_of_the_week(tmp_path):
@@ -136,7 +137,9 @@ def test_provisional_score_string_including_its_star_is_identical_in_all_three(t
     for t in v["teams"].values():
         s = pr.signed(t["points"]) + "*"
         assert f"{t['short']} {s}" in board
-        assert pr.scorecard(v, t).startswith(f"{t['short'].upper()} {s}")
+        card = pr.scorecard(v, t)
+        # scorecards star only what depends on pending data (a team with nothing pending is unstarred)
+        assert card.startswith(f"{t['short'].upper()} {pr.signed(t['points'])}{'*' if t['pending'] else ''} ")
         assert f"Team score: {s}" in reports.render_team(v, t)
 
 
@@ -168,3 +171,46 @@ def test_reoptimized_counterfactual_uses_stored_vacancy_costs_when_present():
             "bench": []}
     got = pr._reoptimize(team, "a", D("5"), ("RB",), {"RB": ("RB",)}, "points_first", {"RB": D("-31.00")})
     assert got == D("-15.00")
+
+
+def _player(name, pts, contribs, pos="WR", half=None, **kw):
+    return {"name": name, "points": D(pts), "total": D(pts), "position": pos, "vacant": False, "team_short": "T",
+            "contributions": contribs, "half_ppr": half, "participation": "PLAYED", "missing": [], "stat_line": "",
+            **kw}
+
+
+def C(rule, q, coef, cat):
+    return {"rule_id": rule, "label": rule.replace("_", " ").title(), "quantity": q, "coefficient": D(coef),
+            "points": D(coef) * q, "category": cat}
+
+
+def test_perfect_failure_needs_volume_and_no_competent_play():
+    clean = _player("Clank", "8.75", [C("target_no_catch", 7, "1.25", "inefficient_volume")])
+    tainted = _player("Mixed", "9.00", [C("target_no_catch", 8, "1.25", "inefficient_volume"),
+                                        C("reception", 1, "-1.00", "competence_penalty")])
+    tiny = _player("Tiny", "2.50", [C("target_no_catch", 2, "1.25", "inefficient_volume")])
+    v = {"teams": {1: {"starters": [clean, tainted, tiny], "bench": []}}}
+    assert pr.perfect_failure(v)["name"] == "Clank"
+
+
+def test_too_good_to_start_and_touchdown_tragedy_are_deterministic():
+    bench = [_player("Star", "-48.69", [], pos="RB", half=D("45.70")),
+             _player("Fine", "-5.00", [], pos="RB", half=D("12.00"))]
+    v = {"teams": {1: {"short": "Kats", "starters": [], "bench": bench}}}
+    assert pr.too_good_to_start(v)["name"] == "Star"
+    loser = {"short": "Gary", "starters": [_player("Cousins", "1.00", [C("pass_td", 1, "-6.00", "touchdown_penalty")])]}
+    m = {"tie": False, "forfeit": False, "margin": D("5.14"), "loser": loser, "winner": {"short": "Kats"}}
+    assert pr.touchdown_tragedy({"matchups": [m]})["cost"] == D("6.00")
+    m["margin"] = D("6.00")                      # not strictly greater: no tragedy
+    assert pr.touchdown_tragedy({"matchups": [m]}) is None
+
+
+def test_pending_drops_are_bounded_by_uncaught_targets():
+    caught_all = _player("Sure Hands", "3.00", [], values={"targets": 6, "receptions": 6})
+    caught_all["missing"] = ["drops"]
+    t = {"starters": [caught_all], "bench": []}
+    assert pr.pending_gain(t, D("2.00")) == (D("0.00"), False)
+    caught_all["values"] = {"targets": 7, "receptions": 5}
+    assert pr.pending_gain(t, D("2.00")) == (D("4.00"), False)
+    caught_all["missing"] = ["drops", "fumbles"]           # anything else pending: no bound
+    assert pr.pending_gain(t, D("2.00"))[1] is True

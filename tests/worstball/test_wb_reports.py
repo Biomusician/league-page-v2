@@ -110,6 +110,7 @@ def test_awards_use_opportunity_floors_and_omit_when_nobody_qualifies():
     starters = [
         P("One Carry", "0.65", rush_attempt=(1, "0.85"), rush_yard=(1, "-0.20")),     # below the floor
         P("Workhorse", "8.00", rush_attempt=(20, "17.00"), rush_yard=(45, "-9.00")),
+        P("Top Dog", "20.00"),        # wins MVL, so Workhorse is free to win THE BRICK WALL
     ]
     got = {a["award"]: a for a in aw.weekly_awards(starters, [])}
     assert got["THE BRICK WALL"]["winner"].startswith("Workhorse")
@@ -166,3 +167,11 @@ def test_output_paths_refuse_league_page_trees(where):
     with pytest.raises(ValueError):
         reports.safe_output_path(REPO_ROOT / where)
     assert reports.safe_output_path(REPO_ROOT / "data" / "worstball" / "x.html")
+
+
+def test_one_award_per_player_per_week():
+    star = P("Everything", "30.00", rush_attempt=(20, "40.00"), rush_yard=(10, "-10.00"))
+    other = P("Next Up", "5.00", rush_attempt=(15, "12.75"), rush_yard=(30, "-7.75"))
+    got = {a["award"]: a["winner"] for a in aw.weekly_awards([star, other], [])}
+    assert got["MOST VALUABLE LIABILITY"].startswith("Everything")
+    assert got["THE BRICK WALL"].startswith("Next Up")

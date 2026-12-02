@@ -29,12 +29,16 @@ def weekly_awards(starters: list[dict], teams: list[dict]) -> list[dict]:
     """starters: [{name, team_name, nfl_team, position, total, contributions:[{rule_id, quantity, points,
     category}]}]; teams: [{name, categories}]. Returns [{award, winner, detail}]."""
     out = []
+    won: set = set()
 
     def best(rows, key, label, detail):
-        rows = [r for r in rows]
+        # one award per player per week: a player who already won is skipped and
+        # the next qualifier inherits (priority = the order the awards are listed)
+        rows = [r for r in rows if (r["name"], r["team_name"]) not in won]
         if not rows:
             return
         top = sorted(rows, key=lambda r: (key(r), r["name"]))[0]
+        won.add((top["name"], top["team_name"]))
         out.append({"award": label, "winner": f"{top['name']} ({top['team_name']})", "detail": detail(top)})
 
     players = [p for p in starters if p["total"] is not None]
