@@ -1792,6 +1792,7 @@ def build_league(
     front = front_page.build({
         "week": week,
         "weeks_played": weeks_played_league,
+        "baseline_weeks_played": board.get("baseline_weeks_played"),
         "in_progress_week": live_week,
         "playoff_week_start": (league_data.get("settings") or {}).get("playoff_week_start"),
         "author_roster_id": league.author_roster_id,

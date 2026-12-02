@@ -808,6 +808,30 @@ def test_an_upset_needs_seeds_that_mean_something():
                   "change:upset") is not None
 
 
+def test_an_upset_needs_seeds_from_the_week_before_the_game():
+    """'Was 9th going in' is only true of the standings going in. Against a
+    baseline ten weeks old the seed is September's, so no upset is claimed;
+    the blowout, which needs no seed, stands."""
+    game = {"results": {"12:1": [9, 150.0, 2, 100.0]}, "weeks_played": 12}
+    stale = _diff({"weeks_played": 1}, game)
+    assert _by_id(stale, "change:upset") is None
+    assert _by_id(stale, "change:blowout") is not None
+    assert _by_id(_diff({"weeks_played": 11}, game), "change:upset") is not None
+
+
+def test_the_inbox_reports_how_old_its_baseline_is(league_env):
+    db, league, _tmp = league_env
+    with Storage(db) as s:
+        ci.record(s, league, SEASON, 1)
+        populate_matchups(s, league, week=2, teams=N,
+                          scores={rid: 100.0 + rid for rid in range(1, N + 1)})
+        s.set_meta("current_week", "2")
+        ci.record(s, league, SEASON, 2)
+        board = ci.build_inbox(s, league, SEASON)
+    assert board["baseline_weeks_played"] == 1
+    assert board["items"], "the week-2 results are in the diff"
+
+
 def test_a_side_at_zero_is_not_a_result_whatever_the_snapshot_says():
     """A snapshot stored before capture_state skipped weeks under way
     still pairs a 59.82 with a 0.00; the diff refuses it too."""

@@ -368,7 +368,15 @@ def diff_snapshots(before: dict, after: dict, names: dict[int, str],
     # Seeds mean nothing before a game has been played: the standings at
     # 0-0 are roster-id order, so "was 8th going in" would be a fact about
     # Sleeper's numbering. Blowouts and photo finishes need no seed.
-    seeds_meaningful = (before.get("weeks_played") or 0) > 0
+    # Nor are they "going in" when the baseline is older than the week
+    # before the game. Ten unpublished weeks put a week-12 upset against
+    # week-1 standings, and a team that was 12th in September was not 12th
+    # going into week 12.
+    before_played = before.get("weeks_played") or 0
+
+    def seeds_meaningful(game_week: int) -> bool:
+        return before_played > 0 and before_played >= game_week - 1
+
     for key, (rid_a, pts_a, rid_b, pts_b) in sorted(new_results.items()):
         if pts_a <= 0 or pts_b <= 0:
             # A side at 0.00 has not played. `capture_state` no longer
@@ -383,7 +391,7 @@ def diff_snapshots(before: dict, after: dict, names: dict[int, str],
         ev = [f"sleeper:matchup:{league_id}:{wk}:{key.split(':')[1]}"] if league_id else []
         seed_w, seed_l = _get(b_stand, win_rid), _get(b_stand, lose_rid)
         # upset: the lower-seeded team won, scaled by the seed gap it closed
-        if seeds_meaningful and seed_w and seed_l and seed_w - seed_l >= 2:
+        if seeds_meaningful(int(wk)) and seed_w and seed_l and seed_w - seed_l >= 2:
             gap = seed_w - seed_l
             items.append(_item(
                 f"change:upset:{key}", "result",
@@ -819,6 +827,10 @@ def build_inbox(storage: Storage, league: League, season: str,
         "issue_key": issue_key,
         "groups": group_items(shown),
         "baseline_at": (baseline or {}).get("taken_at"),
+        # How many weeks were complete when the baseline was taken. The
+        # public page needs it to tell "since the last issue" from "this
+        # week"; the two differ whenever an issue is skipped.
+        "baseline_weeks_played": ((baseline or {}).get("payload") or {}).get("weeks_played"),
         "latest_at": (latest or {}).get("taken_at"),
         "has_baseline": bool(latest and baseline),
         "items": shown,

@@ -137,6 +137,33 @@ def test_a_covered_week_never_leads_but_may_ride_along():
     assert kinds(front) == ["watch", "upset", "move"]
 
 
+def test_a_stale_baseline_does_not_run_as_this_week():
+    """Ten weeks unpublished: the baseline is week 1, the season is through
+    week 12. A leader change since September and a week-10 blowout went
+    under "Also this week". Only what is about week 12 may run."""
+    stale = dict(weeks_played=12, week=12, baseline_weeks_played=1)
+    items = [item("leader", 90), item("upset", 88, week=12),
+             item("blowout", 85, week=10), item("blowout", 70, week=12, item_id="now"),
+             item("watch", 60), item("move", 45, week=12)]
+    front = fp.build(ctx(**stale, items=items))
+    assert front["lead"]["item_id"] == "now"
+    assert kinds(front) == ["blowout", "watch", "move"]
+
+
+def test_a_baseline_one_week_old_runs_as_before():
+    fresh = dict(weeks_played=12, week=12, baseline_weeks_played=11)
+    front = fp.build(ctx(**fresh, items=[item("leader", 90), item("upset", 88, week=12),
+                                         item("watch", 60)]))
+    assert kinds(front) == ["leader", "upset", "watch"]
+
+
+def test_an_uncovered_older_week_is_not_this_week_but_a_covered_one_rides_along():
+    items = [item("watch", 60), item("blowout", 85, week=9),
+             item("upset", 80, week=9, horizon=HISTORICAL)]
+    front = fp.build(ctx(weeks_played=12, week=12, items=items))
+    assert kinds(front) == ["watch", "upset"]
+
+
 def test_featured_chooses_among_eligible_leads_only():
     """The Commissioner's box picks the lead from what may lead. It cannot
     make a Minor item or a covered week the most important event."""

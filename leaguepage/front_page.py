@@ -77,6 +77,12 @@ _RESULT_KINDS = {"standings", "leader", "cellar", "form", "upset", "blowout",
 # are not the boldest call or the best value on his own front page either;
 # a move he made is still news and may ride along.
 _PROMOTIONAL_KINDS = {"watch", "form", "draft", "value"}
+# Families measured against the Desk's baseline: what changed since the last
+# published issue. That is this week only while the issue is a week old.
+# After ten unpublished weeks the page ran a week-2 upset, a leader change
+# since September and a week-10 blowout under "Also this week".
+_SINCE_BASELINE = {"upset", "leader", "cellar", "standings", "playoff", "room",
+                   "record"}
 
 
 def season_state(weeks_played: int, week: int, playoff_week_start: int | None) -> str:
@@ -127,13 +133,36 @@ def _allowed(kind: str, state: str) -> bool:
     return True
 
 
+def _this_week(item: dict, weeks_played: int | None,
+               baseline_weeks_played: int | None) -> bool:
+    """Whether the item is about the newest finished week (or later).
+
+    Without `weeks_played` nothing is filtered. An item that names an
+    older week the paper never covered is not this week's news; one it did
+    cover is context and may ride along (HISTORICAL horizon, which `curate`
+    already keeps out of the lead). A baseline family needs its baseline to
+    be the week before; a missing baseline produced no such item at all.
+    """
+    if not weeks_played:
+        return True
+    week = item.get("week")
+    if (week is not None and int(week) < weeks_played
+            and item.get("horizon") != HISTORICAL):
+        return False
+    if item["kind"] in _SINCE_BASELINE and baseline_weeks_played is not None:
+        return int(baseline_weeks_played) >= weeks_played - 1
+    return True
+
+
 def _about_the_author(item: dict, author_roster_id: int | None) -> bool:
     return (author_roster_id is not None
             and [int(r) for r in (item.get("roster_ids") or [])] == [int(author_roster_id)])
 
 
 def curate(items: list[dict], *, state: str,
-           author_roster_id: int | None = None) -> list[dict]:
+           author_roster_id: int | None = None,
+           weeks_played: int | None = None,
+           baseline_weeks_played: int | None = None) -> list[dict]:
     """Choose what the page runs, from public items that already carry
     their score, band and horizon. Order and select; never re-score.
 
@@ -146,7 +175,8 @@ def curate(items: list[dict], *, state: str,
     After the lead, one item per family in ranking order, up to MAX_ITEMS.
     """
     pool = sorted((i for i in items
-                   if _allowed(i["kind"], state) and i["score"] >= SECONDARY_FLOOR),
+                   if _allowed(i["kind"], state) and i["score"] >= SECONDARY_FLOOR
+                   and _this_week(i, weeks_played, baseline_weeks_played)),
                   key=lambda i: -i["score"])
 
     def may_lead(i: dict) -> bool:
@@ -218,7 +248,9 @@ def build(ctx: dict) -> dict:
     state = season_state(weeks_played, week, ctx.get("playoff_week_start"))
 
     items = curate(ctx.get("items") or [], state=state,
-                   author_roster_id=ctx.get("author_roster_id"))
+                   author_roster_id=ctx.get("author_roster_id"),
+                   weeks_played=weeks_played,
+                   baseline_weeks_played=ctx.get("baseline_weeks_played"))
     show_standings = weeks_played > 0
     return {
         "state": state,

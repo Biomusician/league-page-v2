@@ -3711,3 +3711,25 @@ only. conftest points the settings loader at a missing file, so every one
 of them skipped. They now read `.env` themselves, assert only absences,
 and print nothing from it. Why: a check that can never pass gets skipped,
 and a pre-push check that takes forty minutes does not get run.
+
+## 2026-12-01 — "Also this week" means the newest finished week
+
+The front page's briefing curates the Change Inbox, and the inbox diffs
+against the Desk's baseline: everything since the last published issue.
+With an issue every week those are the same thing. With ten weeks
+unpublished they are not. The redeploy build ran a week-2 upset ("was 12th
+going in", September's seed), a leader change since September and a
+week-10 blowout under "Also this week".
+
+Two rules now. An upset claims a seed "going in" only when the baseline is
+from the week before the game; otherwise the diff makes no upset, and the
+blowout or photo finish, which needs no seed, still stands. This fixes the
+Desk's copy too. And the public briefing runs a baseline-measured family
+(upset, leader, cellar, standings, playoff, room, record) only while the
+baseline is a week old, and never an item about an older week the paper did
+not cover. A covered week still rides along under a lead, as before.
+
+The Desk keeps the whole backlog. An unpublished week is still editorial
+material however old it is (2026-09-23); only the public "this week"
+label had to be true. Why: a skipped issue should make the front page
+quieter, not wrong.
