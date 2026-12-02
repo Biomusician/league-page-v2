@@ -27,6 +27,7 @@ ZERO = Decimal(0)
 SCHEDULED = "SCHEDULED"
 IN_PROGRESS = "IN_PROGRESS"
 PROVISIONAL = "PROVISIONAL"
+DATA_COMPLETE = "DATA_COMPLETE"   # every source and roster record present; settlement window still open
 INCOMPLETE = "INCOMPLETE"
 FINAL = "FINAL"
 CORRECTED = "CORRECTED"

@@ -100,6 +100,40 @@ CREATE TABLE IF NOT EXISTS corrections (
     details_json TEXT NOT NULL,
     PRIMARY KEY (run_id)
 );
+CREATE TABLE IF NOT EXISTS official_results (
+    competition_id TEXT NOT NULL,
+    week INTEGER NOT NULL,
+    run_id INTEGER NOT NULL,
+    locked_at TEXT NOT NULL,
+    how TEXT NOT NULL,                 -- SETTLED | RULING
+    PRIMARY KEY (competition_id, week)
+);
+CREATE TABLE IF NOT EXISTS rulings (
+    ruling_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    competition_id TEXT NOT NULL,
+    week INTEGER NOT NULL,
+    from_run_id INTEGER NOT NULL,
+    to_run_id INTEGER NOT NULL,
+    reason TEXT NOT NULL,
+    decided_by TEXT NOT NULL,
+    decided_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS playoff_seeding (
+    competition_id TEXT PRIMARY KEY,
+    seeds_json TEXT NOT NULL,          -- [roster_id, ...] seed 1 first
+    standings_json TEXT NOT NULL,
+    based_on_json TEXT NOT NULL,       -- week -> official run_id
+    frozen_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS playoff_rounds (
+    competition_id TEXT NOT NULL,
+    round INTEGER NOT NULL,
+    week INTEGER NOT NULL,
+    games_json TEXT NOT NULL,          -- [{high_seed, low_seed, high, low, high_points, low_points, winner}]
+    decided_from_run_id INTEGER NOT NULL,
+    decided_at TEXT NOT NULL,
+    PRIMARY KEY (competition_id, round)
+);
 CREATE TABLE IF NOT EXISTS week_current (
     competition_id TEXT NOT NULL,
     week INTEGER NOT NULL,

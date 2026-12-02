@@ -236,10 +236,18 @@ def week_status(sd: nz.SeasonData, week: int, result: wk.WeekResult, *, settleme
                 provisional = True
             reasons.append(text)
     _, last = week_window(sd, week)
-    settle_at = last + timedelta(hours=settlement_hours)
-    if as_of < settle_at:
+    ended = week_completed_at(sd, week)
+    settling = False
+    if ended is None:
         provisional = True
-        reasons.append(f"settlement window open until {settle_at.isoformat(timespec='minutes')}")
+        reasons.append("no completion time for the week's last game yet")
+    else:
+        # 72 h after the final game actually ENDED (its last play), not after kickoff
+        settle_at = ended + timedelta(hours=settlement_hours)
+        if as_of < settle_at:
+            settling = True
+            reasons.append(f"settles {settle_at.isoformat(timespec='minutes')} "
+                           f"({settlement_hours} h after the last game ended {ended.isoformat(timespec='minutes')})")
     data_ts = sd.revisions["stats_player"]["updated_at"]
     try:
         if datetime.fromisoformat(data_ts.replace("Z", "+00:00")) < last + timedelta(hours=4):
@@ -252,7 +260,24 @@ def week_status(sd: nz.SeasonData, week: int, result: wk.WeekResult, *, settleme
         return wk.INCOMPLETE, reasons
     if provisional:
         return wk.PROVISIONAL, reasons
+    if settling:
+        return wk.DATA_COMPLETE, reasons
     return wk.FINAL, reasons
+
+
+def week_completed_at(sd: nz.SeasonData, week: int) -> datetime | None:
+    """When the week's last game ended: the latest last-play timestamp across its
+    games. None until every scheduled game is complete and timestamped."""
+    games = nz.scheduled_games(sd, week)
+    if not games or len(nz.completed_games(sd, week)) < len(games):
+        return None
+    stamps = []
+    for g in games:
+        t = sd.pbp["games"].get(g, {}).get("last_play_utc")
+        if not t:
+            return None
+        stamps.append(datetime.fromisoformat(t.replace("Z", "+00:00")))
+    return max(stamps)
 
 
 def run_week(config: dict, week: int, *, wb_db_path: Path = db.DB_PATH, league_db_path: Path | None = None,
@@ -306,7 +331,12 @@ def run_week(config: dict, week: int, *, wb_db_path: Path = db.DB_PATH, league_d
     else:
         mappings = idn.resolve(sleeper_ids, all_meta, index, idn.load_overrides())
     rosters = build_player_weeks(sd, week, locks, all_meta, mappings, pidx)
-    pairs = ls.pairings(con_l, league_id, week)
+    if week in (config.get("playoffs") or {}).get("weeks", []):
+        # Worst Ball's own bracket, never Sleeper's (which follows conventional standings)
+        from leaguepage.worstball import settlement
+        pairs = settlement.playoff_pairings(con, config, week) if con is not None else []
+    else:
+        pairs = ls.pairings(con_l, league_id, week)
     names = ls.public_team_names(con_l, sl["league_slug"], sorted(rosters))
     pool = pool_minimums(sd, week, ruleset, profile)
     slots = tuple(config["lineup"])

@@ -28,7 +28,7 @@ csv.field_size_limit(1 << 30)
 
 SCRIMMAGE = {"pass", "run", "qb_kneel", "qb_spike"}
 SPECIAL = {"kickoff", "punt", "field_goal", "extra_point"}
-DERIVE_VERSION = "3"   # bump when the derivation logic changes
+DERIVE_VERSION = "4"   # bump when the derivation logic changes
 
 
 def open_csv(path: Path):
@@ -96,6 +96,10 @@ def derive_pbp(path: Path, required: tuple = ()) -> dict:
             games[gid] = {"season_type": p["season_type"], "week": _int(p["week"]),
                           "home": p["home_team"], "away": p["away_team"], "plays": 0}
         games[gid]["plays"] += 1
+        tod = p.get("time_of_day") or ""
+        if tod and tod != "NA" and tod > games[gid].get("last_play_utc", ""):
+            # UTC time of the latest play: when the game actually ended (settlement clock)
+            games[gid]["last_play_utc"] = tod
         pt, pos, de = p["play_type"], p["posteam"], p["defteam"]
 
         if pt != "no_play" and not f["two_point_attempt"]:

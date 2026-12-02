@@ -275,7 +275,7 @@ def run_rows(con, run_id: int) -> dict:
     }
 
 
-COUNTED_STATUSES = (wk.FINAL, wk.CORRECTED, wk.PROVISIONAL)
+COUNTED_STATUSES = (wk.FINAL, wk.CORRECTED, wk.PROVISIONAL, wk.DATA_COMPLETE)
 
 
 def season_results(con, competition_id: str, through_week: int | None = None,
