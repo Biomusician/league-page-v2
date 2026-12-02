@@ -150,8 +150,13 @@ def big_loss():
 def test_a_forfeit_loses_its_playoff_game_whatever_its_points(con):
     _season(con)
     stl.freeze_seeding(con, CONFIG)
-    rosters = {1: big_loss(), 2: team(12), 3: team(11), 4: {}}      # roster 4 fields nobody: forfeit
-    w = wk.compute_week(3, rosters, [(1, 4), (2, 3)], RS, "CORE", ("RB",), {"RB": ("RB",)},
+    # two RB slots: roster 1 starts two disasters, roster 4 one decent RB and
+    # an empty slot (a forfeit), so the forfeiting team has more points. The
+    # vacancy guard keeps the empty slot below every rostered score.
+    second = {"q": wk.PlayerWeek("q", "Breakaway Two", ("RB",), "T", big_loss()["p"].line, PLAYED)}
+    rosters = {1: {**big_loss(), **second}, 2: {**team(12), "q": team(10)["p"]}, 3: {**team(11), "q": team(9)["p"]},
+               4: team(12)}
+    w = wk.compute_week(3, rosters, [(1, 4), (2, 3)], RS, "CORE", ("RB", "RB"), {"RB": ("RB",)},
                         {"policy": "D", "margin": "2.00", "fallback": "-15.00"}, POOL)
     assert w.teams[4].total > w.teams[1].total and w.results[4]["result"] == "L"
     comp.record_week(con, CID, w, status=wk.FINAL, reasons=[], source_revisions={},

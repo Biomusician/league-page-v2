@@ -248,9 +248,14 @@ def accelerated_settle(cfg, a, now, p, con, sd, log) -> int:
         if a.dry_run:
             log(f"[{cid}] week {w}: would try accelerated settlement before week {w + 1}'s lock")
             continue
-        run = pl.run_week(cfg, w, season_data=sd, participation=el.load_participation(cfg["season"]), as_of=now)
-        log(f"[{cid}] week {w}: {run.status} (accelerated check)")
-        settle_and_advance(cfg, con, p, log)
+        try:
+            run = pl.run_week(cfg, w, season_data=sd, participation=el.load_participation(cfg["season"]),
+                              as_of=now)
+            log(f"[{cid}] week {w}: {run.status} (accelerated check)")
+            settle_and_advance(cfg, con, p, log)
+        except stl.SettlementError as e:
+            # e.g. playoff seeding not frozen yet: the week waits, as in score_job (critic 3)
+            log(f"[{cid}] week {w}: waiting ({e})")
     return 0
 
 

@@ -110,6 +110,8 @@ CREATE TABLE IF NOT EXISTS forecast_batch_meta (
 );
 -- one batch per (week, method, ruleset): nobody can keep several and pick the best later
 CREATE UNIQUE INDEX IF NOT EXISTS forecast_batch_once ON forecast_batches (season, week, method, ruleset_fingerprint);
+-- the fingerprint hashes a ruleset's notes too: one batch per ruleset KEY as well
+CREATE UNIQUE INDEX IF NOT EXISTS forecast_batch_once_key ON forecast_batches (season, week, method, ruleset_key);
 CREATE TRIGGER IF NOT EXISTS forecast_batches_no_update BEFORE UPDATE ON forecast_batches
     BEGIN SELECT RAISE(ABORT, 'forecasts are insert-only'); END;
 CREATE TRIGGER IF NOT EXISTS forecast_batches_no_delete BEFORE DELETE ON forecast_batches
@@ -241,6 +243,9 @@ def connect(path: Path = DB_PATH) -> sqlite3.Connection:
     con = sqlite3.connect(path, timeout=15, isolation_level=None)
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA foreign_keys=ON")
+    # without this, INSERT OR REPLACE deletes the old row WITHOUT firing the
+    # insert-only tables' delete triggers, and a forecast could be rewritten
+    con.execute("PRAGMA recursive_triggers=ON")
     con.executescript(SCHEMA)
     return con
 

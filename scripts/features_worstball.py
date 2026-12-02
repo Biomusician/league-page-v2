@@ -42,13 +42,18 @@ def lock_week(con, cid: str, week: int) -> int | None:
     return r["w"] if r and r["w"] is not None else None
 
 
+PRIMARY_METHOD = "wb-baseline-1"
+
+
 def stored_forecast(con, season: int, week: int, rs) -> tuple:
-    """(batch row, gsis -> (expected per week, p available)) for the newest
-    stored batch for this week and ruleset, read-only; (None, {}) if none."""
+    """(batch row, gsis -> (expected per week, p available)) for the batch of
+    the PRE-REGISTERED primary method (FORECAST_PROTOCOL.md: wb-baseline-1)
+    for this week and ruleset, read-only; (None, {}) if none. Never the
+    newest or best of several batches: that would be choosing a forecast."""
     try:
         b = con.execute("SELECT batch_id, method, created_at, data_through_week FROM forecast_batches "
-                        "WHERE season=? AND week=? AND ruleset_fingerprint=? ORDER BY batch_id DESC LIMIT 1",
-                        (season, week, rs.fingerprint)).fetchone()
+                        "WHERE season=? AND week=? AND ruleset_fingerprint=? AND method=?",
+                        (season, week, rs.fingerprint, PRIMARY_METHOD)).fetchone()
     except sqlite3.OperationalError:
         return None, {}
     if b is None:
@@ -157,8 +162,9 @@ def main() -> int:
             starts = f", {o['verified_starts']} verified starts" if pos == "QB" else ""
             L.append(f"| {pos} | {x['name']} ({x['team']}) | {o['games']}/{o['scheduled']}{starts} | "
                      f"{o['inactive']} / {o['reserve']} / {o['not_used']} / {o['off_roster']} | {snap} | "
-                     f"{o['opp_share']:.2f} ({o['recent_opp_share']:.2f}) | {o['epg']:.2f} | "
-                     f"{f['state']} x{f['run']} | {f['p_fwd']:.2f} | {f['epv_fwd']:.2f} |")
+                     + (f"{o['opp_share']:.2f} ({o['recent_opp_share']:.2f})" if o["opp_share"] is not None
+                        else "unknown")
+                     + f" | {o['epg']:.2f} | {f['state']} x{f['run']} | {f['p_fwd']:.2f} | {f['epv_fwd']:.2f} |")
     L += ["", "Rows after the top five in a position are the highest value-per-game players whose FORWARD p is "
           "below 0.5."]
 

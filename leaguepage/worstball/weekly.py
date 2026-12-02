@@ -125,10 +125,17 @@ def compute_week(week: int, rosters: dict, pairings: list, ruleset: Ruleset, pro
                  slot_eligibility: dict, vacancy_policy: dict, pool_minimums: dict,
                  objective: str = lu.FILLED_FIRST) -> WeekResult:
     """rosters: roster_id -> {sleeper_id: PlayerWeek} (the locked roster)."""
-    positions = (vc.slot_groups({s: slot_eligibility[s] for s in dict.fromkeys(slots)})
+    eligible = []
+    for players in rosters.values():
+        scores = {sid: scoring.score_line(pw.line, ruleset, profile)
+                  for sid, pw in players.items() if pw.line is not None}
+        eligible += [(players[c.player_id].name, c.positions, c.points) for c in team_candidates(players, scores)]
+    positions = (vc.slot_groups({s: slot_eligibility[s] for s in dict.fromkeys(slots)},
+                                [e[1] for e in eligible])
                  if vacancy_policy.get("policy") == "G" else {s: tuple(slot_eligibility[s]) for s in slots})
     rules = {s: vc.vacancy_rule(s, positions[s], vacancy_policy, pool_minimums)
              for s in dict.fromkeys(slots)}
+    rules = vc.guard_rules(rules, positions, vacancy_policy, eligible)
     teams = {rid: compute_team(rid, players, ruleset, profile, slots, slot_eligibility, rules, objective)
              for rid, players in sorted(rosters.items())}
     results = {}

@@ -268,11 +268,20 @@ def draft_board(recs: list[Rec], season: int, score, min_pool_weeks: int = 6) ->
     return {k: _mean(v) for k, v in prior.items() if len(v) >= min_pool_weeks}
 
 
-def draft(prior_ppg: dict, n_teams: int = 12, rng: random.Random | None = None) -> list[list[tuple]]:
+def draft(prior_ppg: dict, n_teams: int = 12, rng: random.Random | None = None,
+          board_noise: float = 0.0) -> list[list[tuple]]:
     """Snake draft by prior-season points per game, filling a fixed template.
-    prior_ppg: (pid, pos) -> ppg. Ties and order are seeded for reproducibility."""
+    prior_ppg: (pid, pos) -> ppg. Ties and order are seeded for reproducibility.
+
+    With board_noise = 0 every seed drafts the same 12 rosters (only the seat
+    order is shuffled), so N simulated leagues are one draft relabelled N
+    times (tranche-3 Specialist H). board_noise > 0 adds seeded Gaussian noise
+    (that SD, in points per game) to every board value, so each league drafts
+    distinct rosters (Specialist B used 2.0 against a board SD of about 2.6)."""
     rng = rng or random.Random(0)
-    board = sorted(prior_ppg.items(), key=lambda kv: (-kv[1], kv[0]))
+    values = ({k: v + rng.gauss(0.0, board_noise) for k, v in sorted(prior_ppg.items())}
+              if board_noise else prior_ppg)
+    board = sorted(values.items(), key=lambda kv: (-kv[1], kv[0]))
     teams = [[] for _ in range(n_teams)]
     need = [dict(ROSTER_TEMPLATE) for _ in range(n_teams)]
     order = list(range(n_teams))
@@ -306,7 +315,7 @@ def played_minimums(players: dict, score) -> dict:
 
 def simulate_season(recs: list[Rec], season: int, score, *, n_teams: int = 12, leagues: int = 20,
                     vacancy_policy: dict | None = None, seed: int = 1, streaming: bool = False,
-                    objective: str = "filled_first") -> dict:
+                    objective: str = "filled_first", board_noise: float = 0.0) -> dict:
     """Draft on season-1 ppg, play season with automatic lineups. Returns team-week metrics.
 
     Vacancies cost what production charges (policy C over everyone who played,
@@ -322,16 +331,18 @@ def simulate_season(recs: list[Rec], season: int, score, *, n_teams: int = 12, l
             by_week[r.week][(r.pid, r.pos)] = r
     pool_by_week = pools([r for r in recs if r.season == season])
     vacancy_policy = vacancy_policy or {"policy": "C", "margin": "2.00", "fallback": "-15.00"}
+    # policy G charges one value per connected slot group, as weekly.compute_week does
+    slot_pos = vc.slot_groups(ELIG) if vacancy_policy.get("policy") == "G" else ELIG
     team_scores, margins, pos_contrib, vacancies = [], [], defaultdict(list), 0
     slots_filled = 0
     rng = random.Random(seed)
     for lg in range(leagues):
-        teams = draft(prior_ppg, n_teams, random.Random(seed * 1000 + lg))
+        teams = draft(prior_ppg, n_teams, random.Random(seed * 1000 + lg), board_noise=board_noise)
         drafted = {key for roster in teams for key in roster}
         to_date: dict = defaultdict(list)
         for week, players in sorted(by_week.items()):
             mins = played_minimums(players, score)
-            rules_v = {s: vc.vacancy_rule(s, ELIG[s], vacancy_policy, mins) for s in set(LINEUP)}
+            rules_v = {s: vc.vacancy_rule(s, slot_pos[s], vacancy_policy, mins) for s in set(LINEUP)}
             costs = {s: r.points for s, r in rules_v.items()}
             # every undrafted player with a line this week, ranked by prior-season board value, else
             # season-to-date mean: whether he gets an opportunity this week is NOT known to the picker

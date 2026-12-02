@@ -37,3 +37,26 @@ def test_acceleration_never_delays_settlement():
     far_lock = ENDED + timedelta(days=10)
     deadline, early = pl.settle_deadline(ENDED, hours=72, accelerated=ACCEL, next_lock=far_lock)
     assert not early and deadline == ENDED + timedelta(hours=72)
+
+
+def test_a_late_week_is_not_labelled_settled_early():
+    """Critic 3: a consequential week whose data arrived after the ordinary
+    72-hour deadline was still labelled 'settled early'."""
+    from types import SimpleNamespace
+    from unittest import mock
+    from leaguepage.worstball import weekly as wk
+    sd = SimpleNamespace(stats_player={("g1", "x"): {}}, stats_team={("g1", "T"): {}}, pbp={"games": {"g1"}},
+                         revisions={"stats_player": {"updated_at": "2026-12-20T00:00:00Z"}})
+    result = SimpleNamespace(teams={})
+    with mock.patch("leaguepage.nfl_stats.normalize.scheduled_games", return_value=["g1"]), \
+            mock.patch("leaguepage.nfl_stats.normalize.completed_games", return_value=["g1"]), \
+            mock.patch.object(pl, "week_window", return_value=(ENDED, ENDED)), \
+            mock.patch.object(pl, "week_completed_at", return_value=ENDED):
+        def status(as_of):
+            return pl.week_status(sd, 14, result, settlement_hours=72, as_of=as_of, lock_ok=True,
+                                  accelerated=ACCEL, next_lock=NEXT_LOCK)
+        early = status(NEXT_LOCK - timedelta(minutes=30))
+        assert early[0] == wk.FINAL and any(r.startswith("settled early") for r in early[1])
+        late = status(ENDED + timedelta(hours=80))
+        assert late[0] == wk.FINAL and not any(r.startswith("settled early") for r in late[1])
+

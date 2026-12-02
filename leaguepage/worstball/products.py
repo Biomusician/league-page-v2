@@ -64,6 +64,12 @@ def short_stat(s: dict) -> str:
     return s.get("stat_line", "")
 
 
+def chat_len(text: str) -> int:
+    """Length as a chat client counts it: UTF-16 code units, so an emoji is 2
+    (critic 3: a 997-character message was 1002 units)."""
+    return len(text.encode("utf-16-le")) // 2
+
+
 def _et(stamp: str) -> str:
     t = datetime.fromisoformat(stamp).astimezone(EASTERN)
     hour = t.strftime("%I").lstrip("0")
@@ -71,14 +77,12 @@ def _et(stamp: str) -> str:
 
 
 def _settles_et(view: dict) -> str | None:
-    """Both reason formats ever stored: 'settles <iso> (...)' and the older
-    'settlement window open until <iso>'."""
+    """The settlement time from a 'settles <iso> (...)' reason. The older
+    'settlement window open until <iso>' reason was computed from the last
+    KICKOFF, not the last game's end, so it is up to hours early; a run that
+    still carries it shows no time rather than a wrong one (critic 3)."""
     for r in view.get("status_reasons", []):
-        stamp = None
-        if r.startswith("settles "):
-            stamp = r.split(" ")[1]
-        elif r.startswith("settlement window open until "):
-            stamp = r.rsplit(" ", 1)[1]
+        stamp = r.split(" ")[1] if r.startswith("settles ") else None
         if stamp:
             try:
                 return _et(stamp)
@@ -428,7 +432,7 @@ def scoreboard(v: dict, max_chars: int = 1000) -> str:
     plan = [(k, True) for k in range(n, min(n, 2) - 1, -1)] + [(k, False) for k in range(n, -1, -1)]
     for k, hits in plan:
         text = _scoreboard(v, k, hits)
-        if len(text) <= max_chars:
+        if chat_len(text) <= max_chars:
             return text
     raise OverBudget(f"the scoreboard needs {len(text)} characters even with nothing optional left "
                      f"(limit {max_chars}); set short_names in the league config")
@@ -473,7 +477,8 @@ def _scoreboard(v: dict, n_superlatives: int, hits: bool = True) -> str:
             tail = ". Could still flip: " + "; ".join(f"{m['loser']['short']} vs {m['winner']['short']}"
                                                      for m in sb["flip_risk"])
         else:
-            tail = f", worth at most {signed(sb['max_gain'])} to any team. No result can change."
+            tail = (f". No pending stat can close any game's margin (largest possible swing "
+                    f"{signed(sb['max_gain'])}).")
         lines.append(pend + tail)
     lines.append("")
     short_of = {t["name"]: t["short"] for t in v["teams"].values()}
@@ -498,7 +503,7 @@ def awards_post(v: dict, max_chars: int = 1000) -> str:
                 who = who.replace(f"({t['name']})", f"({t['short']})")
             line = f"{label}: {who}, {a['detail']}"
             lines.append(star_numbers(line) if v["star"] else line)
-    while len("\n".join(lines)) > max_chars and len(lines) > 1:
+    while chat_len("\n".join(lines)) > max_chars and len(lines) > 1:
         lines.pop()
     return "\n".join(lines) + "\n"
 

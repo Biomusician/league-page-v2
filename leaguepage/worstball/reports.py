@@ -405,17 +405,17 @@ def split_messages(sections: list[list[str]], max_chars: int) -> list[str]:
     line longer than the limit is an error: never cut a line in half."""
     for sec in sections:
         for line in sec:
-            if len(line) > max_chars:
+            if pr.chat_len(line) > max_chars:
                 raise ValueError(f"a line is longer than the {max_chars}-character limit: {line[:60]}...")
     chunks: list[list[str]] = []
     for sec in sections:
         text = "\n".join(sec)
-        if len(text) <= max_chars:
+        if pr.chat_len(text) <= max_chars:
             chunks.append(sec)
             continue
         header, cur = sec[0], [sec[0]]
         for line in sec[1:]:
-            if len("\n".join(cur + [line])) > max_chars:
+            if pr.chat_len("\n".join(cur + [line])) > max_chars:
                 chunks.append(cur)
                 cur = [f"{header} (cont.)", line]
             else:
@@ -425,7 +425,7 @@ def split_messages(sections: list[list[str]], max_chars: int) -> list[str]:
     for c in chunks:
         block = "\n".join(c)
         candidate = f"{cur}\n\n{block}" if cur else block
-        if len(candidate) <= max_chars:
+        if pr.chat_len(candidate) <= max_chars:
             cur = candidate
         else:
             messages.append(cur)

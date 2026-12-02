@@ -73,3 +73,66 @@ batch chosen from several; scores under a different ruleset body; "calibrated"
 from one week. `created_at` is the local clock's word: a commit of a batch's
 `batch_sha256` pushed before kickoff would be the only third-party timestamp,
 and pushing is the Commissioner's call.
+
+## Addendum, 2026-12-02 (still before week 13's first kickoff)
+
+A critic found that the store and the scoring code did not yet match this
+protocol. Fixed before any outcome exists; nothing about the forecasts
+changed.
+
+**Pinned digests (version 2: every column of every forecast row and of the
+batch row).** Computed from the database on 2026-12-02 before kickoff;
+`forecast.verify_batch` and `scripts/forecast_worstball.py --evaluate`
+recompute them. Batches 1-3 had no digest at all before this.
+
+| Batch | v2 digest |
+|---|---|
+| 1 | 0bedea97d0527bdb2f0f26fe5d355b8b661541267c90627a77f8bd96eabc20e3 |
+| 2 | 22c01daeacf7b72cf8ab942c8e66d469ed41b21a5d865046c92d575a6fe0d2ba |
+| 3 | dc0cf65533fc91cfc15ca6c5908db9f071a1c059142ccd0603bebd58967333a0 |
+| 4 | 8f19c21211cab71565e3a53eb4661818d9a00a08c239213ed8de4bc75321ba12 |
+| 5 | 1eebe16782a98d73d80356c9d50422c3f76f08a14a0acb726c60e36bf6987fb4 |
+| 6 | 3b086e0c7ab5b76a380a56db77bc370abaf2bf7bed68ae574669a82cbae2c4cd |
+
+Batches 4-6 also keep their original (version 1) digests above, which still
+verify.
+
+**Store.** `INSERT OR REPLACE` could rewrite a row without firing the
+no-delete triggers (SQLite fires delete triggers on REPLACE only with
+`recursive_triggers`, now on for every connection). One batch per (week,
+method, ruleset key) as well as per fingerprint, so a notes-only edit of a
+ruleset file cannot open a second batch. The method must be one of the two
+named here. The three rulesets' exact bodies are stored (`ruleset_bodies`);
+a batch is scored from its stored body, never from a file that may have
+been edited since.
+
+**When outcomes are recorded.** Only when the week would be FINAL: every
+game final with stat and play-by-play rows, the stat file newer than the
+last game's end, 72 hours after that end, every forecast player who has a
+stat row scorable, and no forecast player's line missing charting.
+Otherwise nothing is written (an outcome is written once and never revised,
+so recording early would have marked every player unavailable for good).
+
+**Exact measures** (`forecast.evaluate`):
+
+- Availability: Brier score; base rate = the evaluated week's own rate per
+  position (climatology); skill = 1 - Brier / base-rate Brier.
+- Given an appearance: squared error, MAE, 80% coverage, interval score
+  (alpha 0.2: width + 10 x the distance outside), Spearman by position (at
+  least 5 players).
+- Reference ("position mean x availability", from the same inputs): per
+  position, the mean Worst Ball points per eligible appearance over the same
+  season's earlier weeks, and the share of team games with an eligible
+  appearance among players who appeared. Skill = 1 - MSE / reference MSE;
+  the per-week MAE is compared with the reference's.
+- The two methods are compared on the players both batches cover.
+- Across weeks: a week-block bootstrap 80% interval of the per-week skill;
+  "no claim" before 4 weeks.
+
+**Known limitation of the primary method, kept as registered.**
+wb-baseline-1 reads no roster status: on week 13, ten players cut or on
+reserve by week 12 (Rodgers 0.68, Dobbins 0.68, Nacua 0.53) are forecast to
+appear, and four carry a stale team. It is judged as registered; a player
+who does not appear counts as unavailable, which is the method's own error.
+Changing it now would be choosing a method after seeing its forecasts. The
+features report now shows only the primary method's batch, never "the newest".

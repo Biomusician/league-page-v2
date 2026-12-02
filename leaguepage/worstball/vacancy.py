@@ -76,10 +76,18 @@ def starter_pool_minimums(scored: list[tuple], positions: tuple = ("QB", "RB", "
     return out
 
 
-def slot_groups(slot_eligibility: dict) -> dict:
+def slot_groups(slot_eligibility: dict, player_positions=()) -> dict:
     """slot -> every position reachable through slots that share a position
-    (connected components of the slot/position eligibility graph)."""
+    (connected components of the slot/position eligibility graph).
+
+    player_positions: the position sets of the week's eligible players. A
+    player eligible at positions in two groups (a QB/TE) joins them: without
+    that, he faces a different vacancy value depending on the slot he fills
+    and the group-C guarantee fails (tranche-3 critic 1). Only real slots are
+    returned."""
     groups = {s: set(p) for s, p in slot_eligibility.items()}
+    for i, ps in enumerate(sorted({tuple(sorted(x)) for x in player_positions if len(set(x)) > 1})):
+        groups[("player", i)] = set(ps)
     changed = True
     while changed:
         changed = False
@@ -89,7 +97,38 @@ def slot_groups(slot_eligibility: dict) -> dict:
                     merged = groups[a] | groups[b]
                     groups[a], groups[b] = merged, set(merged)
                     changed = True
-    return {s: tuple(sorted(p)) for s, p in groups.items()}
+    return {s: tuple(sorted(p)) for s, p in groups.items() if s in slot_eligibility}
+
+
+def guard_rules(rules: dict, slot_positions: dict, policy: dict, eligible: list) -> dict:
+    """Policies C, D and G promise an empty slot is worse than any start a
+    manager could have made. Their minimum comes from nflverse positions, but
+    eligibility is Sleeper's: a player Sleeper lists as a WR whose game lines
+    say CB (Travis Hunter, 2026) never enters the WR minimum, and a fallback
+    value is tied to no score at all. So: no slot may be milder than (the
+    lowest score of any eligible rostered player who can fill it) - margin.
+
+    eligible: [(name, positions, total)] for every eligible player on any
+    roster in the league this week. Returns the same rules, a few lowered.
+    This makes the value depend on league rosters, but only when it binds,
+    which the rule's explanation then says."""
+    kind = policy.get("policy", "C")
+    if kind not in ("C", "D", "G"):
+        return rules
+    margin = Decimal(policy.get("margin", "2.00"))
+    out = dict(rules)
+    for slot, rule in rules.items():
+        fits = [(total, name) for name, positions, total in eligible
+                if total is not None and set(positions) & set(slot_positions[slot])]
+        if not fits:
+            continue
+        low, who = min(fits)
+        if rule.points > low - margin:
+            out[slot] = VacancyRule(slot, low - margin, rule.forfeit,
+                                    f"empty {slot}: {who} (rostered, eligible here) scored {low}, below the "
+                                    f"NFL-wide minimum for {'/'.join(slot_positions[slot])}; vacancy is that minus "
+                                    f"{margin}")
+    return out
 
 
 def vacancy_rule(slot: str, slot_positions: tuple, policy: dict, pool_minimums: dict) -> VacancyRule:

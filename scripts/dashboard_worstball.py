@@ -107,9 +107,13 @@ def main() -> int:
               + "".join(f"<details><summary>{e(v['teams'][rid]['short'])}</summary><pre>{e(c)}</pre></details>"
                         for rid, c in cards.items())))
     awards = [f"<li>{e(x)}</li>" for x in v["superlatives"]]
+    said = " ".join(v["superlatives"]).upper()
     for a in v["awards"]:
+        if a["award"].upper() in said:          # already a superlative line: do not list it twice
+            continue
         awards.append(f"<li><b>{e(a['award'].title())}</b>: {e(a['winner'])}, {e(a['detail'])}</li>")
-    S.append(("funny", "What was funny this week", f"<ul>{''.join(awards)}</ul>"))
+    S.append(("funny", "What was funny this week" + (" (provisional: numbers may still move)" if star else ""),
+              f"<ul>{''.join(awards)}</ul>"))
     S.append(("standings", f"Standings{star}",
               table(["#", "Team", "W-L-T", "PF", "All-play", "Streak"],
                     [[i, e(s["team"]), f"{s['wins']}-{s['losses']}-{s['ties']}", num(s["pf"]), e(s["all_play"]),

@@ -15,7 +15,8 @@ VALUE (retrospective, what a season-long roster spot was worth):
                    of true PPA (method of moments, `fit_prior`), mu the mean of
                    usage-pool appearances. K_PTS are the study's 2022-24 values.
   reliability      n / (n + k): the share of the shrunk number from his games
-  replacement R    draft-style, no weekly hindsight: rank regulars (usage pool
+  replacement R    draft-style, but from the season's REALISED points and usage
+                   (so VALUE is retrospective, never a pre-draft number): rank regulars (usage pool
                    in at least half the weeks) by shrunk PPA, fill 12-team
                    starters plus 12 FLEX greedily, R = mean of the next 3
   VALUE            (appearances / scheduled weeks) x (shrunk PPA - R), per

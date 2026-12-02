@@ -279,7 +279,9 @@ def week_status(sd: nz.SeasonData, week: int, result: wk.WeekResult, *, settleme
                    f"roster lock" if early else f"{settlement_hours} h after the last game ended "
                    f"{ended.isoformat(timespec='minutes')}")
             reasons.append(f"settles {settle_at.isoformat(timespec='minutes')} ({why})")
-        elif early:
+        elif early and as_of < ended + timedelta(hours=settlement_hours):
+            # only a week that really settles before the ordinary deadline is "early"; one
+            # whose data arrived after it settles the ordinary way (critic 3)
             reasons.append(f"settled early ({settle_at.isoformat(timespec='minutes')}, before the next roster lock)")
     data_ts = sd.revisions["stats_player"]["updated_at"]
     try:
@@ -318,7 +320,7 @@ def run_week(config: dict, week: int, *, wb_db_path: Path = db.DB_PATH, league_d
              as_of: datetime | None = None, season_data: nz.SeasonData | None = None,
              participation: el.ParticipationIndex | None = None, persist: bool = True,
              ruleset: rules.Ruleset | None = None, identity_map: dict | None = None,
-             evidence: bool = True) -> WeekRun:
+             evidence: bool = True, pairings: list | None = None) -> WeekRun:
     """persist=False computes without touching any database (the scoring lab)."""
     as_of = as_of or datetime.now(timezone.utc)
     if ruleset is not None and persist:
@@ -385,6 +387,10 @@ def run_week(config: dict, week: int, *, wb_db_path: Path = db.DB_PATH, league_d
     pool = pool_minimums(sd, week, ruleset, profile)
     slots = tuple(config["lineup"])
     elig = {k: tuple(v) for k, v in config["slot_eligibility"].items()}
+    if pairings is not None:
+        if persist:
+            raise ValueError("stored pairings are for recomputation; a persisted run reads its own")
+        pairs = [tuple(p) for p in pairings]
     result = wk.compute_week(week, rosters, pairs, ruleset, profile, slots, elig, config["vacancy"], pool,
                              objective=config.get("lineup_objective", lu.FILLED_FIRST))
     accel = (config.get("settlement") or {}).get("accelerated")
@@ -442,9 +448,23 @@ def recompute_run(config: dict, run_id: int, *, wb_db_path: Path = db.DB_PATH,
     bundle = ev.bundle_cache_dir(config["season"], run["week"], revs["evidence_bundle"])
     sd = nz.load_season(config["season"], charted=config["profile"] != "CORE", cache_dir=bundle)
     pidx = el.load_participation(config["season"], cache_dir=bundle)
+    # the run's own ruleset body and pairings when it stored them (runs since bc7878f);
+    # otherwise the live file and Sleeper pairings, and the result says so
+    ruleset, used = None, {"ruleset": "live file", "pairings": "live"}
+    fp = revs.get("ruleset_fingerprint")
+    row = con.execute("SELECT body_json FROM ruleset_bodies WHERE fingerprint=?", (fp,)).fetchone() if fp else None
+    if row is not None:
+        ruleset = rules.ruleset_from_dict(json.loads(row["body_json"]))
+        if ruleset.fingerprint != fp:
+            raise ValueError(f"run {run_id}: stored ruleset body does not hash to {fp[:12]}")
+        used["ruleset"] = "stored body"
+    elif fp and rules.load_ruleset(config["ruleset"]).fingerprint != fp:
+        raise ValueError(f"run {run_id}: ruleset file changed since the run and no body was stored")
+    if "pairings" in revs:
+        used["pairings"] = "stored"
     again = run_week(config, run["week"], wb_db_path=wb_db_path, league_db_path=league_db_path,
                      season_data=sd, participation=pidx, persist=False, identity_map=revs.get("identity", {}),
-                     evidence=False)
+                     evidence=False, ruleset=ruleset, pairings=revs.get("pairings"))
     stored_teams = {r["roster_id"]: r["points"] for r in
                     con.execute("SELECT roster_id, points FROM team_results WHERE run_id=?", (run_id,))}
     stored_players = {(r["roster_id"], r["sleeper_id"]): r["total"] for r in
@@ -459,4 +479,4 @@ def recompute_run(config: dict, run_id: int, *, wb_db_path: Path = db.DB_PATH,
             player_diffs.append((rid, sid, total, new))
     return {"run_id": run_id, "week": run["week"], "bundle": revs["evidence_bundle"], "teams": len(stored_teams),
             "players": len(stored_players), "team_diffs": team_diffs, "player_diffs": player_diffs,
-            "identical": not team_diffs and not player_diffs}
+            "identical": not team_diffs and not player_diffs, "inputs": used}

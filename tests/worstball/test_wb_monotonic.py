@@ -88,16 +88,19 @@ def test_points_first_never_prefers_a_forfeit_to_a_bad_start():
     rs = rules.load_ruleset("balanced_v0.2")
     line = st.make_line(st.PLAYER, "00-X", dict(rush_attempts=20, rush_yards=150, rush_tds=3), game_id="g")
     team = {"p": wk.PlayerWeek("p", "Runner", ("RB",), "T", line, el.Participation(el.PLAYED, "fixture", 30))}
-    pool = {"RB": (D("-20"), "x")}          # vacancy -22 would be cheaper than his -34.00
-    for policy, expect_start in (("D", True), ("C", False)):
+    # The pool's -20 minimum misses him (in production: a Sleeper RB whose game
+    # lines carry another NFL position). Unguarded, vacancy -22 would be
+    # cheaper than his -34.00; the guard lowers it to -36.00, so he starts
+    # under C too, and D never forfeits.
+    pool = {"RB": (D("-20"), "x")}
+    for policy in ("D", "C"):
         w = wk.compute_week(1, {1: team}, [], rs, "CORE", ("RB",), {"RB": ("RB",)},
                             {"policy": policy, "margin": "2.00"}, pool, objective=lu.POINTS_FIRST)
         t = w.teams[1]
-        assert (t.lineup.starters == ("p",)) is expect_start, policy
-        if expect_start:
-            assert t.forfeit is False
-        else:
-            assert t.total == D("-22.00")
+        assert t.lineup.starters == ("p",), policy
+        assert t.forfeit is False
+        assert w.vacancy_rules["RB"].points == t.total - D("2.00")
+        assert "Runner (rostered, eligible here)" in w.vacancy_rules["RB"].explanation
 
 
 def test_slot_groups_join_rb_wr_te_flex_and_leave_qb_k_dst_alone():
@@ -146,3 +149,55 @@ def test_with_one_value_per_group_points_first_equals_filled_first(slots):
         a = lu.optimal_lineup(slots, cands, ELIG, vacancy_points=costs, objective=lu.POINTS_FIRST)
         b = lu.optimal_lineup(slots, cands, ELIG, vacancy_points=costs, objective=lu.FILLED_FIRST)
         assert a.starters == b.starters
+
+
+def _pw(pid, positions, **stats):
+    from leaguepage.worstball import eligibility as el
+    from leaguepage.worstball import stats as st
+    from leaguepage.worstball import weekly as wk
+    line = st.make_line(st.PLAYER, f"00-{pid}", stats, game_id="g")
+    return wk.PlayerWeek(pid, pid, tuple(positions), "T", line, el.Participation(el.PLAYED, "fixture", 30))
+
+
+def test_group_c_holds_for_a_player_whose_nfl_position_is_not_his_fantasy_one():
+    """Critic 1: a Sleeper WR whose lines say CB (Travis Hunter) never entered
+    the WR minimum, so a vacancy could be milder than his real start. The guard
+    keeps every slot below every eligible rostered score."""
+    from leaguepage.worstball import rules
+    from leaguepage.worstball import weekly as wk
+    rs = rules.load_ruleset("balanced_v0.2")
+    roster = {"hunter": _pw("hunter", ["WR"], rush_attempts=0, receptions=1, targets=1, rec_yards=300)}
+    pool = {"WR": (D("-14.30"), "x"), "RB": (D("-10.00"), "x"), "TE": (D("-8.00"), "x")}
+    slots, elig = ("WR",), {"WR": ("WR",)}
+    res = {}
+    for obj in (lu.POINTS_FIRST, lu.FILLED_FIRST):
+        w = wk.compute_week(1, {1: roster}, [], rs, "CORE", slots, elig, {"policy": "G", "margin": "2.00"}, pool,
+                            objective=obj)
+        res[obj] = w.teams[1]
+        hunter = w.teams[1].scores["hunter"].total
+        assert hunter < D("-14.30")                         # the case the pool minimum missed
+        assert w.vacancy_rules["WR"].points == hunter - D("2.00")
+    assert res[lu.POINTS_FIRST].lineup.starters == res[lu.FILLED_FIRST].lineup.starters == ("hunter",)
+
+
+def test_group_c_joins_groups_for_a_player_eligible_in_two():
+    """Critic 1's QB/TE case: with QB and TE as separate groups, points_first
+    left QB empty and benched a TE who played; a dual-eligible player now
+    joins the groups for the week."""
+    from leaguepage.worstball import rules
+    from leaguepage.worstball import vacancy as vc
+    from leaguepage.worstball import weekly as wk
+    rs = rules.load_ruleset("balanced_v0.2")
+    assert vc.slot_groups({"QB": ("QB",), "TE": ("TE",)}, [("QB", "TE")]) == {"QB": ("QB", "TE"), "TE": ("QB", "TE")}
+    assert vc.slot_groups({"QB": ("QB",), "TE": ("TE",)}, [("TE",)]) == {"QB": ("QB",), "TE": ("TE",)}
+    roster = {"hill": _pw("hill", ["QB", "TE"], targets=2, receptions=0),        # +2.50
+              "te": _pw("te", ["TE"], rush_attempts=0, rush_yards=125)}          # -25.00
+    slots, elig = ("QB", "TE"), {"QB": ("QB",), "TE": ("TE",)}
+    pool = {"QB": (D("-18.00"), "x"), "TE": (D("-48.00"), "x")}
+    out = {}
+    for obj in (lu.POINTS_FIRST, lu.FILLED_FIRST):
+        out[obj] = wk.compute_week(1, {1: roster}, [], rs, "CORE", slots, elig, {"policy": "G", "margin": "2.00"},
+                                   pool, objective=obj).teams[1]
+    assert not out[lu.POINTS_FIRST].lineup.vacancies
+    assert out[lu.POINTS_FIRST].lineup.starters == out[lu.FILLED_FIRST].lineup.starters
+

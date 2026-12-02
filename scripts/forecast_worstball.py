@@ -20,6 +20,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -27,6 +28,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from leaguepage.nfl_stats import normalize as nz
 from leaguepage.nfl_stats import sources as src
 from leaguepage.worstball import calibration as cb
+from leaguepage.worstball import competition as comp
 from leaguepage.worstball import db
 from leaguepage.worstball import eligibility as el
 from leaguepage.worstball import forecast as fc
@@ -85,23 +87,70 @@ def main() -> int:
     return 0
 
 
+def batch_ruleset(con, b):
+    """The batch's ruleset from its stored body. Batches recorded before bodies
+    were kept fall back to a ruleset FILE whose fingerprint (a hash of the
+    whole body, notes included) still matches; that body is then stored, so
+    a later edit of the file cannot orphan the batch."""
+    rs = fc.stored_ruleset(con, b["batch_id"])
+    if rs is not None:
+        return rs
+    for p in _ruleset_paths():
+        try:
+            cand = rules.load_ruleset(p)
+        except rules.RulesetError:
+            continue                    # not a ruleset file (e.g. half_ppr_reference.json)
+        if cand.fingerprint == b["ruleset_fingerprint"]:
+            comp.store_ruleset_body(con, cand)
+            return cand
+    return None
+
+
 def evaluate_all(con) -> int:
+    now = datetime.now(timezone.utc)
     batches = con.execute("SELECT * FROM forecast_batches ORDER BY batch_id").fetchall()
+    scored: dict = {}
     for b in batches:
-        sd = nz.load_season(b["season"], charted=True)
-        done = len(nz.completed_games(sd, b["week"])) == len(nz.scheduled_games(sd, b["week"]))
-        if not done:
-            print(f"batch {b['batch_id']} week {b['week']}: games not all final yet")
-            continue
-        rs = next((rules.load_ruleset(p) for p in _ruleset_paths() if rules.load_ruleset(p).fingerprint
-                   == b["ruleset_fingerprint"]), None)
-        if rs is None:
-            print(f"batch {b['batch_id']}: ruleset {b['ruleset_fingerprint'][:12]} not found; cannot score")
-            continue
-        recs = [r for r in cb.load_population([b["season"]], rs, "CHARTED") if r.week == b["week"]]
-        fc.record_outcomes(con, b["batch_id"], recs, cb.coefs(rs))
         print(f"batch {b['batch_id']} {b['method']} {b['ruleset_key']} week {b['week']}: "
-              f"{json.dumps(fc.evaluate(con, b['batch_id']), default=lambda x: round(x, 3))}")
+              f"stored digest {fc.verify_batch(con, b['batch_id'])}")
+        rs = batch_ruleset(con, b)
+        if rs is None:
+            print(f"  ruleset {b['ruleset_fingerprint'][:12]} has no stored body and no matching file; cannot score")
+            continue
+        recs = cb.load_population([b["season"]], rs, "CHARTED")
+        week_recs = [r for r in recs if r.week == b["week"]]
+        ids = [r["gsis_id"] for r in con.execute("SELECT gsis_id FROM forecasts WHERE batch_id=?", (b["batch_id"],))]
+        if not con.execute("SELECT 1 FROM forecast_outcomes WHERE batch_id=? LIMIT 1", (b["batch_id"],)).fetchone():
+            sd = nz.load_season(b["season"], charted=True)
+            why = fc.outcome_ready(sd, b["week"], week_recs, ids, now=now)
+            if why:
+                print("  outcomes NOT recorded (written once, so this waits): " + "; ".join(why))
+                continue
+            fc.record_outcomes(con, b["batch_id"], week_recs, cb.coefs(rs), now=now)
+        coefs = cb.coefs(rs)
+        ref = {p: {"mean": (sum(cb.fast_score(r, coefs) for r in v["recs"]) / len(v["recs"])) if v["recs"] else 0.0,
+                   "share": v["share"]} for p, v in fc.reference(recs, b["season"], b["week"]).items()}
+        res = fc.evaluate(con, b["batch_id"], ref)
+        scored[b["batch_id"]] = (b, set(ids), res)
+        print("  " + json.dumps(res, default=lambda x: round(x, 4) if isinstance(x, float) else str(x)))
+    # the two methods on the players both cover, per (week, ruleset)
+    pairs: dict = {}
+    for bid, (b, ids, _) in scored.items():
+        pairs.setdefault((b["season"], b["week"], b["ruleset_fingerprint"]), []).append(bid)
+    for key, bids in sorted(pairs.items()):
+        if len(bids) == 2:
+            common = scored[bids[0]][1] & scored[bids[1]][1]
+            for bid in bids:
+                g = fc.evaluate(con, bid, only=common).get("given_appearance", {})
+                print(f"common players ({len(common)}) week {key[1]} batch {bid} {scored[bid][0]['method']}: "
+                      f"mse {g.get('mse', float('nan')):.3f}, mae {g.get('mae', float('nan')):.3f}")
+    # week-clustered summary per (method, ruleset); no skill claim before 4 weeks
+    series: dict = {}
+    for bid, (b, _, res) in scored.items():
+        g = res.get("given_appearance", {})
+        series.setdefault((b["method"], b["ruleset_key"]), []).append(g.get("skill_vs_reference", float("nan")))
+    for (method, key), vals in sorted(series.items()):
+        print(f"{method} {key}: skill vs reference {json.dumps(fc.week_clustered(vals), default=str)}")
     return 0
 
 

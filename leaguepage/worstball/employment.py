@@ -505,7 +505,7 @@ def employment_premium_v2(rows: list[PlayerWeek], table: ForwardTable, through_w
         e, s = len(played), _scheduled(hist)
         cnt = Counter(x.state for x in hist if x.team_game)
         snaps = [x.snap_pct for x in played if x.snap_pct is not None]
-        shares = [x.share or 0.0 for x in played]
+        shares = [x.share for x in played if x.share is not None]      # missing play-by-play is not 0%
         epg = _epg(played)
         st, run = last_state(hist, through_week)
         avail = e / s if s else 0.0
@@ -518,7 +518,8 @@ def employment_premium_v2(rows: list[PlayerWeek], table: ForwardTable, through_w
             "off_roster": cnt[OFF_ROSTER], "unknown": cnt[UNKNOWN],
             "bye": sum(1 for x in hist if x.state == BYE),
             "snap_share": statistics.fmean(snaps) if snaps else None, "snap_games": len(snaps),
-            "opp_share": statistics.fmean(shares), "recent_opp_share": statistics.fmean(shares[-3:]),
+            "opp_share": statistics.fmean(shares) if shares else None,
+            "recent_opp_share": statistics.fmean(shares[-3:]) if shares else None,
             "verified_starts": sum(1 for x in hist if x.verified_start) if pos == "QB" else None,
             "ep": epg * e, "epg": epg,
         }
@@ -606,14 +607,19 @@ def role_reduction_r3g(history: list[PlayerWeek], ratio: float = DROP_RATIO,
         if x.snap_pct is None:
             neutral_skipped.append((x.week, "no snap row"))
             continue
+        if x.share is None:
+            # no play-by-play for the game: unknown, never read as a 0% share (critic 2)
+            neutral_skipped.append((x.week, "no opportunity data"))
+            continue
         prior = hist[-BASELINE_GAMES:]
         base = base_o = None
-        if len(prior) >= MIN_BASELINE_GAMES:
+        known = [h.share for h in prior if h.share is not None]
+        if len(prior) >= MIN_BASELINE_GAMES and len(known) >= MIN_BASELINE_GAMES:
             base = statistics.median(h.snap_pct for h in prior)
-            base_o = statistics.median(h.share or 0.0 for h in prior)
+            base_o = statistics.median(known)
         material = _material(prior)
         why = _neutral(tg, i)
-        low = material and x.snap_pct < ratio * base and (x.share or 0.0) < ratio * base_o
+        low = material and base is not None and x.snap_pct < ratio * base and x.share < ratio * base_o
         if why:
             neutral_skipped.append((x.week, why))
         elif low:
@@ -736,7 +742,7 @@ def unemployment_label(history: list[PlayerWeek], pos: str, *, material_only: bo
                        "baseline_weeks": [x.week for x in prior], "gainer": g, "rule": "R3g",
                        "neutral_skipped": r["neutral"]})
             text = (f"ROLE REDUCTION: snaps {_pct(base)} -> {', '.join(_pct(x.snap_pct) for x in run)} and "
-                    f"{SHARE_WORD[pos]} {_pct(base_o)} -> {', '.join(_pct(x.share or 0.0) for x in run)} in "
+                    f"{SHARE_WORD[pos]} {_pct(base_o)} -> {', '.join(_pct(x.share) for x in run)} in "
                     f"{_weeks_text([x.week for x in run])}")
             if g:
                 text += f"; {g[0]}'s share rose {_pct(g[1])} -> {_pct(g[2])}"

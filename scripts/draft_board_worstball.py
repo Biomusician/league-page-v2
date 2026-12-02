@@ -84,7 +84,8 @@ def why(r: dict, cats: dict) -> str:
         parts.append(f"{r['ppa']:+.2f}/app over {r['apps']} appearances, shrunk to {r['shrunk']:+.2f}")
     parts.append(f"{r['shrunk'] - r['replacement']:+.2f} vs {r['pos']} replacement ({r['replacement']:+.2f})")
     if r["scheduled"] > r["apps"]:
-        parts.append(f"missed {r['scheduled'] - r['apps']} of {r['scheduled']} scheduled weeks")
+        parts.append(f"no eligible appearance in {r['scheduled'] - r['apps']} of {r['scheduled']} team games "
+                     f"(weeks before he joined a roster included)")
     mist = cats.get("mistake_bonus", 0.0)
     tax = cats.get("competence_penalty", 0.0) + cats.get("touchdown_penalty", 0.0)
     if r["pos"] != "DEF" and abs(mist) >= 0.05:
@@ -210,8 +211,13 @@ def build_board(recs, rs, season: int, through: int, *, status: dict | None, pla
         "appearance (season weights 1 / 0.5 / 0.25), availability from a table fitted only on the two previous "
         "seasons, 80% interval from those seasons' residuals. DST uses the shrunk path, not the opponent "
         "environment model. Weekly skill-player Worst Ball points are close to unpredictable (held-out weekly "
-        "Spearman about 0.1-0.2): read the interval, not the point. Players outside the usage universe are "
-        "'not forecast'.</li></ul>")
+        "Spearman about 0 to 0.1 at RB/WR/TE, 0.14-0.27 at QB): read the interval, not the point. Players outside "
+        "the usage universe are 'not forecast'.</li>"
+        "<li><b>VALUE does not carry over.</b> It describes the season so far and is computed from that season's "
+        "realised results. Last season's Worst Ball points per game do not predict next season's value (Spearman "
+        "about -0.05; kickers -0.46), and drafting by value over replacement finished last in simulated drafts. "
+        "What carried over was availability and roster fit (CALIBRATION.md / GAME_DESIGN.md, tranche 3). This "
+        "board is a record of the season, not a pre-draft ranking.</li></ul>")
     page = (
         f"<!doctype html><html><head><meta charset='utf-8'><title>Liability Draft Board {season}</title>"
         f"<style>{CSS}</style></head><body><header><b>LIABILITY DRAFT BOARD</b> &middot; {season} through week "

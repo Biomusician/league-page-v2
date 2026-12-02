@@ -25,6 +25,10 @@ measured the same way:
      below-median pool lines and <= 40% (QB 50%) of above-median ones
   V8 part-timers are <= 25% (QB 10%) of the top player-seasons by points per
      appearance
+  I1 (tranche 3, replaces V6 in the frozen framework) share of each week's
+     top-10 half-PPR lines at the position (among everyone who played there)
+     that score below that week's usage-pool median at the position; pooled
+     over the weeks evaluated. Level-invariant, unlike V6's zero line.
 
 Everything is computed on the linear fast path (`calibration.fast_score`),
 which tests verify equals the engine to the cent. Records must be loaded with
@@ -101,8 +105,10 @@ def _slope(xs, ys):
     return sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / den if den else float("nan")
 
 
-def prepare(recs) -> dict:
-    """Pool membership and the frozen 2022-24 efficiency terciles/medians."""
+def prepare(recs, cuts: dict | None = None) -> dict:
+    """Pool membership and the frozen 2022-24 efficiency terciles/medians.
+    `cuts` reuses terciles already computed from 2022-24 (bootstrap resamples
+    of later weeks do not carry the calibration seasons)."""
     pools = cb.pools(recs)
     inpool = {(k[0], k[1], r.pid, r.pos) for k, pm in pools.items() for rows in pm.values() for r in rows}
     team_games: dict = defaultdict(int)
@@ -113,6 +119,8 @@ def prepare(recs) -> dict:
     for r in recs:
         if r.played and r.pos in SKILL:
             played.append((r, (r.season, r.week, r.pid, r.pos) in inpool, opportunities(r), efficiency(r)))
+    if cuts is not None:
+        return {"pools": pools, "played": played, "team_games": team_games, "cuts": cuts}
     cuts = {}
     for pos in SKILL:
         xs = [e for r, pool, o, e in played if r.season in CALIBRATION_SEASONS and r.pos == pos and pool
@@ -184,6 +192,9 @@ def evaluate(prep: dict, coefs: dict, seasons) -> dict:
             weekly[(x[0].season, x[0].week)].append(x)
         top = [x for wrows in weekly.values() for x in sorted(wrows, key=lambda z: -z[0].half_ppr)[:10]]
         m["V6"] = sum(x[4] < 0 for x in top) / len(top)
+        ranked = [x for x in top if (x[0].season, x[0].week, pos) in wk_med]
+        m["I1"] = (sum(x[4] < wk_med[(x[0].season, x[0].week, pos)] for x in ranked) / len(ranked)
+                   if ranked else float("nan"))
         pool = [x for x in mine if x[1] and x[3] is not None]
         base = lambda r: sum(coefs.get(k, 0.0) * _g(r, k) for k in OPPORTUNITY_RULES)   # noqa: E731
         below = [x for x in pool if x[3] < md]
