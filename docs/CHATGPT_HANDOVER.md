@@ -1,7 +1,7 @@
 # ChatGPT handover: improvement, feature and UI review
 
 The prompt below goes to ChatGPT, which reads the code through its GitHub
-connector. Last updated 2026-12-01, against `main` at `c143fa9`. Update the
+connector. Last updated 2026-12-01, against `main` at `4457e44`. Update the
 "Where the season is" and "Changed since" sections before each run.
 
 Before you paste it:
@@ -23,20 +23,18 @@ self-contained CC briefs. You do not write code here.
 
 ## Access
 - Code: GitHub repo Biomusician/league-page-v2, branch main (private; read it with your GitHub
-  connector). The latest commit must be c143fa9 (2026-12-01) or newer, and
+  connector). The latest commit must be 4457e44 (2026-12-01) or newer, and
   leaguepage/league_history.py must exist. If either is not true, say so and stop: you are reading
   stale code.
 - Not on GitHub, by design: data/ (the SQLite database), editorial/managers.json (real identities),
   and the commissioner's uncommitted week-2 files, including published/*/2026/week-02.json. Week 2
   is live on the site, but its snapshot is not in the repo.
-- Live public site: https://league-page-ten-sandy.vercel.app (/disco and /surfeit). It is STALE in
-  two ways: its data was synced 2026-09-18, and its code predates the 2026-09-26 product tranche.
-  Known differences: the live Your Week card still shows Strength/Concern rows that the code
-  removed; the mobile masthead, phone-nav and power-page changes are not deployed; "Week 2 in
-  numbers" shows mid-week scores (highest 49.7), which current code excludes
-  (leaguepage/matchup_analysis.py weekly_scores counts completed weeks only). Check every live-site
-  observation against templates/public/ and leaguepage/site_build.py before reporting it, and say
-  which you checked.
+- Live public site: https://league-page-ten-sandy.vercel.app (/disco and /surfeit). Redeployed
+  2026-12-01 from current code with data through week 12, so it matches the repo. The newest issue
+  on it is still week 2: standings, scores and the front page's week-12 material sit beside a
+  September issue, which is the state a reader actually sees. If the repo has moved past the
+  commit you are reading, check live-site observations against templates/public/ and
+  leaguepage/site_build.py before reporting them.
 - The Commissioner's Desk (the private authoring app) runs only on localhost. Review it from
   templates/desk/, static/desk.js, static/desk-editor.js and leaguepage/desk*.py; you cannot open it.
 
@@ -82,6 +80,8 @@ about 2,400 tests, all synthetic, none touching the network. The largest modules
   story angles still read the current season (DECISIONS 2026-11-30). CLI: scripts/league_history.py.
 - Sync now fetches every week that is not yet final, plus each past season once.
 - scripts/audit_repo_privacy.py gained --unpushed (the pre-push check) and --history (passes).
+- The front page's "Also this week" now runs only items about the newest finished week; a skipped
+  issue had made it run weeks-old results as this week's (DECISIONS 2026-12-01).
 - PRIOR FINDINGS: [paste the earlier run's findings here, or delete this line. Do not repeat a
   finding; say whether the code has since changed it.]
 
@@ -126,7 +126,9 @@ A. Features (new in this review). Propose three to five, sized to the calendar: 
 B. UI, public site: read it as a league member on a phone (390px and 320px) and on desktop.
    Hierarchy, scannability, what earns its space, what a returning reader wants on a Tuesday,
    accessibility (contrast, focus, labels, reduced motion), consistency between the two themes,
-   empty states, and the state of a site whose newest issue is ten weeks old. Name the page, the
+   empty states, and the state of a site whose newest issue is ten weeks old. One known timing
+   artifact: synced on a Tuesday, before Sleeper rolls its week over, the board and Your Week call
+   the finished week 12 "this week"; check whether the code should handle that. Name the page, the
    element and the template that renders it.
 C. UI, Desk: from templates and routes, where the commissioner's weekly flow (sync -> build ->
    author -> edit and approve -> publish) has friction, dead ends, duplicate pages or screens he
@@ -150,7 +152,7 @@ D. Implementation: correctness risks, places where two modules compute the same 
    in both themes, and numbers compared against the database. A fresh CC session must be able to
    start from the brief alone.
 3. Questions for the commissioner: decisions only he can make, each with your recommendation.
-4. What you could not verify, and why (stale deploy, Desk not viewable, data not on GitHub).
+4. What you could not verify, and why (Desk not viewable, data not on GitHub, and so on).
 
 Be specific and skeptical. "Improve the layout" is not a finding. If something looks wrong but
 DECISIONS.md explains it, say that instead of proposing a change.
