@@ -365,7 +365,8 @@ start after its own record.
 - The file also records the code blobs, ruleset fingerprints, efficiency cut
   points, the selection history above and the data revisions used.
 
-**Amended (r2), the version to approve:**
+**Amended (r2), APPROVED unchanged by the Commissioner on 2026-12-02 at
+13:17 UTC** (`config/worstball/evaluation/approval_2026-12-02-r2.json`):
 `config/worstball/evaluation/frozen_framework_2026-12-02-r2.json`, recorded
 07:24 UTC on 2026-12-02, still before week 13's kickoff. A critic found the
 first file was not executable as written: its pinned simulation code played

@@ -127,8 +127,8 @@ Dates are targets, not commitments. Each step names its gate.
 1. Week 13 lock validation (Thu 2026-12-03 20:15 ET), supervised, per
    LOCK_VALIDATION.md. Gate: both lockcheck certifications reconcile with the
    reconstructed lock, or the failure is understood and fixed.
-2. Commissioner approves or amends the frozen evaluation framework. Weeks
-   13-18 count as out of sample only if approved unchanged.
+2. DONE 2026-12-02: the Commissioner approved framework r2 unchanged. Weeks
+   13-18 are therefore out of sample.
 3. Record forecast batches for weeks 14-18 before each kickoff (one per
    method and ruleset); record outcomes after each week is FINAL. No skill
    claim before 4 weeks of outcomes.

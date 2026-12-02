@@ -1,0 +1,13 @@
+{
+ "approves": "config/worstball/evaluation/frozen_framework_2026-12-02-r2.json",
+ "framework_sha256": "7483c788262cbe7566f23a91df04ede6beeb27ad55e682480ace3e0f8ba6c303",
+ "framework_git_blob": "37255b290520e9226c052ca7d9752c3381624642",
+ "framework_commit": "f7e76b083d9df316058dbc7535a0c95c5e11fd38",
+ "approved_by": "Commissioner (Jonathan)",
+ "approved_at": "2026-12-02T13:17:00Z",
+ "approved_unchanged": true,
+ "first_kickoff_out_of_sample": "2026-12-04T01:15:00Z",
+ "scope": "Approves the evaluation framework only: how candidate rulesets will be judged. It adopts no ruleset, vacancy policy, settlement rule or roster format; those remain separate Commissioner decisions.",
+ "consequence": "2026 weeks 13-18 are out-of-sample data for the checks the framework lists for them, and 2027 for all checks. From now on the framework, its constants and its pinned code do not change; any amendment counts only weeks that start after its own record.",
+ "hash_note": "framework_sha256 is of the committed file (LF line endings); a Windows checkout may hold it with CRLF, so verify with git show <commit>:<path> | sha256sum."
+}

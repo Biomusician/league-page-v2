@@ -15,11 +15,14 @@ published week-02 JSON were not touched or staged.
 - **Rulesets**: Balanced v0.2 remains the original shadow league's ruleset.
   Balanced v0.4 (leading) and Volume v0.4 (same game at a higher volume
   weight; not separable on current evidence) are candidates. No v0.5.
-- **Evaluation**: proposed frozen framework r2
+- **Evaluation**: frozen framework r2
   (`config/worstball/evaluation/frozen_framework_2026-12-02-r2.json`,
-  executable as `leaguepage/worstball/evaluation.py`), recorded before week
-  13's kickoff. Weeks 13-18 count as out of sample only if r2 is approved
-  unchanged. CALIBRATION.md "Tranche 3" has the red team.
+  executable as `leaguepage/worstball/evaluation.py`) **APPROVED unchanged by
+  the Commissioner 2026-12-02 13:17 UTC**, before week 13's kickoff
+  (`approval_2026-12-02-r2.json`, pinned to the file's sha256). Weeks 13-18
+  are out of sample; nothing in r2, its constants or its pinned code changes
+  now. This approves the framework only, no ruleset. CALIBRATION.md
+  "Tranche 3" has the red team.
 - **Lineups and vacancies**: points_first; vacancy policy G (group C) in
   `official_sample.json`. A guard keeps every empty slot below every eligible
   rostered score (catches Sleeper/nflverse position mismatches and fallbacks);
@@ -53,8 +56,7 @@ morning ET; lock at 20:15 ET. Nothing in it writes an official row.
 
 ## Decisions waiting on the Commissioner
 
-1. **Evaluation framework r2**: approve unchanged before Thursday's kickoff
-   for weeks 13-18 to count, or amend (an amendment counts only later weeks).
+1. ~~Evaluation framework r2~~: approved unchanged 2026-12-02.
 2. **Ruleset**: Balanced v0.4 or Volume v0.4 (or keep v0.2/v0.3 as controls),
    judged under the framework, not before.
 3. **Vacancy policy G** and its rule text (GAME_DESIGN.md, "Tranche 3").
