@@ -139,3 +139,53 @@ def test_playoff_week_without_official_result_cannot_be_decided(con):
     record(con, 3, {1: 10, 2: 12, 3: 11, 4: 10}, [(1, 4), (2, 3)], status=wk.PROVISIONAL)
     with pytest.raises(stl.SettlementError):
         stl.decide_round(con, CONFIG, 3)
+
+
+def big_loss():
+    """One carry for 200 yards: -39.15 under v0.2, worse than any vacancy here."""
+    line = st.make_line(st.PLAYER, "00-Y", dict(rush_attempts=1, rush_yards=200), game_id="g")
+    return {"p": wk.PlayerWeek("p", "Breakaway", ("RB",), "T", line, PLAYED)}
+
+
+def test_a_forfeit_loses_its_playoff_game_whatever_its_points(con):
+    _season(con)
+    stl.freeze_seeding(con, CONFIG)
+    rosters = {1: big_loss(), 2: team(12), 3: team(11), 4: {}}      # roster 4 fields nobody: forfeit
+    w = wk.compute_week(3, rosters, [(1, 4), (2, 3)], RS, "CORE", ("RB",), {"RB": ("RB",)},
+                        {"policy": "D", "margin": "2.00", "fallback": "-15.00"}, POOL)
+    assert w.teams[4].total > w.teams[1].total and w.results[4]["result"] == "L"
+    comp.record_week(con, CID, w, status=wk.FINAL, reasons=[], source_revisions={},
+                     names={r: f"T{r}" for r in rosters})
+    stl.settle_week(con, CID, 3)
+    assert {g["winner"] for g in stl.decide_round(con, CONFIG, 3)} == {1, 2}
+
+
+def test_a_ruling_cannot_change_a_decided_playoff_round(con):
+    _season(con)
+    stl.freeze_seeding(con, CONFIG)
+    record(con, 3, {1: 10, 2: 12, 3: 11, 4: 10}, [(1, 4), (2, 3)])
+    stl.settle_week(con, CID, 3)
+    stl.decide_round(con, CONFIG, 3)
+    corrected = record(con, 3, {1: 10, 2: 9, 3: 11, 4: 10}, [(1, 4), (2, 3)])
+    with pytest.raises(stl.SettlementError):
+        stl.commissioner_ruling(con, CID, 3, to_run_id=corrected, reason="late fix", decided_by="commissioner")
+
+
+def test_the_unattended_cycle_settles_seeds_and_decides_rounds(con):
+    import importlib.util
+    from pathlib import Path
+    path = Path(__file__).resolve().parents[2] / "scripts" / "worstball_auto.py"
+    spec = importlib.util.spec_from_file_location("worstball_auto", path)
+    auto_script = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(auto_script)
+    record(con, 1, {1: 12, 2: 10, 3: 11, 4: 9}, [(1, 2), (3, 4)])
+    record(con, 2, {1: 12, 2: 10, 3: 11, 4: 9}, [(1, 3), (2, 4)])
+    record(con, 3, {1: 10, 2: 12, 3: 11, 4: 10}, [(1, 4), (2, 3)])
+    plan = type("P", (), {"settle": [1, 2, 3]})()
+    lines = []
+    auto_script.settle_and_advance(CONFIG, con, plan, lines.append)
+    assert stl.playoff_seeding(con, CID) is not None
+    assert stl.playoff_pairings(con, CONFIG, 4) == [(1, 2)]
+    assert any("decided" in x for x in lines)
+    auto_script.settle_and_advance(CONFIG, con, plan, lines.append)      # idempotent
+    assert sum("decided" in x for x in lines) == 1

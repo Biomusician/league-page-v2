@@ -133,7 +133,15 @@ def run_one(cfg: dict, a, now: datetime, log) -> int:
     if cfg["label"] == "OFFICIAL":
         errs = official.validate(cfg)
         if errs:
-            log(f"[{cid}] skipped: official config not ready ({'; '.join(errs[:3])})")
+            # An OFFICIAL config that stops validating mid-season must not let a
+            # lock pass silently: alert and fail. (The shipped sample is never
+            # active: its placeholder league id is caught by --all-active below.)
+            msg = f"[{cid}] official config not ready, nothing done: {'; '.join(errs[:3])}"
+            log(msg)
+            lid = str((cfg.get("sleeper") or {}).get("league_id") or "")
+            if lid.isdigit() and not a.dry_run:
+                alert(now, msg)
+                return 1
             return 0
     charted = cfg["profile"] != "CORE"
     if not a.dry_run and not a.no_network and a.job in ("score", "all"):
@@ -188,15 +196,19 @@ def lock_job(cfg, a, now, p, con, log) -> int:
                               player_positions=positions, schedule_sha256=_schedule_sha(cfg))
             log(f"[{cid}] lock: captured week {p.stage} ({out['kind']}, {out['sha256'][:12]})")
     for w in p.certify:
+        refused = con is not None and con.execute(
+            "SELECT 1 FROM lock_proofs WHERE competition_id=? AND week=? AND verdict='REFUSED'", (cid, w)).fetchone()
+        if refused:
+            log(f"[{cid}] lock: week {w} was REFUSED earlier; waiting for the Commissioner (no new capture)")
+            code = max(code, 1)
+            continue
         state = snp.lock_state(con, cid, w, lock_at=p.deadlines[w], now=now) if con is not None else "MISSING"
         if state == snp.MISSING:
             msg = (f"[{cid}] LOCK MISSED for week {w}: no pre-lock capture. Scoring stays INCOMPLETE until the "
                    f"Commissioner resolves it (snapshots.accept_reconstruction with a reason).")
             log(msg)
             if not a.dry_run:
-                STATE_DIR.mkdir(parents=True, exist_ok=True)
-                with open(STATE_DIR / "ALERT.txt", "a", encoding="utf-8") as fh:
-                    fh.write(f"{now.isoformat(timespec='seconds')} {msg}\n")
+                alert(now, msg)
             code = EXIT_MISSED
             continue
         if a.dry_run or a.no_network:
@@ -213,6 +225,8 @@ def lock_job(cfg, a, now, p, con, log) -> int:
                           position_caps=(cfg.get("roster") or {}).get("max_per_position"))
         log(f"[{cid}] lock: week {w} {'CERTIFIED' if out['certified'] else 'REFUSED'} {out['checks']}")
         if not out["certified"]:
+            alert(now, f"[{cid}] LOCK REFUSED for week {w}: {out['checks']}. Nothing was locked; the "
+                       "Commissioner must review (snapshots.accept_reconstruction with a reason).")
             code = max(code, 1)
     return code
 
@@ -229,8 +243,14 @@ def score_job(cfg, a, now, p, con, sd, log) -> int:
         return 0
     pidx = el.load_participation(cfg["season"])
     code = 0
+    settle_and_advance(cfg, con, p, log)
     for w in p.score:
-        run = pl.run_week(cfg, w, season_data=sd, participation=pidx, as_of=now)
+        try:
+            run = pl.run_week(cfg, w, season_data=sd, participation=pidx, as_of=now)
+        except stl.SettlementError as e:
+            # a playoff week whose pairings are not known yet waits; it never blocks the rest
+            log(f"[{cid}] week {w}: waiting ({e})")
+            continue
         log(f"[{cid}] week {w}: {run.status}{' new run ' + str(run.run_id) if run.created else ''}"
             + (f" ({run.reasons[0]})" if run.reasons and run.status not in ("FINAL", "CORRECTED") else ""))
         if run.created and run.run_id is not None:
@@ -241,11 +261,41 @@ def score_job(cfg, a, now, p, con, sd, log) -> int:
         if note:
             log(f"[{cid}] week {w}: correction after the official lock (official result unchanged; "
                 f"would flip: {[t['team'] for t in note['would_flip']]})")
-    for w in sorted(set(p.settle) | {w for w, s in comp.week_statuses(con, cid).items() if s in ("FINAL", "CORRECTED")}):
+    settle_and_advance(cfg, con, p, log)
+    return code
+
+
+def settle_and_advance(cfg, con, p, log) -> None:
+    """Lock every settled week, freeze playoff seeding once the regular season
+    is locked, and record each playoff round from its official result. Each
+    step is idempotent and stored once; none is ever regenerated."""
+    cid = cfg["competition_id"]
+    for w in sorted(set(p.settle) | {w for w, s in comp.week_statuses(con, cid).items()
+                                     if s in ("FINAL", "CORRECTED")}):
         out = stl.settle_week(con, cid, w)
         if out["action"] == "locked":
             log(f"[{cid}] week {w}: official result locked (run {out['official_run']})")
-    return code
+    po = cfg.get("playoffs") or {}
+    if not po.get("weeks") or not cfg.get("regular_season_weeks"):
+        return
+    if stl.playoff_seeding(con, cid) is None:
+        if all(stl.official_run(con, cid, w) for w in cfg["regular_season_weeks"]):
+            log(f"[{cid}] playoff seeding frozen: {stl.freeze_seeding(con, cfg)}")
+        else:
+            return
+    for w in po["weeks"]:
+        if stl.official_run(con, cid, w) is None:
+            break
+        decided = con.execute("SELECT 1 FROM playoff_rounds WHERE competition_id=? AND week=?", (cid, w)).fetchone()
+        games = stl.decide_round(con, cfg, w)
+        if not decided:
+            log(f"[{cid}] playoff week {w} decided: winners {[g['winner'] for g in games]}")
+
+
+def alert(now, msg: str) -> None:
+    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    with open(STATE_DIR / "ALERT.txt", "a", encoding="utf-8") as fh:
+        fh.write(f"{now.isoformat(timespec='seconds')} {msg}\n")
 
 
 if __name__ == "__main__":

@@ -14,11 +14,14 @@ in official scores.
 """
 from __future__ import annotations
 
+from decimal import Decimal, InvalidOperation
+
 from leaguepage import config as lp_config
 from leaguepage.worstball import lineup as lu
 from leaguepage.worstball import rules
 
 PROFILES = ("CORE", "CHARTED")
+POSITIONS = ("QB", "RB", "WR", "TE", "K", "DEF")
 VACANCY_POLICIES = ("A", "B", "C", "D")
 PLACEHOLDER = "REPLACE"
 FORBIDDEN_KEYS = ("owner_id", "user_id", "owners", "users", "handles", "starting_stake")
@@ -72,9 +75,13 @@ def validate(cfg: dict) -> list[str]:
     if cfg["profile"] not in PROFILES:
         errs.append(f"profile must be one of {PROFILES}")
     elig = cfg["slot_eligibility"]
+    if not cfg["lineup"]:
+        errs.append("lineup must have at least one slot")
     for slot in cfg["lineup"]:
         if slot not in elig:
             errs.append(f"lineup slot {slot} has no eligibility rule")
+        elif not elig[slot] or set(elig[slot]) - set(POSITIONS):
+            errs.append(f"slot {slot} eligibility {elig[slot]} must name positions from {POSITIONS}")
     roster = cfg["roster"]
     if not isinstance(roster.get("bench"), int) or roster["bench"] < 0:
         errs.append("roster.bench must be a non-negative integer")
@@ -89,10 +96,14 @@ def validate(cfg: dict) -> list[str]:
     v = cfg["vacancy"]
     if v.get("policy") not in VACANCY_POLICIES:
         errs.append(f"vacancy.policy must be one of {VACANCY_POLICIES}")
-    elif v["policy"] in ("C", "D") and not v.get("margin"):
-        errs.append("vacancy policy C/D needs a margin")
-    elif v["policy"] == "A" and not v.get("penalty"):
-        errs.append("vacancy policy A needs a penalty")
+    elif v["policy"] in ("C", "D") and not _positive(v.get("margin")):
+        errs.append("vacancy policy C/D needs a positive margin (an empty slot must score below every real start)")
+    elif v["policy"] == "A" and not _negative(v.get("penalty")):
+        errs.append("vacancy policy A needs a negative penalty")
+    elif v["policy"] == "B":
+        needed = {p for s in cfg["lineup"] for p in elig.get(s, [])}
+        if not isinstance(v.get("penalties"), dict) or needed - set(v["penalties"]):
+            errs.append(f"vacancy policy B needs a penalty for every position: {sorted(needed)}")
     if not isinstance(cfg["settlement_hours"], int) or cfg["settlement_hours"] < 24:
         errs.append("settlement_hours must be an integer of at least 24")
     reg = cfg["regular_season_weeks"]
@@ -109,11 +120,27 @@ def validate(cfg: dict) -> list[str]:
             errs.append("playoffs.teams exceeds the number of teams")
         if len(weeks) != _rounds(teams):
             errs.append(f"{teams} playoff teams need {_rounds(teams)} playoff weeks, got {len(weeks)}")
+    if weeks and weeks != list(range(weeks[0], weeks[0] + len(weeks))):
+        errs.append("playoff weeks must be consecutive and in order")
     if reg and weeks and min(weeks) <= max(reg):
         errs.append("playoff weeks must come after the regular season")
     if weeks and max(weeks) > 18:
         errs.append("playoff weeks must be NFL regular-season weeks (<= 18)")
     return errs
+
+
+def _positive(x) -> bool:
+    try:
+        return Decimal(str(x)) > 0
+    except (InvalidOperation, ValueError):
+        return False
+
+
+def _negative(x) -> bool:
+    try:
+        return Decimal(str(x)) < 0
+    except (InvalidOperation, ValueError):
+        return False
 
 
 def _has_key(obj, key: str) -> bool:

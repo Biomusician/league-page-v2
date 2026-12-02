@@ -42,6 +42,13 @@ def test_a_complete_config_validates():
     (lambda c: c.update(label="SHADOW"), "OFFICIAL"),
     (lambda c: c.pop("roster"), "missing roster"),
     (lambda c: c["sleeper"].update(owners={"1": "x"}), "owners"),
+    (lambda c: c["playoffs"].update(weeks=[15, 15, 16]), "consecutive"),
+    (lambda c: c["playoffs"].update(weeks=[17, 16, 15]), "consecutive"),
+    (lambda c: c["vacancy"].update(margin="-5.00"), "positive margin"),
+    (lambda c: c["vacancy"].update(margin="0"), "positive margin"),
+    (lambda c: c.update(vacancy={"policy": "B"}), "policy B"),
+    (lambda c: c["slot_eligibility"].update(DST=["DST"]), "eligibility"),
+    (lambda c: c.update(lineup=[]), "at least one slot"),
 ])
 def test_each_missing_essential_is_refused(change, needle):
     cfg = ready()

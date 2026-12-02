@@ -265,11 +265,13 @@ def lock_state(con, cid: str, week: int, *, lock_at: datetime, now: datetime | N
 
 
 def accept_reconstruction(con, cid: str, week: int, rebuilt: dict, *, lock_at: datetime, reason: str,
-                          decided_by: str, now: datetime | None = None) -> None:
+                          decided_by: str, total_rosters: int, now: datetime | None = None) -> None:
     """Commissioner-only recovery for a MISSING or refused week: store a
     reconstructed lock, flagged as such forever, with a written reason."""
     if not reason.strip() or not decided_by.strip():
         raise SnapshotError("a reconstructed official lock needs a reason and who decided it")
+    if len(rebuilt) != total_rosters:
+        raise SnapshotError(f"a lock must cover every roster: got {len(rebuilt)}, the league has {total_rosters}")
     stamp = _iso(now or datetime.now(timezone.utc))
     with db.transaction(con):
         for rid, lk in rebuilt.items():

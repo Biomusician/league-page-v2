@@ -109,6 +109,8 @@ def commissioner_ruling(con, cid: str, week: int, *, to_run_id: int, reason: str
         raise SettlementError(f"run {to_run_id} is {run['status']}; only a settled run can become official")
     if playoff_seeding(con, cid) and str(week) in json.loads(playoff_seeding(con, cid)["based_on_json"]):
         raise SettlementError("seeding is frozen on this week's official result; a ruling cannot reseed playoffs")
+    if con.execute("SELECT 1 FROM playoff_rounds WHERE competition_id=? AND week=?", (cid, week)).fetchone():
+        raise SettlementError(f"week {week}'s playoff round is already decided; a ruling cannot change the bracket")
     con.execute("BEGIN IMMEDIATE")
     try:
         cur = con.execute("INSERT INTO rulings (competition_id, week, from_run_id, to_run_id, reason, decided_by, "
@@ -244,14 +246,17 @@ def decide_round(con, config: dict, week: int, *, now: str | None = None) -> lis
         raise SettlementError(f"playoff week {week} has no official result yet")
     seeds = json.loads(playoff_seeding(con, cid)["seeds_json"])
     seed_of = {rid: i + 1 for i, rid in enumerate(seeds)}
-    pts = {r["roster_id"]: Decimal(r["points"]) for r in
-           con.execute("SELECT roster_id, points FROM team_results WHERE run_id=?", (off["run_id"],))}
+    rows = {r["roster_id"]: r for r in
+            con.execute("SELECT roster_id, points, result FROM team_results WHERE run_id=?", (off["run_id"],))}
+    pts = {rid: Decimal(r["points"]) for rid, r in rows.items()}
     games = []
     for a, b in playoff_pairings(con, config, week):
         hi, lo = (a, b) if seed_of[a] < seed_of[b] else (b, a)
         if hi not in pts or lo not in pts:
             raise SettlementError(f"official run {off['run_id']} lacks a score for {hi} or {lo}")
-        winner = lo if pts[lo] > pts[hi] else hi
+        # The official run's own result decides (a forfeited lineup cannot win
+        # whatever its points); a tie goes to the higher seed.
+        winner = lo if rows[lo]["result"] == "W" else hi
         games.append({"high_seed": seed_of[hi], "low_seed": seed_of[lo], "high": hi, "low": lo,
                       "high_points": str(pts[hi]), "low_points": str(pts[lo]), "winner": winner})
     con.execute("INSERT INTO playoff_rounds VALUES (?,?,?,?,?,?)",

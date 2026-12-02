@@ -355,7 +355,8 @@ def run_week(config: dict, week: int, *, wb_db_path: Path = db.DB_PATH, league_d
     result = wk.compute_week(week, rosters, pairs, ruleset, profile, slots, elig, config["vacancy"], pool,
                              objective=config.get("lineup_objective", lu.FILLED_FIRST))
     status, reasons = week_status(sd, week, result, settlement_hours=config.get("settlement_hours", 72),
-                                  as_of=as_of, lock_ok=bool(locks) and set(locks) == set(rosters))
+                                  as_of=as_of,
+                                  lock_ok=bool(locks) and len(locks) == sl.get("total_rosters", len(locks)))
     run_id, created = None, False
     if persist:
         revisions = {k: {"sha256": v["sha256"], "updated_at": v["updated_at"]} for k, v in sd.revisions.items()}

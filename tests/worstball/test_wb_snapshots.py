@@ -153,8 +153,12 @@ def test_clock_skew_refuses_the_capture(con):
 def test_commissioner_reconstruction_needs_a_reason_and_is_labelled(con):
     rebuilt = {1: {"players": [{"sleeper_id": "p1", "positions": ["RB"]}], "evidence": {}}}
     with pytest.raises(snp.SnapshotError):
-        snp.accept_reconstruction(con, CID, 5, rebuilt, lock_at=LOCK, reason="", decided_by="commissioner")
+        snp.accept_reconstruction(con, CID, 5, rebuilt, lock_at=LOCK, reason="", decided_by="commissioner",
+                                  total_rosters=1)
+    with pytest.raises(snp.SnapshotError):      # a partial lock is refused
+        snp.accept_reconstruction(con, CID, 5, rebuilt, lock_at=LOCK, reason="PC off", decided_by="c",
+                                  total_rosters=2)
     snp.accept_reconstruction(con, CID, 5, rebuilt, lock_at=LOCK, reason="PC was off Thursday",
-                              decided_by="commissioner")
+                              decided_by="commissioner", total_rosters=1)
     assert snp.lock_state(con, CID, 5, lock_at=LOCK) == snp.RECONSTRUCTED
     assert comp.load_locks(con, CID, 5)[1]["method"] == "RECONSTRUCTED"
