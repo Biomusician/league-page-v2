@@ -141,3 +141,39 @@ Register-ScheduledTask -TaskPath '\LeaguePage\' -TaskName 'WorstBall-Score' -Act
 Deleting `data/worstball/` loses run history (corrections, original results)
 but not source data; a resync plus rescoring reproduces current results
 only if upstream data has not changed since.
+
+
+## Tranche 3 commands
+
+```
+# Prospective forecasts: once per (week, method, ruleset), before the week's first kickoff
+.venv/Scripts/python.exe scripts/forecast_worstball.py --season 2026 --week 14 --method wb-baseline-1 --ruleset candidates/balanced_v0.4_candidate --ruleset candidates/volume_v0.4_candidate --ruleset balanced_v0.2
+.venv/Scripts/python.exe scripts/forecast_worstball.py --season 2026 --week 14 --method wb-forecast-0.1 --ruleset candidates/balanced_v0.4_candidate --ruleset candidates/volume_v0.4_candidate --ruleset balanced_v0.2
+# After the week is FINAL: record outcomes once and print the protocol's measures
+.venv/Scripts/python.exe scripts/forecast_worstball.py --season 2026 --week 13 --evaluate
+
+.venv/Scripts/python.exe scripts/draft_board_worstball.py --season 2026 --through-week 12 --ruleset candidates/balanced_v0.4_candidate
+.venv/Scripts/python.exe scripts/features_worstball.py --league shadow_surfeit_2026 --through-week 12
+.venv/Scripts/python.exe scripts/compare_objectives_worstball.py --filled shadow_surfeit_2026 --points shadow_surfeit_2026_points_first
+.venv/Scripts/python.exe scripts/dashboard_worstball.py --league shadow_surfeit_2026
+```
+
+Forecast rules (FORECAST_PROTOCOL.md): the script refuses a batch at or
+after the week's first kickoff; the database refuses a second batch for the
+same week, method and ruleset, and refuses any edit or delete. Each batch
+stores the ruleset body, code version (git HEAD plus a dirty flag), an input
+fingerprint, the source revisions and their update times, and the batch's
+sha256. Make batches from a clean tree.
+
+**Week 13 lock validation** (Thursday 2026-12-03, lock 20:15 ET): follow
+LOCK_VALIDATION.md step by step. It uses two gitignored SHADOW configs in
+`data/worstball/lockcheck/`, passed by path, so nothing official or
+`--all-active` is touched; `scripts/lockcheck_reconcile_worstball.py --week
+13` compares both certifications with the reconstructed lock.
+
+**Accelerated settlement**: in a config with
+`settlement.accelerated.enabled`, the lock job settles a consequential week
+(last regular-season week, first two playoff rounds) at the earlier of the
+72-hour mark and one hour before the next lock, only if the week is
+DATA_COMPLETE, the lock is certified and data was refreshed in the previous
+90 minutes; otherwise it waits. The official row says SETTLED_ACCELERATED.

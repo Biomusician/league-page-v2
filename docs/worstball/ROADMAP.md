@@ -98,3 +98,75 @@ tranche** (marked B), the rest are candidates:
 4. Playoff timing: 72 h after Monday night lands after Thursday's lock;
    decide whether playoff pairings may be set from DATA_COMPLETE results.
 5. Unemployment Line v2.
+
+
+## Tranche 3 (2026-12-02)
+
+Built this tranche: insert-only prospective forecasts (wb-baseline-1 and
+wb-forecast-0.1, six week-13 batches recorded before kickoff); retrospective
+player valuation (VALUE per scheduled week); the Liability Draft Board;
+Employment Premium v2 and Unemployment Line v2 (ROLE REDUCTION, R3g); the
+Liability Wire with ownership and a forecast column; vacancy policy G;
+accelerated settlement; the lock-validation runbook; runs that store their
+code version, as_of, pairings and ruleset body; four weekly features
+(TOUCHDOWN TRAGEDY, TOO GOOD TO START, FAILING UPWARD, THE PERFECT FAILURE);
+a dashboard organised around the participant's questions; and a canonical
+public projection (prepared, disabled).
+
+**Idea #31 ("Projected liability", rejected: predictions)** is reopened only
+as private research: forecasts are recorded, judged under
+FORECAST_PROTOCOL.md and shown on the Commissioner's draft board as
+"Forecast (experimental)". Whether any forecast ever reaches participants is
+a Commissioner decision; the public projection forbids forecast fields.
+
+## Roadmap to the 2027 inaugural league
+
+Dates are targets, not commitments. Each step names its gate.
+
+**December 2026 (this season, no league yet)**
+1. Week 13 lock validation (Thu 2026-12-03 20:15 ET), supervised, per
+   LOCK_VALIDATION.md. Gate: both lockcheck certifications reconcile with the
+   reconstructed lock, or the failure is understood and fixed.
+2. Commissioner approves or amends the frozen evaluation framework. Weeks
+   13-18 count as out of sample only if approved unchanged.
+3. Record forecast batches for weeks 14-18 before each kickoff (one per
+   method and ruleset); record outcomes after each week is FINAL. No skill
+   claim before 4 weeks of outcomes.
+4. Run the shadow league through the playoffs with accelerated settlement
+   (weeks 14-16 are the consequential weeks) and confirm every deadline lands
+   before the next lock.
+
+**January-February 2027 (decisions)**
+5. Judge 2026 weeks 13-18 under the frozen framework; write the result into
+   CALIBRATION.md whatever it says.
+6. Commissioner decisions: ruleset (Balanced v0.4 or Volume v0.4), vacancy
+   policy G, lineup objective points_first, accelerated settlement text, roster
+   caps, whether forecasts or VALUE are shown to managers.
+7. Freeze the chosen ruleset file and record its approval (fingerprint) in a
+   copy of `official_sample.json`.
+
+**March-June 2027 (build what launch needs)**
+8. Source revision store (Specialist F's content-addressed design, about
+   70-100 MB a season for level (c)); keep every revision set an official run
+   uses.
+9. Store vacancy-pool lines with each run so a run recomputes from stored
+   inputs alone (reproducibility level (b)).
+10. Draft simulator with distinct rosters per league, so C2/C3 have honest
+    intervals.
+11. Pre-draft board for 2027 from 2026 data only (VALUE, Employment Premium
+    forward table, forecast columns labelled experimental).
+
+**July-August 2027 (league setup)**
+12. Create the Sleeper league (Commissioner), put its id into the official
+    config, run `init_worstball_competition.py --check`.
+13. Publish the rules page (approved rule text only) and decide whether the
+    public `/worstball/` projection is enabled.
+14. Draft. Run the preseason lock job dry, then week 1 supervised before
+    trusting the scheduler; install the scheduled tasks only on the
+    Commissioner's word.
+
+**Season 2027**
+15. Weekly: certified snapshot lock, PROVISIONAL Tuesday, FINAL at
+    settlement, chat report and scorecards, forecast batch before kickoff.
+16. All frozen checks judged on 2027 at season end; that is the first clean
+    evaluation of the ruleset.

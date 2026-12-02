@@ -297,3 +297,111 @@ of games are affected. The fix is the `points_first` lineup objective
 C per slot: it is the only rule with no real start below its vacancy; B and
 max(C, B) put 3.8% of real starts below the vacancy and change 9.3% of
 simulated games.
+
+
+## Tranche 3 (2026-12-02): red team, frozen framework, no v0.5
+
+### What the tranche-2 recommendation can and cannot claim (Specialist H)
+
+- **"Balanced v0.4 over Volume v0.4" is not supported.** The 7/8 vs 6/8
+  volume-criteria lead is noise: a week-block bootstrap gives a mean of 5.99
+  vs 5.82 criteria passed on 2022-24, and P(all 8) of 5% vs 2%.
+- **The QB-weight pass/fail is an artifact.** `calibration.draft` shuffles
+  only seat order and every seat drafts from one deterministic board, so every
+  simulated league holds the same 12 rosters with the labels swapped (verified:
+  `qb_weight` identical to 16 digits across seeds and league counts). The
+  effective sample is one draft per season, and 2022-24 is two simulated
+  seasons. Per season, Balanced's QB weight is .253/.324/.298/.277
+  (2023/24/25/26): 2024 alone fails the 0.30 limit. Draft noise (SD
+  0.02-0.03) exceeds every margin against that limit. The same caveat applies
+  to every "N/20 leagues" figure in this file.
+- **Forking paths.** About 250 rulesets were scored against the bands (the
+  tranche-1 grid, DST/K/TD grids, opportunity-credit variants, four candidate
+  files) plus about 180 one-at-a-time perturbations, against about 60
+  thresholds. Most criteria were written after the data was seen; 2025 was
+  used to judge v0.3; every candidate was replayed on 2026 weeks 1-12. **No
+  clean holdout exists before 2026 week 13.**
+- **What survives:** every ruleset fails `negatives` and `predictable`; K+DST
+  weight passes easily for v0.3 and v0.4; under v0.4 inefficient volume pays
+  and efficient volume costs (V1/V2); RB/WR regulars beat part-timers (V3); the
+  paired QB-weight ordering Disaster > Balanced > Volume holds every season.
+
+### V1-V8 reviewed (Specialist A)
+
+V1, V2 and V4 are the Balanced v0.4 design restated (V4 is the design
+target itself); V3, V4 and V6 can be pushed past their thresholds by changes
+that alter no matchup (scaling every coefficient by 1.25 changes no result
+but moves 2026 from 6/8 to 7/8; +1 per appearance cancels in every game under
+policy C but drops 2022-24 to 5/8). V7 counts sacks and drops as opportunity
+(a definitional defect). Kept: V5 and V8 (level- and scale-invariant), and a
+level-invariant replacement for V6 (I1: share of each week's top-10 half-PPR
+games scoring below that week's usage-pool median; Balanced 0.85-0.96 by
+position and period, chance 0.50).
+
+### Proposed frozen framework
+
+`config/worstball/evaluation/frozen_framework_2026-12-02.json`, recorded
+before week 13's first kickoff (2026-12-04 01:15 UTC). **Status: PROPOSED,
+pending Commissioner approval**; weeks 13-18 count as out of sample only if
+it is approved unchanged, and an amended framework counts only weeks that
+start after its own record.
+
+- **Design targets, not evidence** (a ruleset file must do what it says):
+  T1 break-even within 10% of the 2022-24 median (V4); T2 V1/V2 sign only; T3
+  24/24 controlled comparisons.
+- **Independent, gating checks**: C1 VOR parity 0.5-2.0x half-PPR (weekly);
+  C2 team-week spread 0.7-1.1x half-PPR (season sims); C3 QB and K+DST weight
+  <= 0.30 (season sims); C4 volume-strict >= 0.80 (weekly); C5 V5 cameo share
+  <= 0.60, QB 0.75 (weekly); C6 I1 >= 0.80 at QB/RB/WR/TE (weekly); C7 V8
+  part-timers <= 0.25, QB 0.10 (season).
+- **Rules**: every gating check reports a week-block bootstrap 80% interval;
+  an interval straddling its threshold is INCONCLUSIVE. After approval nothing
+  changes: coefficients, criteria, thresholds and the code blobs pinned in the
+  file. Not held out: 2022-24 (tuning), 2025 (judged v0.3), 2026 weeks 1-12
+  (inspected).
+- **Out of sample**: 2026 weeks 13-18 (C1, C4, C5, C6 and the Surfeit shadow
+  weeks 13-17 under the v0.4 files); 2027 (everything, plus the forecast
+  batches as a predictability record).
+- The file also records the code blobs, ruleset fingerprints, efficiency cut
+  points, the selection history above and the data revisions used.
+
+Known gap: C2/C3 are computed from simulated leagues that share one draft per
+season (the pseudo-replication above). Until the draft simulator draws
+distinct rosters per league (Specialist B's noisy board, sd 2.0, gives 240
+distinct rosters per season), C2/C3 intervals understate uncertainty, and an
+interval computed from identical drafts must be reported as such.
+
+### Balanced vs Volume, and why there is no v0.5 (Specialist A)
+
+Volume v0.4 is Balanced v0.4 at a higher volume weight: rankings agree at
+Spearman 0.99+, 1 of 60 shadow results differs, about 2% of simulated games
+differ (v0.3 changes 4-7%), and the draft board barely moves. What Volume
+actually changes: team-week spread about 13% wider, touchdowns carry 5-8
+points less of each skill position's variance, RBs move up slightly. Cents
+rounding is not what separates them (exact x1.25 gives the same matchup
+results as the filed Volume).
+
+No v0.5: the remaining weakness, how hard weekly player value is to
+forecast, comes from the inversion (value comes from inefficiency, and
+inefficiency persists only weakly). A coefficient change cannot fix it
+without paying for efficient volume. It is a Commissioner call, measured out
+of sample, not a reason to tune again.
+
+### Lineup objective and vacancy (Specialist B)
+
+Per-slot policy C lets the score-maximizing lineup leave a fillable slot
+empty through FLEX (exact condition: a position with a spare player who
+played, another with no spare, and that position's vacancy above the spare's
+score). Rates: 1 team-week in 120 in each shadow competition, 1.0-1.1% of
+simulated team-weeks, 12% of all vacancies with streaming; 0.11-0.16% of game
+results change. Group C (policy G: one value for RB/WR/TE/FLEX) removes it
+entirely (0 of 32,000 exhaustive fixtures, 0 of 31,680 simulated team-weeks)
+and changes 1.0% of simulated results with streaming (3.2% without). Policy
+comparison table and proofs: Specialist B's report (summarized in
+GAME_DESIGN.md, "Tranche 3").
+
+Real replays (`scripts/compare_objectives_worstball.py`):
+- v0.2 shadow, filled_first vs points_first: 1 of 120 team-weeks differs
+  (week 9, Gary, -0.02 to +6.63), 0 results change.
+- Balanced v0.4 shadow, per-slot C vs group C (both points_first): 0
+  fillable slots left empty under G, 6 team scores differ, 0 results change.

@@ -127,3 +127,112 @@ certified snapshot locks; 72-hour settlement after the last game actually
 ends, then the official result is locked and only an audited Commissioner
 ruling can move it. `config/worstball/official_sample.json` encodes exactly
 this (and is refused until the league id and ruleset approval are real).
+
+
+## Tranche 3 (2026-12-02): rule text and format, for Commissioner approval
+
+Nothing below is adopted. Each block is written as league-rule text so the
+Commissioner can approve or strike it as written; the evidence is in
+CALIBRATION.md ("Tranche 3") and the specialist reports summarized there.
+
+### Lineups and empty slots (vacancy policy G, "group C")
+
+> **Lineups.** Worst Ball sets every lineup automatically: the legal lineup
+> with the highest Worst Ball score from players who played. A player who did
+> not play (inactive, bye, reserve, active without a snap and an opportunity)
+> cannot start.
+>
+> **Empty slots.** A slot nobody on the roster can fill is charged a vacancy
+> value. QB, K and DST each have their own value: 2.00 below the week's
+> worst score by anyone at that position who played. RB, WR, TE and FLEX share
+> one value: 2.00 below the week's worst score by any RB, WR or TE who played.
+> If nobody at a position played that week, the configured fallback applies.
+
+Why group C rather than per-slot C (tranche 2's recommendation): under
+per-slot C the score-maximizing lineup can move a TE or WR into FLEX, leave
+the TE or WR slot empty at its milder value and bench a third RB who played
+(about 1% of team-weeks, 12% of all vacancies with streaming; real case:
+shadow week 9, Gary, Tucker Kraft in FLEX and the TE slot empty). With one
+value per connected group of slots, the best lineup never leaves a fillable
+slot empty, the score-first and fill-first objectives choose the same
+lineup, and adding a player can never lower a score (proof: Specialist B,
+P2; exhaustive fixtures and `tests/worstball/test_wb_monotonic.py`).
+Replaying the Surfeit shadow under Balanced v0.4 with G left no fillable
+slot empty, changed 6 team scores and no result.
+
+Costs, stated plainly: TE and WR vacancies get harsher (TE median about -14
+per-slot, about -28 grouped), and one extreme game now sets four slot values
+instead of two. A player's collapse also lowers his opponent's vacancy value
+in that group, so a manager can gain from his own benched player's bad game;
+this cross-team effect exists under every dynamic rule and is not measured.
+
+### Settlement of consequential weeks (accelerated settlement)
+
+Text proposed by Specialist F, implemented behind
+`settlement.accelerated` in the league config:
+
+> **Settlement of consequential weeks.** A week's result becomes official 72
+> hours after the final play of its last game. Three weeks carry the bracket
+> forward (the last regular-season week, which sets the seeds, and the first
+> two playoff rounds, which set the next pairings); for those weeks the result
+> becomes official at the earlier of that 72-hour mark or one hour before the
+> next week's roster lock, provided every game is final, every required
+> statistic (including drop charting) has been published, the roster lock is
+> certified, and the data was refreshed within the previous 90 minutes.
+>
+> If any condition is unmet at that time, the result waits, and nothing is
+> finalized on partial data. The next week's rosters still lock at its first
+> kickoff for every team, so any team still alive should manage its roster as
+> though it advanced. The round is decided once the data is complete and the
+> ordinary 72-hour window has passed, and the next round is scored from the
+> rosters locked at its kickoff.
+>
+> Once a round is decided, it stands. A later stat correction is published as
+> a correction notice and leaves the bracket as decided; a tie goes to the
+> higher seed. A game that is never charted is resolved by Commissioner
+> ruling, with the reason posted.
+
+Why: in every 2026 week the ordinary 72-hour window closed 2.9-3.5 hours
+after the next Thursday lock (27 hours after, when week 12 locked on a
+Wednesday), so no seeding week or playoff round could become official before
+the next round locked. The accelerated deadline is never earlier than 36
+hours after the last game ends. Unverified: whether Sleeper blocks
+transactions for teams its own bracket eliminated; the official league must
+leave every team free to transact.
+
+### Roster format and draft
+
+Unchanged from tranche 2, now with draft-strategy evidence (Specialist C,
+400 simulated leagues with no-hindsight waivers, 2023-2026):
+
+- **Bench 7, at most 2 QB, 2 K, 2 DST.** Uncapped, value-aware drafters hold
+  a third QB (+0.02-0.03 all-play) and naive ones hoard DSTs and lose; the
+  caps keep the wire stocked (free-agent DSTs who played per week 8.7 capped
+  vs 6.0 uncapped).
+- **What wins a draft is roster context, not projection.** Last season's
+  Worst Ball points per game do not predict a player's realised marginal
+  value (Spearman -0.05; kickers -0.46: last year's worst kicker loses his
+  job). A roster-aware best-ball value predicts it at 0.65. The two
+  strategies that beat the field are roster-aware value (all-play .552) and
+  buying availability (.537, above .500 in 4 of 4 seasons). Highest projected
+  points, VOR and scarcity lose.
+- **Waivers matter more than the draft**: they halve vacancies and narrow the
+  gaps between strategies. Draft slot barely matters (slots 1-4 vs 9-12:
+  about a quarter of a win a season).
+- **Correlations are real but do not win games**: QB with his own WR1 +0.40,
+  QB with the opposing DST -0.69, kicker with his own team's points -0.40.
+  Stacking widens weekly spread without changing results. Tell managers "a bad
+  offense is a Worst Ball buffet"; do not sell stacking as strategy.
+
+The Liability Draft Board (`scripts/draft_board_worstball.py`) shows
+observed history and experimental forecasts in separate column groups and
+never calls anything an ADP.
+
+### Scoring rulesets
+
+No v0.5. Balanced v0.4 and Volume v0.4 are the same game at two volume
+weights (rankings agree at Spearman 0.99+, 1 of 60 shadow results differs);
+the real weakness, that weekly WR/TE value is hard to predict, comes from the
+inversion itself and no coefficient change fixes it without paying for
+efficient volume. The choice between them is the Commissioner's, judged out
+of sample under the frozen framework.

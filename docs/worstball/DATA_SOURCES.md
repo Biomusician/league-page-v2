@@ -169,3 +169,34 @@ No new data source was added. Three new uses of existing ones:
   changes, /rosters reflects a processed transaction promptly) is inferred
   from stored data, not documented by Sleeper; the proof's checks P2 and P5
   detect a violation at run time.
+
+
+## Tranche 3: what a run stores, and source revision retention
+
+Runs created since bc7878f store, in `source_revisions`: the code version
+(git HEAD and whether `leaguepage/worstball` or `scripts` were dirty), the
+data `as_of` time, the week's pairings, and the ruleset fingerprint. The
+ruleset's exact canonical JSON is stored once in `ruleset_bodies` (insert
+only), so a stored fingerprint can always be re-derived from a stored body.
+Older runs have only the fingerprint.
+
+Specialist F separated four reproducibility guarantees; each can pass while
+the one below it is wrong:
+
+| Level | Proves | Needs | Today |
+|---|---|---|---|
+| (a) reproduce stored totals | stored lines x ruleset = totals | DB rows plus the ruleset body | yes (1,557/1,557 team-weeks; ruleset body stored for new runs) |
+| (b) recompute from normalized inputs | lineup, vacancy and result logic | per run: rostered and vacancy-pool lines, participation, identity, locks, code version (about 150 KB gzipped per week) | partial: code version and pairings now stored; vacancy-pool lines are not |
+| (c) rebuild from raw provider evidence | derivation from provider bytes | every revision set an official run used, digest-verifiable, plus code version | partial: evidence bundles hold provider rows, but a slice cannot be checked against a digest once the full file is replaced |
+| (d) audit provider revisions | what changed, when, whether it was rescored | every distinct content revision plus an append-only manifest history | no: `os.replace` and the manifest overwrite destroy it |
+
+Measured 2026-12-02: `data/worstball` is 438.8 MB (nflverse cache 210.9,
+evidence 30.3, DB 38.4, DB backups 106, reports 80.5). The 2026 revision set
+is 31.6 MB (17.7 MB gzipped). Design (not built): a content-addressed store
+`data/worstball/revstore/` of gzipped chunks keyed by the sha256 of the
+decompressed chunk (gzip timestamp churn deduplicates), week-contiguous files
+split at week boundaries, others at content-defined row boundaries, with an
+append-only manifest history. Estimated 70-100 MB a season for (c) and
+0.16-0.6 GB for (d). Retention: every revision set an official or corrected
+run used, at least until next season's week-1 lock; (d) for the season plus
+one year.
