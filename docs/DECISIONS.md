@@ -3733,3 +3733,26 @@ The Desk keeps the whole backlog. An unpublished week is still editorial
 material however old it is (2026-09-23); only the public "this week"
 label had to be true. Why: a skipped issue should make the front page
 quieter, not wrong.
+
+## 2026-12-01 — nflverse authorized for Worst Ball only
+
+Jonathan's Worst Ball brief (2026-12-01) supersedes the 2026-09-23 "implement
+none" data-source decision for one capability: the separate Worst Ball game
+mode may download and use nflverse player, team, play-by-play, roster,
+schedule, snap-count and FTN charting files. The earlier decision still holds
+for everything else: Disco and Surfeit analytics, packets and public pages do
+not read these sources, and nothing outside `leaguepage/worstball/` and
+`leaguepage/nfl_stats/` imports them.
+
+Why the scope matters: Worst Ball needs statistics Sleeper does not publish
+(incompletions, kneel-downs, drops, missed kicks by distance, DST points
+allowed by definition), so it has a consumer the 2026-09-23 recon lacked.
+The conventional product does not, and adding a dependency it never reads
+would be the speculative generality that decision rejected.
+
+Licences: nflverse data is CC-BY 4.0 (attribute nflverse). FTN charting is
+CC-BY-SA 4.0 and must be attributed "FTN Data via nflverse"; any published
+derivative of charted drops inherits share-alike. PFR advanced stats are not
+used (scraped, no data licence, disagree with FTN on most drop games).
+Evidence and the per-stat feasibility matrix: docs/worstball/DATA_SOURCES.md
+and config/worstball/stat_feasibility.json.

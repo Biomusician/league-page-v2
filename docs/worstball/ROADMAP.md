@@ -1,0 +1,58 @@
+# Worst Ball — roadmap and feature ideas
+
+Status: **Built** = working on real data; **Prototype** = works, rough;
+**Proposal** = not built. Value H/M/L, effort S/M/L. Ideas that need
+predictions or invented intent are rejected, not deferred.
+
+## Ranked ideas (32)
+
+| # | Idea | What it shows | Value | Effort | Status |
+|---|---|---|---|---|---|
+| 1 | Score explainer | every starter's contributions, quantity × coefficient | H | S | Built (team reports) |
+| 2 | Corrections ledger | old → new per stat, lineup change, result flip | H | S | Built (corrections.txt, chat section) |
+| 3 | Normal Fantasy Mirror | half-PPR beside Worst Ball for the same verified line | H | S | Prototype (`mirror.py`, lab; not yet in chat) |
+| 4 | Weekly Disaster Index | league total vs season mean, as one header number | H | S | Proposal |
+| 5 | Hall of Shame | record book of single starter-weeks | H | M | Prototype (season-to-date, extended chat) |
+| 6 | Waiver Wire of Misfortune | best unrostered Worst Ball scorers this week | H | M | Proposal (engine already scores all NFL) |
+| 7 | Category identity | each team's season mix across the five categories | H | S | Proposal (stored per team-week) |
+| 8 | Career Liability Records | all-time player totals since 2022 | H | M | Proposal (calibration population has it) |
+| 9 | Position streaks | consecutive weeks with an INT / fumble / miss | M | S | Proposal |
+| 10 | Historical comparisons | "3rd-highest team score since 2022" | M | S | Proposal |
+| 11 | Close-call arithmetic | games where one starter's TD penalty exceeded the margin | M | S | Proposal (label as arithmetic, not blame) |
+| 12 | All-play record and luck | all-play W-L vs actual | M | S | Built (standings), Proposal (chat line) |
+| 13 | The Anti-Stack | combined score of same-NFL-team starters | M | S | Proposal |
+| 14 | Redemption Disaster | biggest week-to-week swing | M | S | Proposal |
+| 15 | Most Destructive Lineup | season-best team-week with its category bars | M | S | Proposal |
+| 16 | Enabler defenses | NFL defenses that fed the most Worst Ball points | M | S | Proposal |
+| 17 | The Unemployment Line | rostered players inactive / no snaps / vacancy cost | M | S | Prototype (bench "ineligible" lines) |
+| 18 | Job Security Watch | observed snap-share drop among high scorers — never a prediction | M | M | Proposal |
+| 19 | Draft Regrets | season points vs draft slot | M | M | Proposal (facts only) |
+| 20 | Head-to-head history | Worst Ball series records | M | S | Proposal |
+| 21 | Season awards | weekly award counts and trophies | M | S | Proposal |
+| 22 | Perfect Disaster | best legal lineup from all NFL players | M | M | Proposal (needs #6) |
+| 23 | Garbage-time share | share of volume at low win probability | M | M | Proposal (state the cutoff) |
+| 24 | Trophy case | awards won per team | L | S | Proposal |
+| 25 | Flag Football | penalties, only if a ruleset scores them | L | S | Proposal |
+| 26 | Fourth-and-Folly | failed 4th downs involving starters | L | M | Proposal (attribution unclear) |
+| 27 | Bench of shame | best bench score correctly left out | L | S | Prototype (FLEX explanation) |
+| 28 | DST distribution chart | points-allowed spread league-wide | L | S | Proposal |
+| 29 | Recent form | last-4-week average (history, not projection) | M | S | Proposal |
+| 30 | Matchup history | opponent defense's Worst Ball points allowed so far | M | M | Proposal (history only) |
+| 31 | Projected liability | forecast scores | L | L | Rejected: predictions |
+| 32 | "Tanking" accusations | infer manager intent | L | M | Rejected: invents intent |
+
+The ten weekly awards (MOST VALUABLE LIABILITY, BUTTERFINGER, BRICK WALL,
+INCOMPLETIONIST, WIDE LEFT, OPEN DOOR POLICY, ACCIDENTAL COMPETENCE,
+COMPETENCE TAX, FUMBLE DIVIDEND, HALL OF SHAME) are built (`awards.py`).
+
+## Next development tranche (recommended order)
+
+1. Commissioner decisions in HANDOFF.md, then freeze a v0.3 ruleset file.
+2. Live lock capture: a pre-kickoff Sleeper roster snapshot command so an
+   official league never needs reconstruction (SNAPSHOT locks).
+3. `--current-week` for the weekly entrypoint, then install the Task
+   Scheduler job (Jonathan's call).
+4. Weekly Disaster Index, Waiver Wire of Misfortune, Normal Fantasy Mirror
+   line in the chat report.
+5. Playoff runner over stored results (bracket logic exists and is tested).
+6. A local `/worstball/` preview page from `reports.week_view`.

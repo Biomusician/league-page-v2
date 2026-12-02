@@ -114,3 +114,13 @@ feature is explicitly post-V1.
 - Don't use unverified aliases/mappings (see editorial/*.json statuses) as fact.
 - Don't delete `data/league.sqlite3` to "start clean" without asking — a resync is
   cheap but draft/matchup history on Sleeper can age out of the API.
+
+## Worst Ball (separate game mode)
+
+An isolated fantasy mode that rewards inefficient volume and mistakes:
+`leaguepage/worstball/`, `leaguepage/nfl_stats/` (nflverse, authorized for
+Worst Ball only — DECISIONS 2026-12-01), `config/worstball/`,
+`scripts/*_worstball.py` + `scripts/worstball_week.py`, `tests/worstball/`
+(`test_wb_*.py`), gitignored `data/worstball/`. It reads League Page's
+Sleeper data read-only and never touches Disco/Surfeit scoring, editorial
+state or published issues. Start at docs/worstball/HANDOFF.md.

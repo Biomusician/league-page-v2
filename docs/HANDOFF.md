@@ -11,6 +11,12 @@ work)**, POST_MVP.md (backlog).
 
 This file is IMPLEMENTATION STATE. Future features belong in ROADMAP.md.
 
+## Worst Ball (2026-12-01)
+
+A separate game mode, built from Jonathan's 40-section brief. Isolated
+packages, its own gitignored database, nothing published or pushed. State,
+commands and open Commissioner decisions: docs/worstball/HANDOFF.md.
+
 ## Sleeper history warehouse (2026-11-30)
 
 Nothing published, deployed or pushed. Jonathan's uncommitted week-2
