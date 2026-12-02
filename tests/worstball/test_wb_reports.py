@@ -156,3 +156,12 @@ def test_a_weeks_report_never_mentions_a_later_week(tmp_path):
     v5 = reports.week_view(con, CONFIG, 5)
     assert {h["week"] for h in v5["hall_of_shame"]} == {5}
     assert all(s["wins"] + s["losses"] + s["ties"] == 1 for s in v5["standings"])
+
+
+
+@pytest.mark.parametrize("where", ["editorial/x.html", "published/disco/x.html", "site/index.html"])
+def test_output_paths_refuse_league_page_trees(where):
+    from leaguepage.config import REPO_ROOT
+    with pytest.raises(ValueError):
+        reports.safe_output_path(REPO_ROOT / where)
+    assert reports.safe_output_path(REPO_ROOT / "data" / "worstball" / "x.html")

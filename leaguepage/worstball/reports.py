@@ -32,6 +32,22 @@ class ReconciliationError(AssertionError):
     pass
 
 
+# League Page's own source and publication trees. Worst Ball output never goes there.
+PROTECTED = ("editorial", "published", "archive", "refdata", "site", "dist", "templates", "static")
+
+
+def safe_output_path(path: Path) -> Path:
+    from leaguepage.config import REPO_ROOT
+    resolved = Path(path).resolve()
+    for name in PROTECTED:
+        root = (REPO_ROOT / name).resolve()
+        if resolved == root or root in resolved.parents:
+            raise ValueError(f"refusing to write Worst Ball output under {name}/")
+    if resolved == (REPO_ROOT / "data" / "league.sqlite3").resolve():
+        raise ValueError("refusing to write over League Page's database")
+    return resolved
+
+
 def d2(x: Decimal | None) -> str:
     return "n/a" if x is None else f"{x:.2f}"
 
