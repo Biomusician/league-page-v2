@@ -419,3 +419,149 @@ Real replays (`scripts/compare_objectives_worstball.py`):
   (week 9, Gary, -0.02 to +6.63), 0 results change.
 - Balanced v0.4 shadow, per-slot C vs group C (both points_first): 0
   fillable slots left empty under G, 6 team scores differ, 0 results change.
+
+## Tranche 4 (2026-12-02/03): Clear v0.5, for excitement, gradeability and clarity
+
+The Commissioner asked for scoring that is more exciting, easier for the
+architecture to grade, and easy for each manager to understand. The approved
+framework r2 pins the engine, so every v0.5 candidate is a ruleset file only:
+new coefficients over Balanced v0.4's rule ids, no new stats, no code. That
+is also what keeps it gradeable: the frozen framework and the weekly pipeline
+score it exactly as they score v0.4.
+
+**Result: two candidates, recorded before week 13's kickoff.**
+`config/worstball/candidates/clear_v0.5_candidate.json` (recommended) and
+`clear_alt_v0.5_candidate.json`. Rule card: `RULE_CARD_v0.5.md`. Neither is
+adopted.
+
+### Method
+
+- A new lab, `scripts/candidate_lab_worstball.py` (metrics in
+  `leaguepage/worstball/candidate_lab.py`, not pinned, not gating), grades a
+  candidate on the framework's own statistics (point estimates on 2022-24,
+  2025 and 2026 weeks 1-12; `--full` gives the bootstrap verdicts) plus:
+  - **clarity**: nonzero rules, round numbers, rules that restate another
+    (pass attempts beside completions and incompletions, targets beside
+    catches, fumbles beside fumbles lost), terms in a typical score line;
+  - **gradeability**: charted rules (a score cannot be final at the box
+    score), acceptance comparisons under CORE and CHARTED;
+  - **excitement**: 24 simulated 2025 leagues played the way the framework
+    plays them (distinct drafts, streaming, points_first, policy G; not the
+    same draft seeds as C2/C3), replayed kickoff slot by kickoff slot: late
+    flips (the leader after Sunday's early games loses), last-slot flips,
+    lead changes, upsets, swing events (single plays worth 3+ points). Each
+    comes in a raw and a projected form; projected means "leading" counts
+    the season-to-date average of every starter still to play.
+- Six designers worked independently (clarity, excitement, gradeability,
+  simple-and-spicy, radical minimalism, manager understanding): 96
+  candidate files under `config/worstball/candidates/v05/` (exploration,
+  kept for the record; a few share a ruleset key, so tell them apart by
+  fingerprint). Four judges then scored the 12 finalists: a first-time
+  manager scoring box scores by hand, an excitement skeptic (three seeds),
+  a gradeability judge (every `--full` run repeated), and an exploit
+  hunter. Seven synthesis variants then combined the judges'
+  recommendations on top of the gradeability designer's `grade_final_b`;
+  the two filed candidates are `synth_s1` and `synth_s3`, relabelled.
+- An adversarial review of the lab and these docs found and fixed: a DST
+  baseline counted as a swing event in every team-week (v0.4's swing count
+  was 4.43, really 3.43), half-PPR's swing count reported as 0 rather than
+  not measured, lead changes through an exact tie not counted, and an
+  uninvalidated population cache. Numbers below are from the fixed code.
+
+**Selection history (honesty note).** About 100 more rulesets were scored on
+2022-26 data, after the framework's tuning periods and 2026 weeks 1-12 had
+been seen. Nothing in this section is independent evidence. Only weeks after
+the candidates' commit are.
+
+### Findings
+
+**Raw scoreboard drama is an illusion of half-PPR.** Balanced v0.4 looks
+far less dramatic on the raw scoreboard: late flips 0.18 against half-PPR's
+0.31, lead changes 0.63 against 1.07. That is because half-PPR points only go
+up, so a lead with fewer players left looks shaky. Projected (win
+probability), the two are the same: late flips 0.206 against 0.197, last-slot
+flips 0.097 against 0.091 (three-seed means). Treat differences under about
+0.02 on these measures as ties: seed ranges reach 0.03 (lead changes 0.05).
+
+**v0.4 paid a QB for not playing.** A QB appearance with 5 or fewer plays
+(an early exit, or a backup's cameo) beat the median full-game starter in
+82-93% of weeks (2022-26), because v0.4's full-game QB median is negative.
+Most of the 12 finalists did not fix it (0.63-0.92 in 2025). The QB block
+that does (incompletion +1, sacked +1, interception +4, touchdown pass -2,
+from `grade_final_b`) is in both filed candidates: 16-48% for Clear v0.5,
+16-51% for the alt.
+
+**Excitement from memorable plays, not from noise.** Raising mistake and
+touchdown values does add swing plays. It also turns K and DST into a
+lottery: the excitement-first finalist put 24% of team variance on those two
+slots and had the most do-nothing heroes. Card-style receiving (catch +1, not
+caught +3, -1 per 5 yards) made every overthrow worth an interception, and
+high-target receivers then averaged less than cameo receivers. A misses-only
+kicker scores exactly 0 in 72-83% of weeks, so skipping the kicker becomes
+nearly free; a made-FG penalty (in both filed candidates) brings that to 11%.
+
+### Clear v0.5 against Balanced v0.4
+
+Excitement rows are three-seed means of 24 simulated 2025 leagues; framework
+sims are the quick 8-league run (`--full` 24-league values in brackets).
+
+| | Balanced v0.4 | Clear v0.5 | Clear v0.5 alt |
+|---|---|---|---|
+| Rules (nonzero) | 41 | 28 | 28 |
+| Round numbers | 41% | 96% (carry +1.25) | 100% |
+| Distinct values | 23 | 11 | 12 |
+| Rules restating another | 3 | 0 | 0 |
+| Terms in a typical QB / RB / WR line | 8.5 / 5.7 / 4.7 | 6.1 / 4.6 / 3.4 | same |
+| Final at the box score | no (charted drops) | yes | yes |
+| Acceptance (T3) failures | 0 (1 under CORE) | 1: the drop check, by design | same |
+| Framework `--full`, 2022-24 | all PASS | all PASS | all PASS |
+| Framework `--full`, 2026 wk 7-12 stand-in | C1 QB, C5 TE INCONCLUSIVE | C1 QB INCONCLUSIVE (1.76, [1.46, 2.09]) | all PASS (QB C1 1.65, [1.37, 1.97]) |
+| Sims 2025: C2 / QB / K+DST | 0.91 / 0.26 / 0.11 | 0.90 / 0.26 / 0.12 [0.92 / 0.26 / 0.12] | 0.99 / 0.23 / 0.11 [0.97 / 0.23 / 0.11] |
+| Late flip, projected (half-PPR 0.197) | 0.206 | 0.208 | 0.207 |
+| Last-slot flip, projected (half-PPR 0.091) | 0.097 | 0.102 | 0.100 |
+| Lead changes, projected (half-PPR 0.669) | 0.642 | 0.673 | 0.673 |
+| Upset rate (half-PPR 0.395) | 0.440 | 0.443 | 0.436 |
+| Swing plays per team-week | 3.45 | 2.84 | 2.86 |
+| Team-week mean / negative team-weeks | +7.4 / 30% | +15.5 / 19% | +16.4 / 18% |
+| QB with 5 or fewer plays beats the median starter (2022-26) | 82-93% | 16-48% | 16-51% |
+| Surfeit shadow wk 1-12: results differing from v0.4 | - | 4 of 60 | 4 of 60 |
+| Surfeit shadow week 12 on 2026-12-03 | PROVISIONAL (5 players wait for drop charting) | DATA_COMPLETE | DATA_COMPLETE |
+
+On win-probability terms the excitement is a tie with v0.4 and half-PPR,
+a little ahead on lead changes and within noise. There are fewer swing
+plays than v0.4, because a touchdown pass falls to -2. In exchange, fewer of the swings come from players who did nothing. The excitement judge
+measured the base design (`grade_final_b`) with the fewest do-nothing heroes
+of any finalist (cameo_top 0.040 against v0.4's 0.076). That measure was not
+repeated on the two filed files. The two candidates differ only in carry
++1.25 / -1 per 4 against +1.5 / -3 per 10, and fumble lost +4 against +3.
+Clear v0.5 is better on the low-usage QB check and reads "every turnover
++4"; the alt keeps every framework check clean on the stand-in weeks.
+
+**Known limits, unchanged by any coefficient.**
+- High-volume TEs still average below cameo TEs (-1.6 against 0.0 in
+  2025).
+- TE-eligible rushers top the TE pool: Taysom Hill is 2025's best TE under
+  both candidates. That is a position-eligibility question for the league
+  config.
+- For the 12 finalists measured, prior-week form predicted an RB, WR or
+  TE's week far less than in half-PPR (start/sit edge 0.2-0.8 points
+  against 3-5).
+
+### What would count as evidence
+
+Both files were committed before 2026 week 13's first kickoff.
+`config/worstball/evaluation/v05_candidates_2026-12-03.json` records their
+fingerprints; it is a record, not an amendment of framework r2. Using r2's
+checks and code unchanged, they can be judged on 2026 weeks 13-18 (C1,
+C4-C6) and on 2027. The two Surfeit shadow competitions
+(`shadow_surfeit_2026_v0.5_clear` and `_clear_alt`, weeks 13-17) are named
+only in that record, not in r2. The excitement, clarity and gradeability
+measures above are not part of the framework and gate nothing.
+
+**Two acceptance tests amended for box-score rulesets** (`tests/worstball/test_wb_acceptance.py`).
+v0.5 nets the target credit into the catch, so a catch is +0.5 (filed as
+volume credit, not a competence penalty). The sign test now checks the
+game's actual sign for such rulesets: a catch pays less than a target not
+caught. The controlled-comparison test exempts only "two drops score
+higher", and only for rulesets with no charted rule, where no drop is
+scored by design. Every other comparison must still hold.

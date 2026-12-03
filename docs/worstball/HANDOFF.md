@@ -13,8 +13,20 @@ published week-02 JSON were not touched or staged.
 ## State
 
 - **Rulesets**: Balanced v0.2 remains the original shadow league's ruleset.
-  Balanced v0.4 (leading) and Volume v0.4 (same game at a higher volume
-  weight; not separable on current evidence) are candidates. No v0.5.
+  Balanced v0.4 and Volume v0.4 are candidates. **Tranche 4 (2026-12-03)
+  added Clear v0.5 (recommended) and Clear v0.5 alt**: 28 rules with round
+  numbers, CORE stats only (final at the box score), no restated rules, and
+  a QB with 5 or fewer plays no longer beats most full-game starters (16-51%
+  of weeks, 82-93% under v0.4). Rule card `RULE_CARD_v0.5.md`; evidence
+  CALIBRATION.md "Tranche 4"; fingerprints recorded before week 13 in
+  `config/worstball/evaluation/v05_candidates_2026-12-03.json`. Shadow
+  competitions `shadow_surfeit_2026_v0.5_clear` and `_clear_alt` are scored
+  through week 12 (local DB; competition ids `shadow-surfeit-2026-clear-v05`
+  and `-clear-alt-v05`). The local DB also holds two stale draft shadows,
+  `shadow-surfeit-2026-v05-clear` and `-v05-clear-alt`, registered under the
+  candidates' pre-commit fingerprints before a category fix; no config
+  points at them, ignore them. Exploration files: `config/worstball/candidates/v05/`.
+  Lab: `scripts/candidate_lab_worstball.py`.
 - **Evaluation**: frozen framework r2
   (`config/worstball/evaluation/frozen_framework_2026-12-02-r2.json`,
   executable as `leaguepage/worstball/evaluation.py`) **APPROVED unchanged by
@@ -47,7 +59,7 @@ published week-02 JSON were not touched or staged.
   (original), v0.2 points_first, v0.3, v0.4 balanced/volume/disaster, v0.4
   balanced with policy G. Weeks 1-11 FINAL, week 12 PROVISIONAL. 72/72 stored
   runs recompute identically under the current code.
-- **Tests**: `tests/worstball/` 387, offline.
+- **Tests**: `tests/worstball/` 411, offline (full suite 2,673 passed, 143 skipped on 2026-12-03).
 
 ## Thursday 2026-12-03 (Commissioner, supervised)
 
@@ -57,8 +69,9 @@ morning ET; lock at 20:15 ET. Nothing in it writes an official row.
 ## Decisions waiting on the Commissioner
 
 1. ~~Evaluation framework r2~~: approved unchanged 2026-12-02.
-2. **Ruleset**: Balanced v0.4 or Volume v0.4 (or keep v0.2/v0.3 as controls),
-   judged under the framework, not before.
+2. **Ruleset**: Clear v0.5 (recommended), Clear v0.5 alt, Balanced v0.4 or
+   Volume v0.4, judged under the framework on weeks 13-18 and 2027, not
+   before. Score the two v0.5 shadows each week alongside the others.
 3. **Vacancy policy G** and its rule text (GAME_DESIGN.md, "Tranche 3").
 4. **Accelerated settlement** rule text.
 5. **Roster format**: bench 7, max 2 QB / 2 K / 2 DST (unchanged

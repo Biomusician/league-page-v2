@@ -1,0 +1,35 @@
+{
+ "status": "RECORD of candidate rulesets, not an amendment of framework r2 and not an adoption.",
+ "recorded_before": "2026-12-04T01:15:00Z (2026 week 13 first kickoff)",
+ "framework": "config/worstball/evaluation/frozen_framework_2026-12-02-r2.json (approved 2026-12-02)",
+ "judged_on": {
+  "2026 weeks 13-18": [
+   "C1",
+   "C4",
+   "C5",
+   "C6",
+   "Surfeit shadow competitions shadow-surfeit-2026-clear-v05 and shadow-surfeit-2026-clear-alt-v05"
+  ],
+  "2027 weeks 1-18": [
+   "all framework checks"
+  ]
+ },
+ "candidates": {
+  "clear_v0.5_candidate": {
+   "file": "config/worstball/candidates/clear_v0.5_candidate.json",
+   "key": "clear-0.5.0-candidate",
+   "fingerprint": "c140d2ace1babbda6c686c405792ccad56826d9dfb14ec85147f61ca911c0a64",
+   "profile": "CORE",
+   "role": "recommended"
+  },
+  "clear_alt_v0.5_candidate": {
+   "file": "config/worstball/candidates/clear_alt_v0.5_candidate.json",
+   "key": "clear-alt-0.5.0-candidate",
+   "fingerprint": "d7bc7cc780df16800bbc1bb84d9cb8639c76e6385c969443f39233c862726f17",
+   "profile": "CORE",
+   "role": "alternative: carry +1.5 / -3 per 10 rushing yards, fumble lost +3"
+  }
+ },
+ "selection_history": "Designed 2026-12-02/03 after seeing 2022-2026 week 12 data: six designers and four judges scored about 100 rulesets (config/worstball/candidates/v05/). In-sample numbers are in CALIBRATION.md 'Tranche 4' and are not evidence.",
+ "not_gating": "The lab's excitement, clarity and gradeability measures (leaguepage/worstball/candidate_lab.py) are reported only; the framework's checks are the only gates."
+}

@@ -119,6 +119,15 @@ FORECAST_PROTOCOL.md and shown on the Commissioner's draft board as
 "Forecast (experimental)". Whether any forecast ever reaches participants is
 a Commissioner decision; the public projection forbids forecast fields.
 
+## Tranche 4 (2026-12-03)
+
+- Clear v0.5 and Clear v0.5 alt candidates (CALIBRATION.md "Tranche 4"),
+  recorded before week 13; candidate lab `scripts/candidate_lab_worstball.py`.
+- Open, not fixable by coefficients: TE-eligible rushers top the TE pool
+  (an eligibility question for the league config); high-volume TEs average
+  below cameo TEs; for the 12 finalists measured, weekly start/sit edges at
+  RB/WR/TE are small (0.2-0.8 points against half-PPR's 3-5).
+
 ## Roadmap to the 2027 inaugural league
 
 Dates are targets, not commitments. Each step names its gate.

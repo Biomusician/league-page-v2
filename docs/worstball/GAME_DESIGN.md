@@ -236,3 +236,15 @@ the real weakness, that weekly WR/TE value is hard to predict, comes from the
 inversion itself and no coefficient change fixes it without paying for
 efficient volume. The choice between them is the Commissioner's, judged out
 of sample under the frozen framework.
+
+## Tranche 4 (2026-12-03): Clear v0.5 scoring candidates
+
+Two candidate rulesets for clarity, box-score finality and excitement:
+`config/worstball/candidates/clear_v0.5_candidate.json` (recommended) and
+`clear_alt_v0.5_candidate.json`. The rule card a manager reads is
+`RULE_CARD_v0.5.md`; the evidence is CALIBRATION.md, "Tranche 4". In short:
+28 rules instead of 41, round numbers, no rule that restates another, no
+charted stat (a score is final when the box score is), the same win-
+probability drama as half-PPR, and a QB with 5 or fewer plays beats the
+median full-game starter in about half the weeks at worst (16-51%), down
+from 82-93% under v0.4. Not adopted: a Commissioner decision.

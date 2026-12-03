@@ -17,6 +17,10 @@ RULESET_FILES = sorted(p for p in rules.RULES_DIR.glob("*.json")
 def test_every_ruleset_orders_the_controlled_comparisons_correctly(path):
     rs = rules.load_ruleset(path)
     bad = acceptance.failures(rs)
+    if all(r.tier == "CORE" for r in rs.rules):
+        # a box-score-only ruleset (tranche 4) scores no drops by design, so the
+        # one comparison that needs charted drops cannot hold; every other must
+        bad = [b for b in bad if b["check"] != "same line plus two drops scores higher"]
     assert not bad, [(b["check"], str(b["left"]), str(b["right"])) for b in bad]
 
 
@@ -38,7 +42,14 @@ def test_proportional_volume_scales_every_ruleset_linearly(path):
 def test_every_ruleset_keeps_the_games_signs(path):
     rs = rules.load_ruleset(path)
     base = rules.load_ruleset("balanced_v0.2")
+    ids = {r.id for r in rs.rules}
     for r in rs.rules:
+        if r.id == "reception" and "target" not in ids:
+            # netted receiving (tranche 4): a catch carries the target's credit, so
+            # it may be positive; the game's sign is that a catch pays less than
+            # a target not caught
+            assert r.coefficient < rs.coefficient("target_no_catch"), r.id
+            continue
         if r.id in {b.id for b in base.rules}:
             assert (r.coefficient > 0) == (base.coefficient(r.id) > 0), r.id
         if r.category in ("touchdown_penalty", "competence_penalty"):

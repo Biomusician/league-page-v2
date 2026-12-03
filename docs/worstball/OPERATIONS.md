@@ -75,6 +75,9 @@ ruleset's fingerprint. Set Sleeper's own position limits to match
 .venv/Scripts/python.exe scripts/backtest_worstball.py --from-season 2022 --to-season 2026
 .venv/Scripts/python.exe scripts/calibrate_worstball.py
 .venv/Scripts/python.exe scripts/scoring_lab_worstball.py --season 2026 --week 11 --player "Lawrence" --set pass_int=6
+# grade candidate rulesets: framework statistics plus excitement, clarity, gradeability
+.venv/Scripts/python.exe scripts/candidate_lab_worstball.py config/worstball/candidates/clear_v0.5_candidate.json --out .logs/lab.json
+.venv/Scripts/python.exe scripts/candidate_lab_worstball.py --reference --full --out .logs/lab_ref.json
 ```
 
 `calibrate_worstball.py` takes several minutes; run it in the background.

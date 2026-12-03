@@ -1,0 +1,163 @@
+{
+ "ruleset_id": "v05-minimal",
+ "version": "0.5.0-3",
+ "name": "Minimal m03",
+ "status": "EXPERIMENTAL",
+ "precision": 2,
+ "notes": "m01 with kicker reduced to made FG and missed FG (no XP rules).",
+ "rules": [
+  {
+   "id": "pass_incompletion",
+   "stat": "pass_incompletions",
+   "entity": "player",
+   "label": "Incompletion",
+   "coefficient": "0.75",
+   "category": "inefficient_volume",
+   "tier": "CORE"
+  },
+  {
+   "id": "pass_yard",
+   "stat": "pass_yards",
+   "entity": "player",
+   "label": "Passing yard",
+   "coefficient": "-0.03",
+   "category": "competence_penalty",
+   "tier": "CORE"
+  },
+  {
+   "id": "pass_int",
+   "stat": "pass_interceptions",
+   "entity": "player",
+   "label": "Interception thrown",
+   "coefficient": "3",
+   "category": "mistake_bonus",
+   "tier": "CORE"
+  },
+  {
+   "id": "pass_td",
+   "stat": "pass_tds",
+   "entity": "player",
+   "label": "Passing TD",
+   "coefficient": "-4",
+   "category": "touchdown_penalty",
+   "tier": "CORE"
+  },
+  {
+   "id": "rush_attempt",
+   "stat": "rush_attempts",
+   "entity": "player",
+   "label": "Rushing attempt (non-kneel)",
+   "coefficient": "1",
+   "category": "opportunity_credit",
+   "tier": "CORE"
+  },
+  {
+   "id": "rush_yard",
+   "stat": "rush_yards",
+   "entity": "player",
+   "label": "Rushing yard (non-kneel)",
+   "coefficient": "-0.2",
+   "category": "competence_penalty",
+   "tier": "CORE"
+  },
+  {
+   "id": "rush_td",
+   "stat": "rush_tds",
+   "entity": "player",
+   "label": "Rushing TD",
+   "coefficient": "-5",
+   "category": "touchdown_penalty",
+   "tier": "CORE"
+  },
+  {
+   "id": "target_no_catch",
+   "stat": "targets_without_reception",
+   "entity": "player",
+   "label": "Target without reception",
+   "coefficient": "2",
+   "category": "inefficient_volume",
+   "tier": "CORE"
+  },
+  {
+   "id": "rec_yard",
+   "stat": "rec_yards",
+   "entity": "player",
+   "label": "Receiving yard",
+   "coefficient": "-0.1",
+   "category": "competence_penalty",
+   "tier": "CORE"
+  },
+  {
+   "id": "rec_td",
+   "stat": "rec_tds",
+   "entity": "player",
+   "label": "Receiving TD",
+   "coefficient": "-5",
+   "category": "touchdown_penalty",
+   "tier": "CORE"
+  },
+  {
+   "id": "fumble_lost",
+   "stat": "fumbles_lost",
+   "entity": "player",
+   "label": "Fumble lost (additional)",
+   "coefficient": "3",
+   "category": "mistake_bonus",
+   "tier": "CORE"
+  },
+  {
+   "id": "fg_made",
+   "stat": "fg_made",
+   "entity": "player",
+   "label": "Made FG",
+   "coefficient": "-1",
+   "category": "competence_penalty",
+   "tier": "CORE"
+  },
+  {
+   "id": "fg_miss_0_29",
+   "stat": "fg_missed_0_29",
+   "entity": "player",
+   "label": "Missed FG 0-29",
+   "coefficient": "4",
+   "category": "mistake_bonus",
+   "tier": "CORE"
+  },
+  {
+   "id": "fg_miss_30_39",
+   "stat": "fg_missed_30_39",
+   "entity": "player",
+   "label": "Missed FG 30-39",
+   "coefficient": "4",
+   "category": "mistake_bonus",
+   "tier": "CORE"
+  },
+  {
+   "id": "fg_miss_40_49",
+   "stat": "fg_missed_40_49",
+   "entity": "player",
+   "label": "Missed FG 40-49",
+   "coefficient": "4",
+   "category": "mistake_bonus",
+   "tier": "CORE"
+  },
+  {
+   "id": "fg_miss_50_59",
+   "stat": "fg_missed_50_59",
+   "entity": "player",
+   "label": "Missed FG 50-59",
+   "coefficient": "4",
+   "category": "mistake_bonus",
+   "tier": "CORE"
+  },
+  {
+   "id": "dst_points_allowed",
+   "stat": "points_allowed",
+   "entity": "dst",
+   "label": "Point allowed",
+   "coefficient": "0.25",
+   "category": "inefficient_volume",
+   "tier": "CORE"
+  }
+ ]
+}

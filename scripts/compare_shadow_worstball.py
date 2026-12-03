@@ -47,11 +47,12 @@ def main() -> int:
     cfgs = [pl.load_config(n) for n in [a.base] + a.other]
     data = {c["competition_id"]: week_rows(con, c["competition_id"]) for c in cfgs}
     base = cfgs[0]["competition_id"]
+    base_name = cfgs[0]["ruleset"].split("/")[-1]
     weeks = sorted(set.intersection(*(set(d) for d in data.values())))
     L = ["# Shadow replays: the same Surfeit 2026 rosters under each ruleset", "",
          f"Weeks {weeks[0]}-{weeks[-1]} (week {weeks[-1]} may be provisional). SHADOW: none of these are official "
          "results. The v0.4 replays also use the points_first lineup objective.", "",
-         "| Ruleset (competition) | lineup | team-week mean | SD | negative team-weeks | winners differing from v0.2 |",
+         "| Ruleset (competition) | lineup | team-week mean | SD | negative team-weeks | winners differing from " + base_name + " |",
          "|---|---|---|---|---|---|"]
     flips_by_week = {}
     for c in cfgs:
@@ -80,7 +81,7 @@ def main() -> int:
         tables.append([f"{names.get(k, k).split(' (')[0]} {rec[k].wins}-{rec[k].losses}" for k in sd.seed_order(rec)])
     for i in range(len(tables[0])):
         L.append(f"| {i + 1} | " + " | ".join(t[i] for t in tables) + " |")
-    L += ["", "## Representative weeks (most winners changed vs v0.2)", ""]
+    L += ["", "## Representative weeks (most winners changed vs " + base_name + ")", ""]
     for c in cfgs[1:]:
         cid = c["competition_id"]
         counts = {}
@@ -96,7 +97,7 @@ def main() -> int:
                 t, o = data[cid][w], data[base][w]
                 rid = next(r for r, x in t.items() if x["team_name"] == team)
                 L.append(f"  - {team.split(' (')[0]} {rp.signed(Decimal(t[rid]['points']))} beat "
-                         f"{t[opp]['team_name'].split(' (')[0]} {rp.signed(Decimal(t[opp]['points']))}; under v0.2 "
+                         f"{t[opp]['team_name'].split(' (')[0]} {rp.signed(Decimal(t[opp]['points']))}; under {base_name} "
                          f"{rp.signed(Decimal(o[rid]['points']))} vs {rp.signed(Decimal(o[opp]['points']))}")
     out = rp.REPORTS_DIR / "shadow-comparison.md"
     rp.safe_output_path(out)
