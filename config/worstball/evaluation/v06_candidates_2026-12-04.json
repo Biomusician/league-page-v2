@@ -1,0 +1,42 @@
+{
+ "status": "RECORD of candidate rulesets, not an amendment of framework r2 and not an adoption.",
+ "recorded_after": "2026-12-04T01:15:00Z (2026 week 13 first kickoff): week 13 is NOT out of sample for these",
+ "framework": "config/worstball/evaluation/frozen_framework_2026-12-02-r2.json (approved 2026-12-02)",
+ "judged_on": {
+  "2026 weeks 14-18": [
+   "C1",
+   "C4",
+   "C5",
+   "C6",
+   "Surfeit shadow competitions shadow-surfeit-2026-clear-v06, -clear-drops-v06, -clear-volume-v06 (weeks 14-17)"
+  ],
+  "2027 weeks 1-18": [
+   "all framework checks"
+  ]
+ },
+ "new_stats": "fg_made_0_29 ... fg_made_60_plus (CORE) read by all three; drops (CHARTED, existing) read by the drops candidate. Framework r2's pinned code scores them unchanged; its evaluation population must be extracted with a ruleset that includes them (config/worstball/lab/extraction_base.json).",
+ "candidates": {
+  "clear_v0.6_candidate": {
+   "file": "config/worstball/candidates/clear_v0.6_candidate.json",
+   "key": "clear-0.6.0-candidate",
+   "fingerprint": "bfe5ce79125dfd7beb313e18ba5e9cb18f96db589b69c4822de43071bcea9447",
+   "profile": "CORE",
+   "role": "Clear v0.5 plus graded kicking"
+  },
+  "clear_drops_v0.6_candidate": {
+   "file": "config/worstball/candidates/clear_drops_v0.6_candidate.json",
+   "key": "clear-drops-0.6.0-candidate",
+   "fingerprint": "8e96e8d7f01e1be05ee167ad3eca55adf18d2f233a283bf2e277ac6a1f798ad1",
+   "profile": "CHARTED",
+   "role": "plus a drop +2 more, FTN charting is the ruling"
+  },
+  "clear_volume_v0.6_candidate": {
+   "file": "config/worstball/candidates/clear_volume_v0.6_candidate.json",
+   "key": "clear-volume-0.6.0-candidate",
+   "fingerprint": "3fa6421cd012723d1f9ba6265aef699f5e456d423c7170de6be8b931b78212a3",
+   "profile": "CORE",
+   "role": "plus a catch +0.75"
+  }
+ },
+ "selection_history": "Designed 2026-12-03/04 after a ten-lens red team and 17 grid rulesets (config/worstball/candidates/v06/) were scored on 2022-2026 week 12 data. In-sample numbers are in CALIBRATION.md 'Tranche 5' and are not evidence."
+}

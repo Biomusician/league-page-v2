@@ -59,7 +59,7 @@ published week-02 JSON were not touched or staged.
   (original), v0.2 points_first, v0.3, v0.4 balanced/volume/disaster, v0.4
   balanced with policy G. Weeks 1-11 FINAL, week 12 PROVISIONAL. 72/72 stored
   runs recompute identically under the current code.
-- **Tests**: `tests/worstball/` 411, offline (full suite 2,673 passed, 143 skipped on 2026-12-03).
+- **Tests**: `tests/worstball/` 439, offline.
 
 ## Thursday 2026-12-03 (Commissioner, supervised)
 
@@ -69,9 +69,19 @@ morning ET; lock at 20:15 ET. Nothing in it writes an official row.
 ## Decisions waiting on the Commissioner
 
 1. ~~Evaluation framework r2~~: approved unchanged 2026-12-02.
-2. **Ruleset**: Clear v0.5 (recommended), Clear v0.5 alt, Balanced v0.4 or
-   Volume v0.4, judged under the framework on weeks 13-18 and 2027, not
-   before. Score the two v0.5 shadows each week alongside the others.
+2. **Ruleset**: Clear v0.5 (recommended in tranche 4), Clear v0.5 alt, or
+   one of tranche 5's Clear v0.6 (v0.5 plus graded kicking), v0.6 + drops
+   (FTN-ruled, scores wait about 2 days) or v0.6 volume (catch +0.75), or
+   Balanced/Volume v0.4; judged under the framework on later weeks and 2027,
+   not before. v0.5 files count weeks 13-18; v0.6 files count 14-18 only.
+   Score the v0.5 and v0.6 shadows each week alongside the others.
+2a. **Game identity** (tranche 5 red team, item 1): should a busy receiver
+   beat a cameo (the volume candidate) or should only inefficiency pay
+   (v0.5/v0.6)? The two cannot both hold, because volume correlates with
+   efficiency.
+2b. **League settings from the red team** (CALIBRATION.md "Tranche 5"):
+   empty-slot floor of -20; a cancelled-games rule; kickoff-only kickers at
+   0; Taysom Hill QB-only; DST streaming by opponent total.
 3. **Vacancy policy G** and its rule text (GAME_DESIGN.md, "Tranche 3").
 4. **Accelerated settlement** rule text.
 5. **Roster format**: bench 7, max 2 QB / 2 K / 2 DST (unchanged
@@ -82,6 +92,14 @@ morning ET; lock at 20:15 ET. Nothing in it writes an official row.
 7. **Push**: whether to push the forecast digests before kickoff (the only
    third-party timestamp available; pushing is the Commissioner's call).
 8. **Scheduler and official league**: unchanged from tranche 2 (OPERATIONS.md).
+
+## Tranche 5 engine follow-ups (red team, not done)
+
+- Five real 2022-26 lines are INVALID because pbp drops no_play rows that
+  still carry an attempt (replay reversals, a fake punt); such a line blocks
+  settlement and there is no Commissioner finalize. Fix in derive_pbp, plus
+  an audited finalize.
+- Cancelled or no-contest games have no code path (2022 BUF-CIN).
 
 ## Known limits
 

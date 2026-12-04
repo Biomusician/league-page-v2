@@ -16,8 +16,9 @@ point only), C2/C3 from 8 simulated leagues, excitement from 24 simulated
 weeks 7-12; sim_checks with 24 leagues on 2025). Neither mode is an
 official verdict: the framework judges candidates on weeks after its record.
 
-Candidates must use Balanced v0.4's rule ids (any subset, any coefficients):
-the population is extracted once with Balanced v0.4 and scored linearly.
+Candidates must use rule ids from config/worstball/lab/extraction_base.json
+(Balanced v0.4's plus the tranche-5 stats; any subset, any coefficients): the
+population is extracted once with that file and scored linearly.
 """
 from __future__ import annotations
 
@@ -44,8 +45,11 @@ if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 ROOT = Path(__file__).resolve().parent.parent
-CACHE = ROOT / "data" / "worstball" / "cache" / "lab_population.pkl"
+CACHE_DIR = ROOT / "data" / "worstball" / "cache"
 BASE = "candidates/balanced_v0.4_candidate"
+# every stat's quantity is extracted with this file (Balanced v0.4's rules plus
+# one rule per tranche-5 stat); candidates may use any of its rule ids
+EXTRACT = str(ROOT / "config" / "worstball" / "lab" / "extraction_base.json")
 SEASONS = [2022, 2023, 2024, 2025, 2026]
 PERIODS = {
     "2022-24": lambda s, w: s in (2022, 2023, 2024),
@@ -56,31 +60,32 @@ PERIODS = {
 
 def cache_key() -> dict:
     manifest = src.CACHE_DIR / "manifest.json"
-    return {"base": rules.load_ruleset(BASE).fingerprint, "seasons": SEASONS,
+    return {"base": rules.load_ruleset(EXTRACT).fingerprint, "seasons": SEASONS,
             "manifest": hashlib.sha256(manifest.read_bytes()).hexdigest() if manifest.exists() else None}
 
 
 def population(refresh: bool = False):
     key = cache_key()
-    if CACHE.exists() and not refresh:
-        with open(CACHE, "rb") as fh:
+    cache = CACHE_DIR / f"lab_population_{key['base'][:12]}.pkl"
+    if cache.exists() and not refresh:
+        with open(cache, "rb") as fh:
             stored = pickle.load(fh)
         if isinstance(stored, dict) and stored.get("key") == key:
             return stored["recs"]
-    recs = cb.load_population(SEASONS, rules.load_ruleset(BASE))
-    CACHE.parent.mkdir(parents=True, exist_ok=True)
-    with open(CACHE, "wb") as fh:
+    recs = cb.load_population(SEASONS, rules.load_ruleset(EXTRACT))
+    cache.parent.mkdir(parents=True, exist_ok=True)
+    with open(cache, "wb") as fh:
         pickle.dump({"key": key, "recs": recs}, fh)
     return recs
 
 
 def check_ids(rs: rules.Ruleset) -> None:
     """The cached quantities are keyed by rule id, so a candidate rule must
-    count the same stat for the same entity as Balanced v0.4's rule of that id."""
-    base = {r.id: (r.stat, r.entity) for r in rules.load_ruleset(BASE).rules}
+    count the same stat for the same entity as the extraction base's rule of that id."""
+    base = {r.id: (r.stat, r.entity) for r in rules.load_ruleset(EXTRACT).rules}
     extra = {r.id for r in rs.rules} - set(base)
     if extra:
-        raise SystemExit(f"{rs.key}: rule ids outside Balanced v0.4 cannot be scored here: {sorted(extra)}")
+        raise SystemExit(f"{rs.key}: rule ids outside the extraction base cannot be scored here: {sorted(extra)}")
     moved = [r.id for r in rs.rules if base[r.id] != (r.stat, r.entity)]
     if moved:
         raise SystemExit(f"{rs.key}: rule ids reused for another stat or entity: {moved}")

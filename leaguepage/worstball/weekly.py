@@ -113,7 +113,8 @@ def compute_team(roster_id: int, players: dict, ruleset: Ruleset, profile: str, 
         elif s is not None and s.status == scoring.INVALID:
             reasons.append((INCOMPLETE, f"{pw.name}: invalid stat line ({'; '.join(s.problems)})"))
         elif s is not None and s.status == scoring.INCOMPLETE and el.eligible(pw.participation):
-            missing = ", ".join(sorted(k for k, v in pw.line.status.items() if v != st.OK))
+            # only the stats this ruleset scores: a late stat no rule reads changes nothing
+            missing = ", ".join(sorted({c.stat for c in s.contributions if c.status != st.OK}))
             reasons.append((PROVISIONAL, f"{pw.name}: {missing} not yet available"))
     total = lineup.points + sum((r.points for _, r in vacancies), ZERO)
     assert sum(cats.values()) == total, "category subtotals must reconcile to the team total"

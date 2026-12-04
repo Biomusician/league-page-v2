@@ -128,6 +128,16 @@ a Commissioner decision; the public projection forbids forecast fields.
   below cameo TEs; for the 12 finalists measured, weekly start/sit edges at
   RB/WR/TE are small (0.2-0.8 points against half-PPR's 3-5).
 
+## Tranche 5 (2026-12-04)
+
+- Clear v0.6 candidates (graded kicking; drops; volume) recorded before week
+  14; ten-lens red team and the drops feasibility study in CALIBRATION.md
+  "Tranche 5"; new stats for made field goals by distance and the charted
+  split of uncaught targets.
+- Engine follow-ups: no_play rows with an attempt (5 INVALID lines),
+  Commissioner finalize, cancelled games. League-setting decisions:
+  HANDOFF "Decisions waiting" 2a-2b.
+
 ## Roadmap to the 2027 inaugural league
 
 Dates are targets, not commitments. Each step names its gate.

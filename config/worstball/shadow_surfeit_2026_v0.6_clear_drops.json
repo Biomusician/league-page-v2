@@ -1,0 +1,20 @@
+{
+  "competition_id": "shadow-surfeit-2026-clear-drops-v06",
+  "label": "SHADOW",
+  "name": "Worst Ball Shadow League (Surfeit 2026 rosters, Clear v0.6 with drops, group-C vacancies)",
+  "disclaimer": "SHADOW competition: The Surfeit's real 2026 Sleeper rosters re-scored under the Clear v0.6 with drops candidate (experimental). Rosters are RECONSTRUCTED to the week's first kickoff from Sleeper's own weekly roster record and transactions. These are not official results of any league.",
+  "season": 2026,
+  "sleeper": {"league_slug": "surfeit", "season": "2026", "total_rosters": 10},
+  "ruleset": "candidates/clear_drops_v0.6_candidate",
+  "profile": "CHARTED",
+  "lineup": ["QB", "RB", "RB", "WR", "WR", "TE", "FLEX", "K", "DST"],
+  "slot_eligibility": {"QB": ["QB"], "RB": ["RB"], "WR": ["WR"], "TE": ["TE"], "FLEX": ["RB", "WR", "TE"], "K": ["K"], "DST": ["DEF"]},
+  "regular_season_weeks": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14],
+  "median_game": false,
+  "playoffs": {"teams": 6, "weeks": [15, 16, 17], "reseed": false},
+  "vacancy": {"policy": "G", "margin": "2.00", "fallback": "-60.00", "status": "EXPERIMENTAL"},
+  "roster_lock": {"policy": "first_kickoff", "timezone": "America/New_York"},
+  "settlement_hours": 72,
+  "report": {"max_message_chars": 1000},
+  "lineup_objective": "points_first"
+}

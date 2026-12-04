@@ -93,10 +93,40 @@ are NOT_YET_AVAILABLE (no rows) or COVERAGE_INCOMPLETE (rows fail the test),
 the score is INCOMPLETE and the week cannot be FINAL. Drops are never
 zero-filled.
 
-2022–2025: every completed game charted. 2026: 178/179 (`2026_12_CAR_TB`,
-Monday night, absent at fetch). First pulls land 1–3 days after a week; FTN
-re-pulls earlier weeks, so charted values can change after release — handled
-as stat corrections.
+Coverage under that test (corrected in tranche 5): 2022, 2023 and 2025
+every completed game; 2024 282/285 (`2024_07_BAL_TB`, `2024_07_LAC_ARI`,
+`2024_07_SEA_ATL` still fail in the file re-pulled 2025-09-01, ten months
+later, so some games may never become gradeable); 2026 178/179
+(`2026_12_CAR_TB`, Monday night, absent at fetch). Weekly pulls in 2026
+weeks 6-12 and 2024 weeks 10-20 landed 1.7-2.5 days after the week's last
+kickoff. FTN re-pulls earlier weeks (2026 week 1 about 7 weeks later; all
+of 2025 in September 2026), and `date_pulled` is overwritten, so first-pull
+lags before that are not measurable and charted values can change after
+release, handled as stat corrections.
+
+### Tranche 5: the rest of an uncaught target, and how far a drop can be trusted
+
+`uncatchable_targets` and `catchable_misses` (CHARTED, same gate as drops)
+split each player's uncompleted targets with drops: a drop, else a ball FTN
+marks not catchable, else a catchable ball not caught. The three always sum
+to targets minus receptions in a charted game (validated). They are
+information only: no candidate scores them, because FTN's "catchable" share
+of uncaught targets drifted from 34% (2022) to 21-24% (2023-26) and
+look-alike plays get opposite labels.
+
+Drops against PFR's independent count (advanced receiving, per player-game,
+2022-26 charted regular-season games, n=19,929): Cohen's kappa 0.62 on "any
+drop"; 72% of FTN drops are also in PFR's count and 60% of PFR's in FTN's;
+PFR counts 21% more in total (2022-24). Drop rate is not a stable receiver
+trait (reliability 0.19, year to year 0.14). Play-by-play text names a drop
+on 4 of 79,319 targets and does no better than the 74.7% base rate at
+telling the three kinds apart, so neither text rules nor an AI reading the
+text can adjudicate drops; scoring them means "FTN's charting is the
+ruling". Study scripts: `.logs/redteam/feasibility/` (local).
+
+Made field goals by distance, `fg_made_0_29` ... `fg_made_60_plus` (CORE),
+come from stats_player's distance columns and must sum to `fg_made`, or the
+buckets are INVALID.
 
 ## Identity
 

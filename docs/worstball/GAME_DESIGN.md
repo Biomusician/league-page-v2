@@ -248,3 +248,14 @@ charted stat (a score is final when the box score is), the same win-
 probability drama as half-PPR, and a QB with 5 or fewer plays beats the
 median full-game starter in about half the weeks at worst (16-51%), down
 from 82-93% under v0.4. Not adopted: a Commissioner decision.
+
+## Tranche 5 (2026-12-04): Clear v0.6 scoring candidates
+
+Three candidates, each Clear v0.5 plus graded kicking (a short miss pays
+most, a long make costs most, a made extra point -0.5): Clear v0.6, v0.6
+with drops (FTN's charting is the ruling, scores wait about two days), and
+v0.6 volume (catch +0.75, so busy receivers beat cameos). Rule card
+`RULE_CARD_v0.6.md`; evidence and the red team in CALIBRATION.md "Tranche
+5". Not adopted: a Commissioner decision. Drops cannot be adjudicated
+accurately from open data (FTN and PFR agree at kappa 0.62; play-by-play
+text names a drop on 4 of 79,319 targets).

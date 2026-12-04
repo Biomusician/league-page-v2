@@ -38,6 +38,8 @@ OVERLAPS = (
     ("pass_attempt", ("pass_completion", "pass_incompletion")),
     ("target", ("reception", "target_no_catch")),
     ("fumble", ("fumble_lost",)),
+    ("target_no_catch", ("drop", "target_uncatchable", "target_catchable_miss")),
+    ("fg_made", ("fg_made_0_29", "fg_made_30_39", "fg_made_40_49", "fg_made_50_59", "fg_made_60_plus")),
 )
 YARD_RULES = frozenset({"pass_yard", "rush_yard", "rec_yard", "dst_yards_allowed", "dst_points_allowed"})
 # rules that count something other than a discrete play: never a swing event
@@ -73,6 +75,7 @@ def clarity(ruleset: rules.Ruleset, recs=None) -> dict:
         "dst_rules": sum(1 for r in nz if r.entity == "dst"),
         "offense_rules": sum(1 for r in nz if r.entity == "player" and not r.id.startswith(("fg_", "xp_"))),
         "kicker_rules": sum(1 for r in nz if r.id.startswith(("fg_", "xp_"))),
+        "charted_rules": sum(1 for r in nz if r.tier != "CORE"),
         "nice_share": sum(1 for r in nz if nice(r)) / len(nz),
         "not_nice": sorted(r.id for r in nz if not nice(r)),
         "distinct_values": len({abs(r.coefficient) for r in nz}),

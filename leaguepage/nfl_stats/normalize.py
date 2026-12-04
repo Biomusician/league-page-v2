@@ -15,6 +15,10 @@ recon A and C; see docs/worstball/DATA_SOURCES.md):
   targets/receptions/rec_yards/rec_tds   stats_player.*
   drops              FTN is_drop on the player's own uncompleted targets,
                      only when the game passes the charting-completeness test
+  uncatchable_targets / catchable_misses   the rest of those uncompleted
+                     targets: FTN is_catchable_ball FALSE, else TRUE (same gate)
+  fg_made_<bucket>   stats_player fg_made_0_19+20_29, 30_39, ... 60_ (must
+                     sum to fg_made)
   fumbles            stats_player.fumbles_total   (every fumble, once)
   fumbles_lost       stats_player.fumbles_lost_total
   two_pt_conversions passing_ + rushing_ + receiving_2pt_conversions
@@ -53,6 +57,15 @@ from leaguepage.nfl_stats import derive, fetch
 from leaguepage.nfl_stats import sources as src
 from leaguepage.worstball import stats as st
 
+FG_MADE_BUCKETS = {
+    "fg_made_0_29": ("fg_made_0_19", "fg_made_20_29"),
+    "fg_made_30_39": ("fg_made_30_39",),
+    "fg_made_40_49": ("fg_made_40_49",),
+    "fg_made_50_59": ("fg_made_50_59",),
+    "fg_made_60_plus": ("fg_made_60_",),
+}
+CHARTED_SPLIT = ("drops", "uncatchable_targets", "catchable_misses")
+
 FG_BUCKETS = {
     "fg_missed_0_29": ("fg_missed_0_19", "fg_missed_20_29"),
     "fg_missed_30_39": ("fg_missed_30_39",),
@@ -76,6 +89,13 @@ PLAYER_FIELDS = {
     "rec_yards": "stats_player.receiving_yards",
     "rec_tds": "stats_player.receiving_tds",
     "drops": "ftn_charting.is_drop on uncompleted targets",
+    "uncatchable_targets": "ftn_charting.is_catchable_ball FALSE on uncompleted, undropped targets",
+    "catchable_misses": "ftn_charting.is_catchable_ball TRUE on uncompleted, undropped targets",
+    "fg_made_0_29": "stats_player.fg_made_0_19+fg_made_20_29",
+    "fg_made_30_39": "stats_player.fg_made_30_39",
+    "fg_made_40_49": "stats_player.fg_made_40_49",
+    "fg_made_50_59": "stats_player.fg_made_50_59",
+    "fg_made_60_plus": "stats_player.fg_made_60_",
     "fumbles": "stats_player.fumbles_total",
     "fumbles_lost": "stats_player.fumbles_lost_total",
     "two_pt_conversions": "stats_player.passing_+rushing_+receiving_2pt_conversions",
@@ -270,6 +290,16 @@ def player_line(sd: SeasonData, game_id: str, gsis: str, *, team: str = "", name
         if missed is not None and None not in bucketed and missed != sum(bucketed):
             for s in FG_BUCKETS:
                 status[s] = st.INVALID
+        for stat, fields in FG_MADE_BUCKETS.items():
+            vals = [g(f) for f in fields]
+            values[stat] = None if None in vals else sum(vals)
+            if bad_fields & set(fields):
+                status[stat] = st.INVALID
+        made = values["fg_made"]
+        made_bucketed = [values[s] for s in FG_MADE_BUCKETS]
+        if made is not None and None not in made_bucketed and made != sum(made_bucketed):
+            for s in FG_MADE_BUCKETS:
+                status[s] = st.INVALID
         if values["rush_attempts"] is not None and values["rush_attempts"] < 0:
             status["rush_attempts"] = st.INVALID
     else:
@@ -286,7 +316,7 @@ def player_line(sd: SeasonData, game_id: str, gsis: str, *, team: str = "", name
     if row is None and pbp_mismatch:
         status.update({s: st.INVALID for s in st.PLAYER_STATS})
     elif pbp_mismatch:
-        for s in ("rush_attempts", "rush_yards", "drops", "return_tds"):
+        for s in ("rush_attempts", "rush_yards", "return_tds") + CHARTED_SPLIT:
             status[s] = st.INVALID
     if not game_scoring_ok(sd, game_id):
         status["return_tds"] = st.INVALID
@@ -295,21 +325,28 @@ def player_line(sd: SeasonData, game_id: str, gsis: str, *, team: str = "", name
     # drops: charted only, and only when the whole game is charted
     targets = sd.pbp["targets"].get(game_id, [])
     own = [t for t in targets if t[1] == gsis]
+    # (the split of uncaught targets follows exactly the same gate)
     if sd.ftn is None:
-        status["drops"] = st.NOT_APPLICABLE
-        values["drops"] = None
+        for s in CHARTED_SPLIT:
+            status[s] = st.NOT_APPLICABLE
+            values[s] = None
     elif status.get("drops") == st.INVALID:
-        values["drops"] = None
+        for s in CHARTED_SPLIT:
+            values[s] = None
     elif not own:
-        values["drops"] = 0          # no targets, nothing to drop
+        for s in CHARTED_SPLIT:
+            values[s] = 0            # no targets, nothing to drop
     else:
         ftn_game = sd.ftn["games"].get(game_id)
         ok, why = derive.game_charting_complete(targets, ftn_game)
         if ok:
-            values["drops"] = derive.drops_by_receiver(targets, ftn_game).get(gsis, 0)
+            split = derive.uncaught_by_receiver(targets, ftn_game).get(gsis, [0, 0, 0])
+            for s, n in zip(CHARTED_SPLIT, split):
+                values[s] = n
         else:
-            values["drops"] = None
-            status["drops"] = st.NOT_YET_AVAILABLE if ftn_game is None else st.COVERAGE_INCOMPLETE
+            for s in CHARTED_SPLIT:
+                values[s] = None
+                status[s] = st.NOT_YET_AVAILABLE if ftn_game is None else st.COVERAGE_INCOMPLETE
     for s, v in values.items():
         if v is None and s not in status:
             status[s] = st.NULL

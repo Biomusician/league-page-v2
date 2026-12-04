@@ -44,6 +44,12 @@ PLAYER_STATS = (
     "fg_made", "fg_missed_0_29", "fg_missed_30_39", "fg_missed_40_49",
     "fg_missed_50_59", "fg_missed_60_plus", "fg_blocked",
     "xp_made", "xp_missed", "xp_blocked",
+    # tranche 5: made field goals by distance (CORE; they sum to fg_made)
+    "fg_made_0_29", "fg_made_30_39", "fg_made_40_49", "fg_made_50_59", "fg_made_60_plus",
+    # tranche 5: FTN-charted split of uncaught targets. With drops, these
+    # partition targets_without_reception exactly when a game is charted:
+    # a drop, else a ball FTN marks uncatchable, else a catchable ball not caught
+    "uncatchable_targets", "catchable_misses",
 )
 DST_STATS = (
     "points_allowed", "net_yards_allowed", "games_played",
@@ -95,6 +101,19 @@ def make_line(entity_type: str, entity_id: str, values: dict | None = None, *, s
     if entity_type == DST:
         full["games_played"] = 1
     full.update(values or {})
+    given = values or {}
+    if entity_type == PLAYER:
+        # Tranche-5 stats a fixture leaves out are filled consistently, so the
+        # rest of the line stays valid: uncaught targets that are neither a
+        # drop nor listed otherwise count as uncatchable (FTN's commonest
+        # class), and made field goals with no distance count as 30-39 yards.
+        if "uncatchable_targets" not in given:
+            rest = (full["targets"] - full["receptions"] - full["drops"]
+                    - full["catchable_misses"])
+            full["uncatchable_targets"] = max(rest, 0)
+        made = ("fg_made_0_29", "fg_made_30_39", "fg_made_40_49", "fg_made_50_59", "fg_made_60_plus")
+        if not any(m in given for m in made):
+            full["fg_made_30_39"] = full["fg_made"]
     return StatLine(season=season, week=week, season_type=season_type,
                     game_id=game_id or f"{season}_{week:02d}_FIXTURE",
                     entity_type=entity_type, entity_id=entity_id, team=team, opponent=opponent,
@@ -193,6 +212,14 @@ def validate(line: StatLine) -> list[str]:
         # credits a lateral's yards and TD to the lateral receiver without a
         # reception (5 real 2026 lines). Rushing yards likewise on laterals.
         at_most("drops", "targets_without_reception", "a drop is an incompletion")
+        parts = [v(s) for s in ("drops", "uncatchable_targets", "catchable_misses")]
+        uncaught = v("targets_without_reception")
+        if None not in parts and uncaught is not None and sum(parts) != uncaught:
+            problems.append(f"drops + uncatchable + catchable misses ({sum(parts)}) != uncaught targets ({uncaught})")
+        made = [v(s) for s in ("fg_made_0_29", "fg_made_30_39", "fg_made_40_49", "fg_made_50_59", "fg_made_60_plus")]
+        total = v("fg_made")
+        if None not in made and total is not None and sum(made) != total:
+            problems.append(f"made field goals by distance ({sum(made)}) != fg_made ({total})")
         at_most("fumbles_lost", "fumbles", "a lost fumble is a fumble")
         zero_unless("pass_yards", "pass_completions")
     else:

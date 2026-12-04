@@ -232,6 +232,20 @@ def game_charting_complete(pbp_game_targets: list, ftn_game: dict | None) -> tup
     return True, "charted"
 
 
+def uncaught_by_receiver(pbp_game_targets: list, ftn_game: dict) -> dict:
+    """Every uncompleted target, split three ways by FTN's flags: a drop; else
+    a ball FTN marks not catchable (overthrows, throwaways at a receiver,
+    batted balls); else a catchable ball not caught (defended, contested,
+    intercepted). receiver -> [drops, uncatchable, catchable_misses]."""
+    out: dict = defaultdict(lambda: [0, 0, 0])
+    for play_id, receiver, complete in pbp_game_targets:
+        if complete:
+            continue
+        drop, catchable = ftn_game["plays"][play_id]
+        out[receiver][0 if drop else 1 if not catchable else 2] += 1
+    return {k: list(v) for k, v in out.items()}
+
+
 def drops_by_receiver(pbp_game_targets: list, ftn_game: dict) -> dict:
     """Drops on real, uncompleted targets only; a flag on a completion or a
     play with no target is not a receiver's drop."""

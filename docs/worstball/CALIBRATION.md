@@ -565,3 +565,137 @@ game's actual sign for such rulesets: a catch pays less than a target not
 caught. The controlled-comparison test exempts only "two drops score
 higher", and only for rulesets with no charted rule, where no drop is
 scored by design. Every other comparison must still hold.
+
+## Tranche 5 (2026-12-03/04): red team of Clear v0.5, graded kicking, drops
+
+The Commissioner asked for a deeper red team of the scoring, graded field
+goal ranges, a small penalty for a made extra point, and drops scored
+differently from other uncaught targets "if that could be accurately
+adjudicated with AI using open-source data".
+
+**Timing.** This work finished after 2026 week 13's first kickoff
+(2026-12-04 01:15 UTC). The three v0.6 candidates below can be judged on
+weeks 14-18 and 2027 only (`config/worstball/evaluation/v06_candidates_2026-12-04.json`).
+Both v0.5 files were recorded before week 13 and keep it.
+
+### Red team
+
+Ten adversarial lenses (exploits, draft strategy, kicker and DST, edge
+cases, stat corrections, manager comprehension, integrity incentives,
+playoffs, excitement, positional balance). Every finding needed real
+player-weeks or measured rates, and every medium-or-higher finding went to
+an independent refuter who re-measured it. A synthesis merged about 30
+survivors into 16 ranked items. Five matter most:
+
+1. **Volume barely pays at RB/WR/TE under v0.5.** Once touchdowns count,
+   an average target or carry is worth about 0. A 1-2-target WR beats the
+   week's top-30 WR median 51% of the time, season usage correlates
+   negatively with Worst Ball points (WR Spearman -0.21), and season-to-
+   season player value is weak (r 0.22-0.30 against half-PPR's 0.68-0.70).
+   This is the design working as written: a ruleset that breaks even at the
+   median efficiency (target T1) charges the typical high-volume receiver,
+   who is more efficient than the median. The volume candidate below is
+   the Commissioner's lever.
+2. **The policy-G empty-slot charge (about -30 a week for RB/WR/TE/FLEX,
+   set by one star's big game) outweighs scoring skill,** so availability
+   decides drafts. Proposed league setting, not a coefficient: worst minus
+   2, never below -20 (about the 1st percentile of starts). Not changed
+   here.
+3. **A real line can be INVALID and block settlement forever:** 5 of
+   84,818 lines in 2022-26 (replay-reversed plays typed no_play, a fake
+   punt) fail the pbp/box-score touch gate, and no Commissioner finalize
+   path exists. Engine follow-up, not changed here.
+4. **Cancelled or no-contest games** (2022 BUF-CIN, week 17) have no rule:
+   every player in it is charged a vacancy. Commissioner rule text plus a
+   cancelled-games list; follow-up.
+5. **Kicking:** v0.5's two-step miss scale made a 50+ attempt positive
+   expected value (+0.09 at 50-59, +1.10 at 60+), counted 50+ misses as
+   swing plays, and gave a made extra point a free 0; 11.9% of kicker weeks
+   scored exactly 0.
+
+Smaller items (wording fixed on the v0.6 card): an interception also counts
+as an incompletion and a target not caught; a spike counts as an
+incompletion; fumble lost includes returns; a recovered-fumble touchdown is
+not scored. Open for the Commissioner: DST streaming by opponent implied
+total (correlation +0.36 against +0.10 for the DST's own form), a
+kickoff-only kicker charged a vacancy instead of 0, Taysom Hill topping the
+TE pool (QB-only ruling), opponent special-teams TDs counted in points
+allowed, and a "subject to stat correction" flag for matchups decided by 4
+points or less (11% of games, against half-PPR's 9%).
+
+### Drops: the feasibility study
+
+Verdict: **drops cannot be adjudicated accurately from open data.**
+
+- Play-by-play text names a drop on 4 of 79,319 targets; no text rule (or
+  AI reading the text, which sees the same words) beats the 74.7% base rate
+  at telling a drop, an uncatchable ball and a defended ball apart. A
+  hand-read sample of 40 plays found none the text could decide.
+- FTN's charting is the only open per-play source. Against PFR's
+  independent drop count: kappa 0.62; 72% of FTN drops are in PFR's count,
+  60% of PFR's in FTN's.
+- Drop rate is noise, not a receiver trait (reliability 0.19).
+- FTN's "catchable" share of uncaught targets drifted from 34% (2022) to
+  21-24%, so a three-way split (drop / uncatchable / catchable not caught)
+  is not scored by any candidate; the split is stored as information.
+- FTN lands 1.7-2.5 days after a week's last game; 3 games of 2024 week 7
+  never passed the charting test.
+
+So the drops candidate scores "FTN's charting is the ruling": a dropped
+pass pays +2 more on top of the +2 for a target not caught, a score waits
+about two days for FTN, and an uncharted game settles with no drop bonus.
+
+### What changed in the data layer
+
+New stats (validated on every 2022-26 line, `tests/worstball/test_wb_tranche5_stats.py`):
+made field goals by distance (CORE; sum to `fg_made`) and the charted
+split of uncaught targets (information only). Fixture lines fill unlisted
+new stats consistently (`stats.make_line`), so the framework's pinned
+acceptance fixtures keep working. No pinned file changed. The lab extracts
+quantities with `config/worstball/lab/extraction_base.json` (v0.4's rules
+plus one per new stat) and reproduced every Clear v0.5 number exactly.
+
+### Clear v0.6 candidates
+
+All three are Clear v0.5 plus graded kicking: misses +5/+4/+3/+2/+1 from
+under 30 to 60+, makes -0.5/-1/-1.5/-2/-2, made extra point -0.5, missed
++4. Every field goal distance now has negative expected value for the
+kicker (-0.41 to -0.91), and a kicker scores exactly 0 in 3% of weeks.
+
+| | Clear v0.5 | Clear v0.6 | v0.6 + drops | v0.6 volume |
+|---|---|---|---|---|
+| Change on top of v0.6 kicking | (none) | none | drop +2 more (FTN) | catch +0.75 |
+| Rules | 28 | 33 | 34 | 33 |
+| Final at the box score | yes | yes | no (about 2 days) | yes |
+| Acceptance failures (CHARTED) | 1, drop check | 1, drop check | 0 | 1, drop check |
+| T1 largest break-even miss | 9% | 9% | 12% | 19% |
+| `--full` 2022-24 | all PASS | all PASS | all PASS | all PASS |
+| `--full` 2026 wk 7-12 stand-in | C1 QB INCONCLUSIVE | C1 QB INCONCLUSIVE | all PASS | C1 QB INCONCLUSIVE |
+| Sims 2025 (full): C2 / QB / K+DST | 0.92 / 0.26 / 0.12 | 0.93 / 0.27 / 0.13 | 0.93 / 0.25 / 0.12 | 0.90 / 0.26 / 0.12 |
+| Kicker weeks scoring exactly 0 | 11% | 3% | 3% | 3% |
+| 2025: WR with 8+ usage vs 2 or fewer | +0.10 vs -0.17 | same | +0.85 vs -0.09 | +1.64 vs +0.04 |
+| 2025: TE with 8+ usage vs 2 or fewer | -1.63 vs -0.06 | same | -0.89 vs +0.09 | +0.11 vs +0.19 |
+| C5 cameo share 2025, WR / TE | 0.46 / 0.49 | same | 0.43 / 0.47 | 0.34 / 0.39 |
+| Late flip, projected (3 seeds) | 0.208 | 0.209 | 0.210 | 0.215 |
+| Lead changes, projected | 0.673 | 0.675 | 0.673 | 0.677 |
+| Upset rate | 0.443 | 0.428 | 0.435 | 0.438 |
+| Team-week mean / negative team-weeks | +15.5 / 19% | +13.9 / 21% | +16.8 / 18% | +18.5 / 16% |
+
+Read it this way:
+
+- **Clear v0.6** is v0.5 with the Commissioner's kicking and nothing else:
+  same identity (inefficiency is what pays), still final at the box score.
+- **+ drops** answers the drops request in its only defensible form and,
+  in-sample, is the only candidate that passes every framework check on the
+  stand-in weeks and every acceptance comparison. It gives back box-score
+  finality and rests on a judgment call two charting services agree on at
+  kappa 0.62.
+- **volume** answers red-team item 1: a busy receiver beats a cameo, at the
+  price of breaking even 16-19% above the median efficiency.
+
+Excitement does not separate them: every projected measure is within the
+three-seed noise of the others and of v0.5.
+
+**Selection history.** 17 more rulesets (`config/worstball/candidates/v06/`)
+were scored on 2022-26 data, after the red team had seen it. None of this
+is independent evidence.
