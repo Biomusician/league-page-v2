@@ -93,6 +93,15 @@ morning ET; lock at 20:15 ET. Nothing in it writes an official row.
    third-party timestamp available; pushing is the Commissioner's call).
 8. **Scheduler and official league**: unchanged from tranche 2 (OPERATIONS.md).
 
+## Draft prep (2026-12-04)
+
+Private tiered pre-draft board: `scripts/draft_prep_worstball.py`
+(fetch / board / backtest), `leaguepage/worstball/draftprep/`, runbook and
+backtest in DRAFT_PREP.md. Week-1 snapshots for 2023-2026 and a 2027
+placeholder snapshot are in `data/worstball/draftprep/snapshots/` (local).
+Held-out rank correlation with realised VALUE +0.21 (QB +0.42); the 2027
+board refuses to build until Sleeper's season projections land.
+
 ## Tranche 5 engine follow-ups (red team, not done)
 
 - Five real 2022-26 lines are INVALID because pbp drops no_play rows that

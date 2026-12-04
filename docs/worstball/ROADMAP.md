@@ -172,8 +172,10 @@ Dates are targets, not commitments. Each step names its gate.
    inputs alone (reproducibility level (b)).
 10. Draft simulator with distinct rosters per league, so C2/C3 have honest
     intervals.
-11. Pre-draft board for 2027 from 2026 data only (VALUE, Employment Premium
-    forward table, forecast columns labelled experimental).
+11. Pre-draft board for 2027. BUILT 2026-12-04 (DRAFT_PREP.md): Sleeper
+    projections + shrunk nflverse history, blended, valued and tiered under
+    any candidate ruleset; backtested on 2023-26. Run it 1-3 weeks before
+    week 1 once Sleeper's 2027 projections land.
 
 **July-August 2027 (league setup)**
 12. Create the Sleeper league (Commissioner), put its id into the official

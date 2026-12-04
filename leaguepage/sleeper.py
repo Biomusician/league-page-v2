@@ -61,10 +61,10 @@ class SleeperClient:
         if wait > 0:
             time.sleep(wait)
 
-    def _get(self, path: str, *, allow_404: bool = False) -> Any:
+    def _get(self, path: str, *, allow_404: bool = False, base_url: str | None = None) -> Any:
         import requests
 
-        url = f"{self.base_url}{path}"
+        url = f"{base_url or self.base_url}{path}"
         last_exc: Exception | None = None
         for attempt in range(1, self.max_retries + 1):
             self._throttle()
@@ -140,6 +140,22 @@ class SleeperClient:
     def get_all_players(self, sport: str = "nfl") -> dict[str, dict]:
         """~5MB dictionary of every player Sleeper tracks. Cached — see ingest.py."""
         return self._get(f"/players/{sport}") or {}
+
+    # -- projections ---------------------------------------------------
+
+    def get_projections(self, season: int | str, week: int | None = None,
+                        positions: tuple[str, ...] = ("QB", "RB", "WR", "TE", "K", "DEF")) -> list[dict] | None:
+        """Rotowire projections as Sleeper serves them (unofficial, undocumented).
+
+        Lives outside /v1, so the base drops that suffix. week=None gives the
+        season rows (season totals, revised through the season -- never a
+        preseason record for a past year); a week gives per-game projections.
+        None means Sleeper answered 404.
+        """
+        base = self.base_url[:-3] if self.base_url.endswith("/v1") else self.base_url
+        path = f"/projections/nfl/{season}" + (f"/{int(week)}" if week is not None else "")
+        query = "season_type=regular" + "".join(f"&position[]={p}" for p in positions)
+        return self._get(f"{path}?{query}", allow_404=True, base_url=base)
 
     # -- state ---------------------------------------------------------
 
